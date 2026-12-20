@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Form
 import { ArrowUp, Check, Lock, Unlink, X } from "lucide-react";
 import { usePanelPresence } from "@/components/studio/Popup";
 import { traitActorOf } from "@/components/companion/trait/traitSendActor";
+import { LiquidTime } from "@/openui/components/outils/temps/LiquidTime";
 import type { LinkedWindowInfo } from "./linkTypes";
 import { MarkCard } from "./RepereCard";
 import { useRepereSync, type SyncRefs } from "./useRepereSync";
@@ -15,7 +16,7 @@ import { useReperes, type LiveMark } from "./useReperes";
 import "@/styles/reperes.css";
 
 const MENU_MODAL_SEL = ".sf-modal-backdrop, .fc-modal, .outil-ctx-menu, .ns-pop:not([data-closing='true']), .fs-popup:not([data-closing='true']), .outil-dp:not([data-closing='true']), .wd-menu, .fc-attach-menu-list:not([data-closing='true']), .av-size:not([data-closing='true'])";
-const ACTIVE_DRAW_SEL = "[data-drawing='true'], .sk-layer, .sk-recover, .outil-frame[data-draw-state='pending'], .outil-frame[data-draw-state='drawing']";
+const ACTIVE_DRAW_SEL = "[data-drawing='true'], .sk-layer, .sk-recover, .tm-layer:not([data-closing='true']), .outil-frame[data-draw-state='pending'], .outil-frame[data-draw-state='drawing']";
 const RICH_STATUS_SEL = ".oui-sheet:not([data-closing='true']), .outil-status-card:not([data-closing='true']), .wd-sp-surface:not([data-closing='true']), .rich-draw-card:not([data-closing='true'])";
 const hasOpenNotebook = () => {
   const wrap = document.querySelector<HTMLElement>("[data-testid='openui-notebook-board'] .nb-board-wrap:not(.is-closing)");
@@ -28,7 +29,6 @@ export interface ReperesOverlayProps { win: LinkedWindowInfo; lang: "fr" | "en";
 
 export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: ReperesOverlayProps): JSX.Element {
   const fr = lang === "fr";
-  const { state, ask, act, undo, select, clear } = useReperes(win.id, win.title, lang, onApplied);
   const [draft, setDraft] = useState("");
   const [dockOpen, setDockOpen] = useState(true);
   const dockPresent = usePanelPresence(dockOpen, 210);
@@ -40,6 +40,25 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
   const dockOpenRef = useRef(dockOpen);
   dockOpenRef.current = dockOpen;
   const lastPulse = useRef(0);
+  const cancelDismiss = useCallback(() => {
+    if (dismissTimer.current !== null) { window.clearTimeout(dismissTimer.current); dismissTimer.current = null; }
+    setDismissing(false);
+  }, []);
+  const runDismiss = useCallback((commit: () => void, hasMarks: boolean) => {
+    if (dismissTimer.current !== null) return;
+    pulseAnimRef.current?.cancel();
+    pulseAnimRef.current = null;
+    const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || !hasMarks) { cancelDismiss(); commit(); return; }
+    setDismissing(true);
+    dismissTimer.current = window.setTimeout(() => {
+      dismissTimer.current = null;
+      commit();
+      setDismissing(false);
+    }, 230);
+  }, [cancelDismiss]);
+  const onNavClear = useCallback((commit: () => void) => runDismiss(commit, true), [runDismiss]);
+  const { state, ask, act, undo, select, clear, onRelBoundsResize } = useReperes(win.id, win.title, lang, onApplied, onNavClear);
   const refs = useRef<SyncRefs>({
     layer: { current: null }, card: { current: null }, dock: { current: null }, scan: { current: null }, marks: { current: [] }, pins: { current: [] },
   }).current;
@@ -53,9 +72,17 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
   const cardVisible = cardOpen && !dismissing;
   const cardPresent = usePanelPresence(cardVisible, 230);
   const cardClosing = !cardVisible;
+  const qOpen = Boolean(state.question) && !dismissing;
+  const qPresent = usePanelPresence(qOpen, 190);
+  const lastQRef = useRef(state.question); if (state.question) lastQRef.current = state.question;
+  const shownQ = state.question || lastQRef.current;
+  const scanOpen = Boolean(state.seq) && !dismissing;
+  const scanPresent = usePanelPresence(scanOpen, 190);
+  const lastScanRef = useRef(state.seq); if (state.seq) lastScanRef.current = state.seq;
+  const shownScan = state.seq || lastScanRef.current;
   const syncKey = (dockPresent ? 1 : 0) | (cardPresent ? 2 : 0);
   useRepereSync(win.id, state.marks, sel, refs, !realTarget, syncKey);
-  useRealRepereSync(win.id, state.marks, sel, refs, realTarget, undefined, syncKey);
+  useRealRepereSync(win.id, state.marks, sel, refs, realTarget, onRelBoundsResize, syncKey);
   const lastCardRef = useRef<{ mark: LiveMark; index: number; count: number; streaming: boolean } | null>(null);
   if (cardOpen && current) {
     lastCardRef.current = { mark: current, index: sel, count: fresh.length, streaming: state.status === "thinking" };
@@ -68,10 +95,6 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
   if (refs.marks.current && refs.marks.current.length > state.marks.length) refs.marks.current.length = state.marks.length;
   if (refs.pins.current && refs.pins.current.length > state.marks.length) refs.pins.current.length = state.marks.length;
 
-  const cancelDismiss = useCallback(() => {
-    if (dismissTimer.current !== null) { window.clearTimeout(dismissTimer.current); dismissTimer.current = null; }
-    setDismissing(false);
-  }, []);
   useEffect(() => () => {
     if (dismissTimer.current !== null) window.clearTimeout(dismissTimer.current);
     pulseAnimRef.current?.cancel();
@@ -115,6 +138,8 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
   }, [dockOpen, refs]);
 
   useEffect(() => { if (!cardPresent) lastCardRef.current = null; }, [cardPresent]);
+  useEffect(() => { if (!qPresent && !state.question) lastQRef.current = ""; }, [qPresent, state.question]);
+  useEffect(() => { if (!scanPresent && !state.seq) lastScanRef.current = 0; }, [scanPresent, state.seq]);
   useEffect(() => { notifyHits(); }, [dockPresent, cardPresent, dismissing, leaving, cardOpen, state.status, fresh.length]);
 
   // The avatar looks at the active positioned pin; releases gaze cleanly when closed or on whole-window marks.
@@ -163,19 +188,7 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
   }, [state.pulse, sel, refs]);
 
   // Close with a soft GPU exit first (+30ms buffer), then clear the answer; reduced motion closes at once.
-  const dismiss = useCallback(() => {
-    if (dismissTimer.current !== null) return;
-    pulseAnimRef.current?.cancel();
-    pulseAnimRef.current = null;
-    const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced || state.marks.length === 0) { cancelDismiss(); clear(); return; }
-    setDismissing(true);
-    dismissTimer.current = window.setTimeout(() => {
-      dismissTimer.current = null;
-      clear();
-      setDismissing(false);
-    }, 230);
-  }, [cancelDismiss, clear, state.marks.length]);
+  const dismiss = useCallback(() => runDismiss(clear, state.marks.length > 0), [runDismiss, clear, state.marks.length]);
 
   // Decision #3 Escape ladder: IME -> menu/modal -> active draw -> rich/status card -> repere dismiss -> hide dock -> unlink.
   useEffect(() => {
@@ -222,7 +235,7 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
   return (
     <div ref={refs.layer} className="rp" data-status={state.status} data-leaving={leaving ? "" : undefined} inert={leaving || undefined} onKeyDown={onKey}>
       <span role="status" aria-live="polite" style={SR_ONLY}>{liveMsg}</span>
-      {state.seq ? <span key={state.seq} ref={refs.scan} className="rp-scan" style={{ zIndex: z }} aria-hidden="true" /> : null}
+      {scanPresent && shownScan ? <span key={shownScan} ref={refs.scan} className="rp-scan" data-closing={!scanOpen ? "true" : undefined} style={{ zIndex: z }} aria-hidden="true" /> : null}
       {state.marks.map((m, i) => {
         const done = m.status === "done", tone = done ? "ok" : m.form === "prive" ? "private" : m.tone;
         return (
@@ -237,20 +250,20 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
           <button key={m.uid ?? `p${state.seq}-${i}`} ref={(el) => { if (refs.pins.current) refs.pins.current[i] = el; }} type="button"
             className="rp-pin" data-tone={tone} data-stale={m.stale ? "" : undefined} data-closing={dismissing ? "true" : undefined} aria-pressed={i === sel} disabled={m.stale || leaving}
             aria-label={`${fr ? "Repère" : "Marker"} ${i + 1} : ${m.title}`} style={{ zIndex: z + 1, "--i": i } as CSSProperties} onClick={() => select(i)}>
-            {done ? <Check size={12} strokeWidth={3} /> : m.form === "prive" ? <Lock size={11} strokeWidth={2.4} /> : i + 1}
+            {done ? <Check size={12} strokeWidth={3} /> : m.form === "prive" ? <Lock size={11} strokeWidth={2.4} /> : <LiquidTime text={String(i + 1)} running={false} done={false} />}
           </button>
         );
       })}
       {cardPresent && activeCard ? (
-        <div ref={refs.card} className="rp-card" style={{ zIndex: z + 1 }} data-closing={cardClosing ? "true" : undefined} inert={cardClosing || undefined} data-testid="linked-chat" role="dialog" aria-label={fr ? `Forma, relié à ${win.title}` : `Forma, linked to ${win.title}`}>
+        <div ref={refs.card} className="rp-card" style={{ zIndex: z + 1 }} data-closing={cardClosing ? "true" : undefined} inert={cardClosing || undefined} data-testid="linked-chat" role="dialog" aria-label={fr ? `TRAIT, relié à ${win.title}` : `TRAIT, linked to ${win.title}`}>
           <MarkCard lang={lang} mark={activeCard.mark} index={activeCard.index} count={activeCard.count} streaming={activeCard.streaming} onStep={(d) => select(sel + d)} onAct={() => act(sel)} onUndo={() => undo(sel)} onClose={dismiss} />
         </div>
       ) : null}
       {dockPresent ? (
         <div ref={refs.dock} className="rp-dock" data-closing={!dockOpen ? "true" : undefined} inert={!dockOpen || undefined} style={{ zIndex: z + 1 }}>
-          {state.question ? <span className="rp-q" title={state.question} data-closing={dismissing ? "true" : undefined}>{state.question}</span> : null}
+          {qPresent && shownQ ? <span className="rp-q-wrap" data-closing={!qOpen ? "true" : undefined}><span className="rp-q" title={shownQ} data-closing={dismissing ? "true" : undefined}>{shownQ}</span></span> : null}
           <form onSubmit={submit}>
-            <input value={draft} onChange={(e) => setDraft(e.target.value)} aria-label={fr ? "Demander à Forma" : "Ask Forma"} autoComplete="off"
+            <input className="forma-field-flat" value={draft} onChange={(e) => setDraft(e.target.value)} aria-label={fr ? "Demander à TRAIT" : "Ask TRAIT"} autoComplete="off"
               placeholder={state.question ? (fr ? "Autre question…" : "Another question…") : fr ? `Demander sur ${scope}…` : `Ask about ${scope}…`} />
             <button type="submit" className="rp-send" data-thinking={thinking ? "true" : undefined} disabled={!draft.trim() || thinking} aria-label={fr ? "Envoyer" : "Send"}><ArrowUp size={16} strokeWidth={2.2} /></button>
           </form>

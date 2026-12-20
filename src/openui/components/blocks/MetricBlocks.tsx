@@ -2,6 +2,7 @@ import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
 import { useFormaHost } from "../../hostContext";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
+import { LiquidValue } from "../interactive/interactiveMotion";
 
 type Tone = "neutral" | "positive" | "signal" | "warning";
 
@@ -66,7 +67,7 @@ export const MetricTile = defineComponent({
           data-metric-figure=""
           className="min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] text-[clamp(0.98rem,3.6vw,1.125rem)] font-semibold leading-[1.25] tracking-[-0.024em] tabular-nums text-[var(--fg)] sm:text-[clamp(1.0625rem,1.55vw,1.375rem)] sm:leading-[1.28]"
         >
-          {valueText}
+          <LiquidValue text={valueText} numericOnly />
         </span>
         {deltaText ? (
           <span className={`min-w-0 whitespace-normal break-words text-[12px] font-medium leading-4 tabular-nums ${toneClass[tone]}`}>

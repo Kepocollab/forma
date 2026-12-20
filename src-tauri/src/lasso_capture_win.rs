@@ -16,7 +16,7 @@ mod win {
 
     use crate::input::Viewport;
     use crate::lasso::{
-        fit_dimensions, has_any_overlap, intersects_region, is_sensitive_window, round1,
+        fit_dimensions, has_any_overlap, intersects_lasso_block, is_sensitive_window, round1,
         LassoBlock, LassoRect, LassoWindowMeta, RawCapture, MAX_BLOCKS, MAX_CHARS, MAX_IMAGE_DIM, MAX_JPEG_BYTES,
     };
     use crate::windows_win32_math::{is_password_control, process_stem, should_skip_top_window, viewport_valid};
@@ -220,7 +220,7 @@ mod win {
         let mut pid: u32 = 0;
         GetWindowThreadProcessId(hwnd, &mut pid);
         if pid == ctx.own_pid {
-            if ctx.overlay.is_null() && win_text(hwnd) == "Forma Desktop" { ctx.overlay = hwnd; }
+            if ctx.overlay.is_null() && matches!(win_text(hwnd).as_str(), "TRAIT Desktop" | "Forma Desktop") { ctx.overlay = hwnd; }
             return 1;
         }
         let mut cloaked: u32 = 0;
@@ -255,7 +255,7 @@ mod win {
         }
         if !ctx.collect_text || ctx.visited >= MAX_CHILDREN || ctx.blocks.len() >= MAX_BLOCKS || ctx.chars >= MAX_CHARS { return 1; }
         ctx.visited += 1;
-        if !intersects_region(cbox, ctx.region) { return 1; }
+        if !intersects_lasso_block(cbox, ctx.region) { return 1; }
         let clean = child_text(child).split_whitespace().collect::<Vec<_>>().join(" ");
         let text: String = clean.chars().take(400.min(MAX_CHARS.saturating_sub(ctx.chars))).collect();
         if text.is_empty() { return 1; }

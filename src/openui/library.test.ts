@@ -7,7 +7,7 @@ import { buildDesktopCompareFallback } from "./toolStrictPrompts";
 const schema = formaLibrary.toJSONSchema();
 
 describe("formaLibrary & notebookLibrary", () => {
-  it("registers Surface, SurfaceHeader, WeightedMatrix, Primitives, NotebookBoard, LogStream, all 36 tools, and 3 status cards", () => {
+  it("registers Surface, SurfaceHeader, WeightedMatrix, Primitives, NotebookBoard, LogStream, all 38 tools, and 3 status cards", () => {
     const expected = [
       "Surface", "SurfaceHeader", "MetricStrip", "MetricTile", "BudgetSplit", "BudgetSlice",
       "WeightedMatrix", "MatrixCriterion", "MatrixCandidate",
@@ -22,6 +22,7 @@ describe("formaLibrary & notebookLibrary", () => {
       "GitHubPrGate", "GitHubDiffLens", "GitHubIssuesBoard", "GitHubCiBench", "GitHubRepoShelf",
       "GmailStack", "DriveTray", "CalendarPlanner",
       "MonidTrendPulse", "MonidReviewGauge", "MonidSignalSheet",
+      "SystemMonitor", "DiskMap",
       "OutilClarify", "OutilPluginPrompt", "OutilFallback",
     ];
     for (const name of expected) {
@@ -30,8 +31,8 @@ describe("formaLibrary & notebookLibrary", () => {
     expect(Object.keys(formaLibrary.components)).toHaveLength(expected.length);
   });
 
-  it("includes Monid, Workspace, Git, GitHub, daily tools, NotebookBoard, and LogStream in notebookLibrary", () => {
-    for (const name of ["Surface", "NotebookBoard", "LogStream", "KitchenTimer", "GitCommitBox", "GitHubPrGate", "GmailStack", "MonidTrendPulse", "MonidReviewGauge", "MonidSignalSheet"]) {
+  it("includes Monid, System, Workspace, Git, GitHub, daily tools, NotebookBoard, and LogStream in notebookLibrary", () => {
+    for (const name of ["Surface", "NotebookBoard", "LogStream", "KitchenTimer", "GitCommitBox", "GitHubPrGate", "GmailStack", "MonidTrendPulse", "MonidReviewGauge", "MonidSignalSheet", "SystemMonitor", "DiskMap"]) {
       expect(notebookLibrary.components[name], `notebookLibrary missing ${name}`).toBeDefined();
     }
   });

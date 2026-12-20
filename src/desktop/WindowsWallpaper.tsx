@@ -46,6 +46,9 @@ export const WindowsWallpaper = memo(function WindowsWallpaper({
 }: WindowsWallpaperProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<WallpaperScene | null>(null);
+  const pausedRef = useRef(paused);
+  const refreshTraitRef = useRef<() => void>(() => {});
+  pausedRef.current = paused;
   const [domFlags, setDomFlags] = useState(readDomFlags);
 
   const spec = lookAt(look);
@@ -66,20 +69,37 @@ export const WindowsWallpaper = memo(function WindowsWallpaper({
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+    const mql = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    const still = mql?.matches === true;
     const scene = new WallpaperScene(host, spec.id, theme, lookInkRgb(spec, theme), still);
     sceneRef.current = scene;
 
     let viewW = host.clientWidth || window.innerWidth || 1;
     let viewH = host.clientHeight || window.innerHeight || 1;
+    let traitCenter: { u: number; v: number } | null = null;
+    const refreshTrait = () => {
+      const body = document.querySelector<HTMLElement>(TRAIT_BODY_SELECTOR);
+      const rect = body?.getBoundingClientRect();
+      if (rect && (rect.left !== 0 || rect.top !== 0) && rect.width > 0 && rect.height > 0) {
+        traitCenter = {
+          u: Math.min(1, Math.max(0, (rect.left + rect.width * 0.5) / viewW)),
+          v: Math.min(1, Math.max(0, (rect.top + rect.height * 0.5) / viewH)),
+        };
+      } else {
+        traitCenter = null;
+      }
+    };
+    refreshTraitRef.current = refreshTrait;
     const fit = () => {
       viewW = host.clientWidth || window.innerWidth || 1;
       viewH = host.clientHeight || window.innerHeight || 1;
       scene.resize(viewW, viewH);
+      refreshTrait();
     };
     fit();
+    const mountRaf = window.requestAnimationFrame(refreshTrait);
     scene.setState(resolvedState);
-    scene.setPaused(paused || document.hidden);
+    scene.setPaused(pausedRef.current || document.hidden);
 
     const ro = new ResizeObserver(fit);
     ro.observe(host);
@@ -87,23 +107,33 @@ export const WindowsWallpaper = memo(function WindowsWallpaper({
     const onMove = (e: PointerEvent) => {
       const pu = Math.min(1, Math.max(0, e.clientX / viewW));
       const pv = Math.min(1, Math.max(0, e.clientY / viewH));
-      const body = document.querySelector<HTMLElement>(TRAIT_BODY_SELECTOR);
-      const rect = body?.getBoundingClientRect();
-      if (rect && (rect.left !== 0 || rect.top !== 0)) {
-        const tu = Math.min(1, Math.max(0, (rect.left + rect.width * 0.5) / viewW));
-        const tv = Math.min(1, Math.max(0, (rect.top + rect.height * 0.5) / viewH));
-        scene.pointer(tu * 0.62 + pu * 0.38, tv * 0.62 + pv * 0.38);
+      if (traitCenter) {
+        scene.pointer(traitCenter.u * 0.62 + pu * 0.38, traitCenter.v * 0.62 + pv * 0.38);
       } else {
         scene.pointer(pu, pv);
       }
     };
-    const onVis = () => { scene.setPaused(paused || document.hidden); };
+    const onVis = () => {
+      scene.setPaused(pausedRef.current || document.hidden);
+      if (!document.hidden) refreshTrait();
+    };
+    const onMotionChange = (e: MediaQueryListEvent) => { scene.setStill(e.matches); };
 
     window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerup", refreshTrait, { passive: true });
+    window.addEventListener("pointercancel", refreshTrait, { passive: true });
+    window.addEventListener("resize", refreshTrait, { passive: true });
     document.addEventListener("visibilitychange", onVis);
+    mql?.addEventListener("change", onMotionChange);
     return () => {
+      window.cancelAnimationFrame(mountRaf);
+      refreshTraitRef.current = () => {};
       window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", refreshTrait);
+      window.removeEventListener("pointercancel", refreshTrait);
+      window.removeEventListener("resize", refreshTrait);
       document.removeEventListener("visibilitychange", onVis);
+      mql?.removeEventListener("change", onMotionChange);
       ro.disconnect();
       scene.dispose();
       sceneRef.current = null;
@@ -117,10 +147,12 @@ export const WindowsWallpaper = memo(function WindowsWallpaper({
 
   useEffect(() => {
     sceneRef.current?.setState(resolvedState);
+    refreshTraitRef.current();
   }, [resolvedState]);
 
   useEffect(() => {
     sceneRef.current?.setPaused(paused || document.hidden);
+    if (!paused) refreshTraitRef.current();
   }, [paused]);
 
   return (

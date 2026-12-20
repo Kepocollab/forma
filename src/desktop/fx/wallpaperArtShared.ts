@@ -1,4 +1,4 @@
-/** Shared types, math helpers, Forma Path2D monogram, and corner marks for wallpaper 2D art layers. */
+/** Shared types, math helpers, static Trait Path2D mark, and corner marks for wallpaper 2D art layers. */
 import type { Rgb } from "./palettes";
 
 export interface WallpaperMote {
@@ -23,8 +23,8 @@ export interface ArtFrame {
   motes: readonly WallpaperMote[];
 }
 
-export const FORMA_F1 = "M2 22V8.5A6.5 6.5 0 0 1 8.5 2H22V4A3 3 0 0 1 19 7H8.8A1.8 1.8 0 0 0 7 8.8V22H2Z";
-export const FORMA_F2 = "M9.2 14.5V12.6A3.1 3.1 0 0 1 12.3 9.5H19.5V11.4A3.1 3.1 0 0 1 16.4 14.5H9.2Z";
+export const FORMA_F1 = "M12 2.5A9.5 9.5 0 1 0 12 21.5A9.5 9.5 0 1 0 12 2.5Z";
+export const FORMA_F2 = "M10 9.6v2.9M14 9.6v2.9";
 
 let cachedF1: Path2D | null | undefined;
 let cachedF2: Path2D | null | undefined;

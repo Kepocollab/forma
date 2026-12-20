@@ -23,8 +23,8 @@ export function useRollReveal(elRef: RefObject<HTMLElement | null>, value: strin
 /** Runs FLIP transitions & newly-added snap animations on FridgeMagnets list items. */
 export function useFridgeFlip(
   ulRef: RefObject<HTMLUListElement | null>,
-  pendingNewIds: readonly number[],
-  clearPending: () => void,
+  layoutKey: string,
+  pendingNewIdsRef: RefObject<number[]>,
 ): void {
   const prevRectsRef = useRef<Map<number, { left: number; top: number }>>(new Map());
   const flipAnimsRef = useRef<Map<number, Animation>>(new Map());
@@ -39,9 +39,12 @@ export function useFridgeFlip(
   useLayoutEffect(() => {
     const ul = ulRef.current;
     if (!ul) return;
+    flipAnimsRef.current.forEach((a) => a.cancel());
+    flipAnimsRef.current.clear();
     const box = ul.getBoundingClientRect();
     const nextRects = new Map<number, { left: number; top: number }>();
     const reduce = prefersReduced();
+    const pending = pendingNewIdsRef.current;
     ul.querySelectorAll<HTMLLIElement>("li[data-fridge-id]").forEach((li) => {
       const id = Number(li.dataset.fridgeId);
       if (!Number.isFinite(id)) return;
@@ -50,7 +53,7 @@ export function useFridgeFlip(
       nextRects.set(id, cur);
       if (reduce) return;
       const tilt = fridgeTilt(id);
-      if (pendingNewIds.includes(id)) {
+      if (pending.includes(id)) {
         anim(li, [{ transform: "translateY(-14px) rotate(-6deg)", opacity: 0 }, { transform: `rotate(${tilt}deg)`, opacity: 1 }], {
           duration: 320,
           easing: EASE.snap,
@@ -62,7 +65,6 @@ export function useFridgeFlip(
         const dx = prev.left - cur.left;
         const dy = prev.top - cur.top;
         if (Math.abs(dx) + Math.abs(dy) > 0.5 && typeof li.animate === "function") {
-          flipAnimsRef.current.get(id)?.cancel();
           flipAnimsRef.current.set(
             id,
             li.animate(
@@ -74,8 +76,8 @@ export function useFridgeFlip(
       }
     });
     prevRectsRef.current = nextRects;
-    if (pendingNewIds.length > 0) clearPending();
-  });
+    if (pending.length > 0) pendingNewIdsRef.current = [];
+  }, [ulRef, layoutKey, pendingNewIdsRef]);
 }
 
 /** Animates eaten (slide X) or tossed (drop + rotate) fridge magnets before removal. */

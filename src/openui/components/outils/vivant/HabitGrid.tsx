@@ -1,12 +1,13 @@
 /* 18 · Habitudes — grille à tampons inclinés avec auréole d'encre, série en cours et signature colonne par colonne. */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
+import { flushSync } from "react-dom";
 import { defineComponent, reactive, useIsStreaming, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-vivant.css";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { OutilFrame } from "../cadre/OutilFrame";
-import { daysFor, EASE, anim, dayIdx, prefersReduced } from "../cadre/outilKit";
+import { daysFor, EASE, anim, dayIdx, flip, prefersReduced } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
 import { LiquidTime } from "../temps/LiquidTime";
 import { formatHabitSelection, parseHabitPaste } from "./vivantClipboard";
@@ -174,7 +175,10 @@ export const HabitGrid = defineComponent({
             prior: a.prior,
             marks: Array(7).fill(false) as boolean[],
           }));
-          commit({ habits: [...habitState.habits, ...extra].slice(0, 8) });
+          flip(
+            () => Array.from(gridRef.current?.querySelectorAll<HTMLElement>(".hb-h, .hb-c, .hb-s") ?? []),
+            () => flushSync(() => commit({ habits: [...habitState.habits, ...extra].slice(0, 8) })),
+          );
         }}
         onSignature={onSignature}
       >

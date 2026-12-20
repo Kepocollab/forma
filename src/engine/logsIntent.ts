@@ -67,7 +67,7 @@ const TITLE: Record<LogLang, (req: LogRequest) => string> = {
   fr: (req) => (req.level === "err" ? "Logs" : req.sources.length === 1 ? `Logs ${label(req.sources[0])}` : "Logs"),
   en: (req) => (req.level === "err" ? "Logs" : req.sources.length === 1 ? `${label(req.sources[0])} logs` : "Logs"),
 };
-const label = (id: LogSourceId | undefined): string => (id === "github" ? "GitHub" : id === "forma" ? "Forma" : "Git");
+const label = (id: LogSourceId | undefined): string => (id === "github" ? "GitHub" : id === "forma" ? "TRAIT" : "Git");
 
 export function logTitle(req: LogRequest, lang: LogLang): string { return TITLE[lang](req); }
 

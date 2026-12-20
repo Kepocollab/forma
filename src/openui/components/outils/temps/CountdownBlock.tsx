@@ -5,6 +5,7 @@ import { CalendarDays } from "lucide-react";
 import { createPortal, flushSync } from "react-dom";
 import { z } from "zod";
 import { usePanelPresence } from "@/components/studio/Popup";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-temps.css";
 import { OutilFrame } from "../cadre/OutilFrame";
@@ -12,35 +13,16 @@ import { loadLastToolState, saveLastToolState } from "../cadre/outilBudgetStore"
 import { anim, clamp, daysBetween, EASE, flip, prefersReduced, shake, today } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
 import { OutilDatePicker } from "../cadre/OutilDatePicker";
+import { tearMove, tearRelease, tearThrowTransform, type TearGesture } from "./countdownTear";
 import {
   defaultCountdownEvents, formatCountdownCopy, formatCountdownDate, parseCountdownItem, parseCountdownPaste,
   parseIsoDateNoon, parseToolJson, type CountdownEvent, type CountdownPersistedState, type TempsLang,
 } from "./tempsLogic";
 import { LiquidTime } from "./LiquidTime";
 
+export { TEAR_DISTANCE, tearMove, tearPull, tearReady, tearRelease, tearThrowTransform, tearTransform, type TearGesture } from "./countdownTear";
+
 const schema = z.object({ events: z.array(z.string()).default([]), state: reactive(z.string()), lang: z.enum(["fr", "en"]).optional() });
-export const TEAR_DISTANCE = 18;
-export interface TearGesture { x: number; y: number; dx: number; dy: number; t: number; id: number; }
-export const tearPull = (dx: number, dy: number): number => Math.hypot(dx * 0.75, Math.max(0, dy));
-export const tearReady = (dx: number, dy: number, elapsed: number): boolean => {
-  const pull = tearPull(dx, dy);
-  return pull >= TEAR_DISTANCE || Math.abs(dx) >= 24 || (pull >= 10 && pull / Math.max(1, elapsed) >= 0.32);
-};
-export const tearTransform = (dx: number, dy: number): string =>
-  `translate3d(${(dx * 0.45).toFixed(1)}px, ${(Math.max(0, dy) * 0.68).toFixed(1)}px, 0) rotate(${clamp(dx * 0.09 + Math.max(0, dy) * 0.06, -10, 10).toFixed(2)}deg)`;
-export const tearMove = (tear: TearGesture, x: number, y: number, buttons: number, now: number) => {
-  if (buttons !== 1) return null;
-  const dx = x - tear.x; const dy = y - tear.y;
-  return { tear: { ...tear, dx, dy }, transform: tearTransform(dx, dy), ready: tearReady(dx, dy, now - tear.t) };
-};
-export const tearRelease = (tear: TearGesture, x: number, y: number, now: number, count: number, cur: number) => {
-  const dx = x - tear.x; const dy = y - tear.y; const torn = count > 1 && tearReady(dx, dy, now - tear.t);
-  return { dx, dy, torn, nextIdx: torn ? (cur + 1) % count : cur };
-};
-export const tearThrowTransform = (dx: number, dy: number): string => {
-  const dir = dx < 0 ? -1 : 1, mag = Math.abs(dx);
-  return `translate3d(${(dir * (14 + Math.min(26, mag * 0.45))).toFixed(1)}px,${(150 + Math.min(36, Math.max(0, dy) * 0.3)).toFixed(1)}px,0) rotate(${(dir * (12 + Math.min(10, mag * 0.2))).toFixed(1)}deg)`;
-};
 
 const WireRing = () => (
   <span className="ep-ring"><svg viewBox="0 0 22 30" aria-hidden="true">
@@ -77,6 +59,7 @@ export const CountdownBlock = defineComponent({
     const sheetRef = useRef<HTMLDivElement | null>(null); const formRef = useRef<HTMLFormElement | null>(null);
     const addNameRef = useRef<HTMLInputElement | null>(null); const addBtnRef = useRef<HTMLButtonElement | null>(null);
     const dateBtnRef = useRef<HTMLButtonElement | null>(null); const tabsRef = useRef<HTMLDivElement | null>(null); const tearRef = useRef<TearGesture | null>(null);
+    const tabsRoving = useRovingHighlight(".ep-tab");
 
     const commit = useCallback((next: CountdownPersistedState) => {
       setModel(next); const serialized = JSON.stringify(next);
@@ -113,15 +96,18 @@ export const CountdownBlock = defineComponent({
     useLayoutEffect(() => {
       if (!adding || typeof window === "undefined" || !formRef.current) return;
       const pop = formRef.current;
+      let raf = 0;
       const place = () => {
+        raf = 0;
         const a = addBtnRef.current?.getBoundingClientRect();
         const pw = pop.offsetWidth || 252; const ph = pop.offsetHeight || 140;
         const left = clamp((a ? a.right : window.innerWidth - 96) - pw, 8, Math.max(8, window.innerWidth - pw - 8));
         const above = (a ? a.top : 120) - ph - 8; const top = above >= 8 ? above : clamp(a ? a.bottom + 8 : 156, 8, Math.max(8, window.innerHeight - ph - 8));
-        pop.style.left = `${left.toFixed(1)}px`; pop.style.top = `${top.toFixed(1)}px`;
+        pop.style.transform = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`;
       };
-      place(); window.addEventListener("resize", place); window.addEventListener("scroll", place, true);
-      return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+      const schedule = () => { if (!raf) raf = requestAnimationFrame(place); };
+      place(); window.addEventListener("resize", schedule); window.addEventListener("scroll", schedule, true);
+      return () => { if (raf) cancelAnimationFrame(raf); window.removeEventListener("resize", schedule); window.removeEventListener("scroll", schedule, true); };
     }, [adding]);
 
     useEffect(() => {
@@ -164,6 +150,8 @@ export const CountdownBlock = defineComponent({
       commit({ ...model, cur: clamp(idx, 0, list.length - 1), events: list });
     }, [commit, curIdx, model, spawnGhost]);
 
+    const getTabs = useCallback(() => Array.from(tabsRef.current?.querySelectorAll<HTMLElement>(".ep-tab") ?? []), []);
+
     const onSignature = useCallback(() => {
       anim(sheetRef.current, [{ transform: "perspective(700px) rotateX(-80deg)", opacity: 0.4 }, { transform: "perspective(700px) rotateX(0deg)", opacity: 1 }], { duration: 600, easing: EASE.settle });
     }, []);
@@ -174,7 +162,6 @@ export const CountdownBlock = defineComponent({
       const created: CountdownEvent = { id: `ev-${Date.now().toString(36)}`, name: clean.slice(0, 20), iso: draftDate };
       const sorted = [...model.events, created].sort((a, b) => a.iso.localeCompare(b.iso));
       const targetIdx = Math.max(0, sorted.findIndex((x) => x.id === created.id));
-      const getTabs = () => Array.from(tabsRef.current?.querySelectorAll<HTMLElement>(".ep-tab") ?? []);
       flip(getTabs, () => flushSync(() => {
         setAdding(false); setDraftName(""); setDraftDate(""); setDateOpen(false);
         goTo(targetIdx, "flip", sorted);
@@ -196,7 +183,7 @@ export const CountdownBlock = defineComponent({
           if (parsed.length === 0) return;
           const merged = [...model.events, ...parsed].sort((a, b) => a.iso.localeCompare(b.iso));
           const targetIdx = merged.findIndex((e) => e.id === parsed[0]!.id);
-          goTo(targetIdx >= 0 ? targetIdx : 0, "flip", merged);
+          flip(getTabs, () => flushSync(() => goTo(targetIdx >= 0 ? targetIdx : 0, "flip", merged)));
         }}
         onSignature={onSignature}
       >
@@ -228,7 +215,7 @@ export const CountdownBlock = defineComponent({
                 if (torn) goTo(nextIdx, "tear", undefined, { dx, dy }); else settleSheet();
               }}
               onPointerCancel={(e) => { tearRef.current = null; try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* noop */ } settleSheet(); }}
-              onLostPointerCapture={() => { const active = tearRef.current !== null; tearRef.current = null; sheetRef.current?.removeAttribute("data-tear-ready"); if (active) settleSheet(); }}
+              onLostPointerCapture={() => { const activeTear = tearRef.current !== null; tearRef.current = null; sheetRef.current?.removeAttribute("data-tear-ready"); if (activeTear) settleSheet(); }}
             >
               <span className="ep-name-wrap">
                 <input
@@ -246,7 +233,9 @@ export const CountdownBlock = defineComponent({
               <div key={active.id} className="ep-date" data-ink="">{formatCountdownDate(active.iso, lang)}</div>
             </div>
           </div>
-          <div ref={tabsRef} className="ep-tabs" role="tablist" aria-label={fr ? "Événements" : "Events"}>
+          <div ref={(node) => { tabsRef.current = node; tabsRoving.containerRef.current = node; }} className="ep-tabs forma-roving-host" role="tablist" aria-label={fr ? "Événements" : "Events"}
+            onPointerMove={tabsRoving.onPointerMove} onPointerLeave={tabsRoving.onPointerLeave} onFocusCapture={tabsRoving.onFocusCapture} onBlurCapture={tabsRoving.onBlurCapture}>
+            <RovingPill style={tabsRoving.pillStyle} />
             {model.events.map((ev, i) => {
               const d = daysOf(ev);
               return (

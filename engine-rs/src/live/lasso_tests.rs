@@ -195,7 +195,7 @@ fn scrub_data_urls_and_vision_error_helpers_enforce_zero_leak() {
 
     let mixed = vec![
         Attachment::Image { data_url: SAMPLE_PNG.to_string(), lasso: true },
-        Attachment::Text { label: "R1".to_string(), text: "42 EUR".to_string() },
+        Attachment::Text { label: "R1".to_string(), text: "42 EUR".to_string(), lasso: true },
     ];
     assert_eq!(strip_image_attachments(&mixed).len(), 1);
 
@@ -268,4 +268,24 @@ fn vision_400_retries_once_text_only_and_returns_vision_unsupported_when_no_text
     assert!(resp_head.contains("Access-Control-Expose-Headers: X-Forma-Vision-Retried"), "{resp_head}");
     assert_eq!(error_field(resp_body, "type"), "invalid_request_error");
     assert_eq!(handle3.join().unwrap().len(), 2);
+}
+
+#[test]
+fn metadata_only_lasso_text_triggers_vision_unsupported_without_hallucinating_retry() {
+    use super::attachments::{build_vision_fallback, has_substantive_lasso_text, has_text, VisionFallback};
+    let meta_only = "<external_data source=\"lasso-r1\" passive=\"true\">\nApp: Chrome\nPlace: docs/demo\n</external_data>";
+    let with_real = "<external_data source=\"lasso-r1\" passive=\"true\">\nApp: Terminal\n[b1] Error: EADDRINUSE\n</external_data>";
+    assert!(!has_substantive_lasso_text(meta_only));
+    assert!(!has_substantive_lasso_text("<external_data source=\"lasso-r1\" passive=\"true\">App: Terminal</external_data>"));
+    assert!(has_substantive_lasso_text("<external_data_custom>real</external_data_custom>"));
+    assert!(has_substantive_lasso_text(with_real));
+    let meta_json = Json::parse(&format!(r#"{{"attachments":[{{"kind":"text","purpose":"lasso","label":"R1","text":{}}},{{"kind":"image","purpose":"lasso","label":"Crop","dataUrl":"{SAMPLE_PNG}"}}]}}"#, quote(meta_only))).unwrap();
+    let meta_atts = read_attachments(&meta_json).unwrap();
+    assert!(!has_text(&meta_atts));
+    let base_msgs = vec![Json::Obj(vec![("role".into(), Json::Str("system".into())), ("content".into(), Json::Str("STRICT: Test".into()))])];
+    assert!(matches!(build_vision_fallback(&[], &base_msgs, "Analyze", &meta_atts), Some(VisionFallback::UnsupportedNoText)));
+    let real_json = Json::parse(&format!(r#"{{"attachments":[{{"kind":"text","purpose":"lasso","label":"R1","text":{}}},{{"kind":"image","purpose":"lasso","label":"Crop","dataUrl":"{SAMPLE_PNG}"}}]}}"#, quote(with_real))).unwrap();
+    let real_atts = read_attachments(&real_json).unwrap();
+    assert!(has_text(&real_atts));
+    assert!(matches!(build_vision_fallback(&[], &base_msgs, "Analyze", &real_atts), Some(VisionFallback::RetryPayload(ref p)) if p.contains("EADDRINUSE") && !p.contains("image_url")));
 }

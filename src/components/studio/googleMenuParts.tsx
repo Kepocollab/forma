@@ -1,19 +1,40 @@
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import type { GoogleService } from "@/engine/googleBridgeClient";
+import { GmailIcon, GoogleCalendarIcon, GoogleDriveIcon } from "./GoogleBrandIcons";
 
-const prefersReduced = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+export const DEMO_SERVICES = ["gmail", "drive", "calendar"] as const;
 
-export function useSmoothDrawerHeight(ref: RefObject<HTMLDivElement | null>, depKey: string): void {
-  const prevH = useRef<number | null>(null);
-  const animRef = useRef<Animation | null>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const nextH = el.scrollHeight, fromH = prevH.current;
-    prevH.current = nextH;
-    if (fromH === null || Math.abs(fromH - nextH) < 2 || prefersReduced() || typeof el.animate !== "function") return;
-    animRef.current?.cancel();
-    animRef.current = el.animate([{ height: `${fromH}px` }, { height: `${nextH}px` }], { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
-  }, [ref, depKey]);
+export const GOOGLE_TOOLS = [
+  { id: "gmail", label: "Gmail", Icon: GmailIcon },
+  { id: "drive", label: "Google Drive", Icon: GoogleDriveIcon },
+  { id: "calendar", label: "Google Calendar", Icon: GoogleCalendarIcon },
+] as const;
+
+export function googleServicePrompt(id: GoogleService, fr: boolean): string {
+  if (id === "gmail") return fr ? "Montre ma boîte mail" : "Show my inbox";
+  if (id === "drive") return fr ? "Montre mes fichiers sur Drive" : "Show my recent docs on Drive";
+  return fr ? "Montre mon agenda" : "Show my calendar";
+}
+
+export function resolveGoogleRedirectUri(nativeWebview: boolean): string {
+  const rawOrigin = typeof window !== "undefined" ? `${window.location.origin}/` : "/";
+  return nativeWebview || rawOrigin.startsWith("tauri://") || /^https?:\/\/tauri\.localhost(?:\/|$)/i.test(rawOrigin)
+    ? "http://127.0.0.1:4319/api/google/auth/callback"
+    : rawOrigin;
+}
+
+export function elementCenter(el?: HTMLElement | null, fallback?: HTMLElement | null): { x: number; y: number } {
+  const r = (el ?? fallback)?.getBoundingClientRect();
+  return r ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : { x: 640, y: 120 };
+}
+
+export function GoogleTriggerCluster() {
+  return (
+    <span className="gw-cluster" aria-hidden="true">
+      <GoogleDriveIcon size={17} className="gw-icon-drive" />
+      <GmailIcon size={20} className="gw-icon-gmail" />
+      <GoogleCalendarIcon size={17} className="gw-icon-calendar" />
+    </span>
+  );
 }
 
 export function GoogleGIcon() {

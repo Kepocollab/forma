@@ -1,198 +1,241 @@
 //! Exact visible-line geometry reader for macOS `AXTextArea` elements.
 //! Path A uses OS visual-line ranges (`AXVisibleCharacterRange` -> `AXLineForIndex` /
-//! `AXRangeForLine` -> `AXStringForRange` -> `AXBoundsForRange`), handling soft wraps,
-//! blank lines, custom fonts, container insets, and scrolling with zero hardcoded estimates.
-//! Path B falls back to non-stripped `\n` UTF-16 ranges + `AXBoundsForRange` for engines
-//! lacking line APIs (Chromium/Electron/WebKit). Returning `None` triggers Path C (the
-//! real clipped `AXTextArea` frame).
+//! `AXRangeForLine` -> `AXStringForRange` -> `AXBoundsForRange`), binary-searching past lines
+//! above `clip.1` so bottom-of-Terminal regions are never starved by the 40-line cap.
+//! Path B falls back to `\n` UTF-16 ranges + `AXBoundsForRange`. Path C splits tail visible lines
+//! so giant Terminal scrollbacks are never truncated to the first 200 characters.
 #![cfg(target_os = "macos")]
 
-use super::{clip_chars, collapse, AxBlock};
+use super::{clip_chars, clip_visible_and_match, collapse, AxBlock};
 use crate::ax_ffi::{attr_range, ax_bounds_for_range, ax_line_for_index, ax_range_for_line, ax_string_for_range, AXEl, Keys};
+use crate::lasso::LassoRect;
 use crate::macos_cf::{CFRange, MAX_CF_CHARS};
 use std::time::Instant;
 
 const MAX_AREA_LINES: usize = 40;
 const MAX_LINE_HEIGHT: f64 = 120.0;
 const MAX_CONSECUTIVE_MISSES: usize = 3;
+const MAX_SCAN_LINES: isize = 600;
+const PROBE_OFFSETS: &[isize] = &[0, 1, -1, 2, -2, 3, -3, 4, -4];
 
-fn round1(v: f64) -> f64 {
-    (v * 10.0).round() / 10.0
-}
+pub(crate) enum TextAreaOutcome { Measured(Vec<AxBlock>), NoGeometry }
+
+fn round1(v: f64) -> f64 { (v * 10.0).round() / 10.0 }
 
 fn push_clipped(
-    out: &mut Vec<AxBlock>,
-    chars: &mut usize,
-    raw_text: &str,
-    rect: (f64, f64, f64, f64),
-    origin: (f64, f64),
-    clip: (f64, f64, f64, f64),
-    max_chars: usize,
+    out: &mut Vec<AxBlock>, chars: &mut usize, raw_text: &str, rect: (f64, f64, f64, f64),
+    origin: (f64, f64), view_clip: (f64, f64, f64, f64), region_clip: Option<LassoRect>, max_chars: usize,
 ) -> bool {
-    let (fx, fy, fw, fh) = rect;
-    let (cx, cy, cw, ch) = clip;
-    let x0 = fx.max(cx);
-    let y0 = fy.max(cy);
-    let x1 = (fx + fw).min(cx + cw);
-    let y1 = (fy + fh).min(cy + ch);
-    if x1 - x0 < 4.0 || y1 - y0 < 4.0 {
-        return false;
-    }
+    let Some((x0, y0, bw, bh)) = clip_visible_and_match(rect, view_clip, region_clip) else { return false };
     let text = clip_chars(raw_text, 200);
     let count = text.chars().count();
-    if count == 0 || *chars + count > max_chars {
-        return false;
-    }
+    if count == 0 || *chars + count > max_chars { return false; }
     *chars += count;
     out.push(AxBlock {
-        text,
-        x: round1(x0 - origin.0),
-        y: round1(y0 - origin.1),
-        w: round1(x1 - x0),
-        h: round1(y1 - y0),
-        role: "AXTextArea".to_string(),
+        text, x: round1(x0 - origin.0), y: round1(y0 - origin.1),
+        w: round1(bw), h: round1(bh), role: "AXTextArea".to_string(),
     });
     true
 }
 
-unsafe fn by_visual_lines(
-    el: AXEl,
-    keys: &Keys,
-    vis: CFRange,
-    vis_end: isize,
-    origin: (f64, f64),
-    clip: (f64, f64, f64, f64),
-    line_cap: usize,
-    max_chars: usize,
-    deadline: Instant,
-) -> Option<Vec<AxBlock>> {
-    let first = ax_line_for_index(el, keys, vis.location)?;
-    let last = ax_line_for_index(el, keys, vis_end - 1)?;
-    if last < first {
-        return None;
+unsafe fn line_bounds_probe(el: AXEl, keys: &Keys, line: isize, vis: CFRange, vis_end: isize) -> Option<(f64, f64, f64, f64)> {
+    let r = ax_range_for_line(el, keys, line)?;
+    if r.length <= 0 { return None; }
+    let loc = r.location.max(vis.location);
+    let end = r.location.saturating_add(r.length).min(vis_end);
+    if end <= loc { return None; }
+    ax_bounds_for_range(el, keys, CFRange { location: loc, length: (end - loc).min(1) })
+}
+
+unsafe fn find_start_line(
+    el: AXEl, keys: &Keys, first: isize, last: isize, clip_top: f64, vis: CFRange, vis_end: isize, deadline: Instant,
+) -> isize {
+    if last - first <= 48 { return first; }
+    let (mut lo, mut hi) = (first, last);
+    for _ in 0..16 {
+        if lo >= hi || Instant::now() >= deadline { break; }
+        let mid = lo + (hi - lo) / 2;
+        let hit = PROBE_OFFSETS.iter().find_map(|&d| {
+            let p = mid + d;
+            (p >= lo && p <= hi).then(|| line_bounds_probe(el, keys, p, vis, vis_end).map(|r| (p, r.1, r.3))).flatten()
+        });
+        let Some((p, fy, fh)) = hit else { break; };
+        if fy + fh <= clip_top {
+            let next_lo = p + 1;
+            if next_lo <= lo { break; }
+            lo = next_lo;
+        } else {
+            if p >= hi { break; }
+            hi = p;
+        }
     }
-    let max_scan = first.saturating_add((line_cap * 3).max(40) as isize).min(last);
-    let mut out = Vec::new();
-    let mut chars = 0usize;
-    let mut misses = 0usize;
-    for line in first..=max_scan {
-        if out.len() >= line_cap || chars >= max_chars || Instant::now() >= deadline {
-            break;
-        }
+    lo.saturating_sub(2).max(first)
+}
+
+unsafe fn by_visual_lines(
+    el: AXEl, keys: &Keys, vis: CFRange, vis_end: isize, origin: (f64, f64),
+    view_clip: (f64, f64, f64, f64), search_clip: (f64, f64, f64, f64), region_clip: Option<LassoRect>,
+    line_cap: usize, max_chars: usize, deadline: Instant,
+) -> TextAreaOutcome {
+    let (Some(first), Some(last)) = (ax_line_for_index(el, keys, vis.location), ax_line_for_index(el, keys, vis_end - 1)) else {
+        return TextAreaOutcome::NoGeometry;
+    };
+    if last < first { return TextAreaOutcome::NoGeometry; }
+    let start = find_start_line(el, keys, first, last, search_clip.1, vis, vis_end, deadline);
+    let max_scan = start.saturating_add(MAX_SCAN_LINES).min(last);
+    let (mut out, mut chars, mut misses, mut saw_bounds) = (Vec::new(), 0usize, 0usize, false);
+    for line in start..=max_scan {
+        if out.len() >= line_cap || chars >= max_chars || Instant::now() >= deadline { break; }
         let Some(r) = ax_range_for_line(el, keys, line) else { continue };
-        if r.length <= 0 {
-            continue;
-        }
-        let loc = r.location.max(vis.location);
-        let end = r.location.saturating_add(r.length).min(vis_end);
-        if end <= loc {
-            continue;
-        }
+        if r.length <= 0 { continue; }
+        let (loc, end) = (r.location.max(vis.location), r.location.saturating_add(r.length).min(vis_end));
+        if end <= loc { continue; }
         let Some(raw) = ax_string_for_range(el, keys, CFRange { location: loc, length: end - loc }) else {
             misses += 1;
-            if misses >= MAX_CONSECUTIVE_MISSES && out.is_empty() {
-                break;
-            }
+            if misses >= MAX_CONSECUTIVE_MISSES && !saw_bounds { break; }
             continue;
         };
-        // Strip surrounding CR/LF before measuring: AppKit expands bounds across container for `\n`.
         let lead = raw.trim_start_matches(|c| c == '\r' || c == '\n');
         let lead_u16 = (raw.len() - lead.len()) as isize;
         let core = lead.trim_end_matches(|c| c == '\r' || c == '\n');
         let measure_len = (core.encode_utf16().count() as isize).min(end - loc - lead_u16);
-        if measure_len <= 0 {
-            continue;
-        }
+        if measure_len <= 0 { continue; }
         let text = collapse(core);
-        if text.is_empty() {
-            continue;
-        }
+        if text.is_empty() { continue; }
         let Some(rect) = ax_bounds_for_range(el, keys, CFRange { location: loc + lead_u16, length: measure_len }) else {
             misses += 1;
-            if misses >= MAX_CONSECUTIVE_MISSES && out.is_empty() {
-                break;
-            }
+            if misses >= MAX_CONSECUTIVE_MISSES && !saw_bounds { break; }
             continue;
         };
         misses = 0;
-        if rect.3 <= MAX_LINE_HEIGHT {
-            push_clipped(&mut out, &mut chars, &text, rect, origin, clip, max_chars);
-        }
+        saw_bounds = true;
+        if rect.1 + rect.3 <= search_clip.1 { continue; }
+        if rect.1 >= search_clip.1 + search_clip.3 { break; }
+        if rect.3 <= MAX_LINE_HEIGHT { push_clipped(&mut out, &mut chars, &text, rect, origin, view_clip, region_clip, max_chars); }
     }
-    (!out.is_empty()).then_some(out)
+    if saw_bounds { TextAreaOutcome::Measured(out) } else { TextAreaOutcome::NoGeometry }
 }
 
 unsafe fn by_newlines_fallback(
-    el: AXEl,
-    keys: &Keys,
-    vis: CFRange,
-    vis_len: isize,
-    origin: (f64, f64),
-    clip: (f64, f64, f64, f64),
-    line_cap: usize,
-    max_chars: usize,
-    deadline: Instant,
-) -> Option<Vec<AxBlock>> {
-    if Instant::now() >= deadline {
-        return None;
-    }
-    let vis_text = ax_string_for_range(el, keys, CFRange { location: vis.location, length: vis_len })?;
-    let mut out = Vec::new();
-    let mut chars = 0usize;
-    let mut offset: isize = 0;
-    let mut misses = 0usize;
-    // Preserve empty segments so UTF-16 offsets stay locked to the OS layout engine.
+    el: AXEl, keys: &Keys, vis: CFRange, vis_len: isize, origin: (f64, f64),
+    view_clip: (f64, f64, f64, f64), search_clip: (f64, f64, f64, f64), region_clip: Option<LassoRect>,
+    line_cap: usize, max_chars: usize, deadline: Instant,
+) -> TextAreaOutcome {
+    if Instant::now() >= deadline { return TextAreaOutcome::NoGeometry; }
+    let Some(vis_text) = ax_string_for_range(el, keys, CFRange { location: vis.location, length: vis_len }) else {
+        return TextAreaOutcome::NoGeometry;
+    };
+    let mut lines: Vec<(isize, isize, &str)> = Vec::new();
+    let mut offset = 0isize;
     for seg in vis_text.split('\n') {
-        if out.len() >= line_cap || chars >= max_chars || Instant::now() >= deadline {
-            break;
-        }
         let seg_u16 = seg.encode_utf16().count() as isize;
         let core = seg.trim_end_matches('\r');
         let core_u16 = core.encode_utf16().count() as isize;
-        if core_u16 > 0 && offset.saturating_add(core_u16) <= vis_len {
-            let text = collapse(core);
-            if !text.is_empty() {
-                match ax_bounds_for_range(el, keys, CFRange { location: vis.location + offset, length: core_u16 }) {
-                    Some(rect) if rect.3 <= clip.3 + 24.0 => {
-                        misses = 0;
-                        push_clipped(&mut out, &mut chars, &text, rect, origin, clip, max_chars);
-                    }
-                    None => {
-                        misses += 1;
-                        if misses >= MAX_CONSECUTIVE_MISSES && out.is_empty() {
-                            break;
-                        }
-                    }
-                    _ => {}
-                }
-            }
+        if core_u16 > 0 && offset.saturating_add(core_u16) <= vis_len && !core.trim().is_empty() {
+            lines.push((offset, core_u16, core));
         }
         offset = offset.saturating_add(seg_u16 + 1);
     }
-    (!out.is_empty()).then_some(out)
+    if lines.is_empty() { return TextAreaOutcome::NoGeometry; }
+    let mut start_idx = 0usize;
+    if lines.len() > 48 {
+        let (mut lo, mut hi) = (0usize, lines.len() - 1);
+        for _ in 0..16 {
+            if lo >= hi || Instant::now() >= deadline { break; }
+            let mid = lo + (hi - lo) / 2;
+            let hit = PROBE_OFFSETS.iter().find_map(|&d| {
+                let p = mid as isize + d;
+                if p < lo as isize || p > hi as isize { return None; }
+                let (off, len, _) = lines[p as usize];
+                ax_bounds_for_range(el, keys, CFRange { location: vis.location + off, length: len.min(1) }).map(|r| (p as usize, r.1, r.3))
+            });
+            let Some((p, fy, fh)) = hit else { break; };
+            if fy + fh <= search_clip.1 {
+                if p + 1 <= lo { break; }
+                lo = p + 1;
+            } else {
+                if p >= hi { break; }
+                hi = p;
+            }
+        }
+        start_idx = lo.saturating_sub(2);
+    }
+    let (mut out, mut chars, mut misses, mut saw_bounds) = (Vec::new(), 0usize, 0usize, false);
+    for &(off, core_u16, core) in lines.iter().skip(start_idx).take(MAX_SCAN_LINES as usize) {
+        if out.len() >= line_cap || chars >= max_chars || Instant::now() >= deadline { break; }
+        let text = collapse(core);
+        if text.is_empty() { continue; }
+        match ax_bounds_for_range(el, keys, CFRange { location: vis.location + off, length: core_u16 }) {
+            Some(rect) => {
+                misses = 0;
+                saw_bounds = true;
+                if rect.1 + rect.3 <= search_clip.1 { continue; }
+                if rect.1 >= search_clip.1 + search_clip.3 { break; }
+                if rect.3 <= search_clip.3 + 24.0 {
+                    push_clipped(&mut out, &mut chars, &text, rect, origin, view_clip, region_clip, max_chars);
+                }
+            }
+            None => {
+                misses += 1;
+                if misses >= MAX_CONSECUTIVE_MISSES && !saw_bounds { break; }
+            }
+        }
+    }
+    if saw_bounds { TextAreaOutcome::Measured(out) } else { TextAreaOutcome::NoGeometry }
 }
 
-/// Reads visible lines of an `AXTextArea` with OS-reported glyph rectangles, or `None` to
-/// fall back to the element's real clipped bounding box (never fabricated line estimates).
-pub unsafe fn read_text_area_lines(
-    el: AXEl,
-    keys: &Keys,
-    origin: (f64, f64),
-    clip: (f64, f64, f64, f64),
-    max_blocks: usize,
-    max_chars: usize,
-    deadline: Instant,
+/// Splits the tail non-empty lines of a visible/scrollback buffer so giant Terminal `AXTextArea`
+/// elements never degrade to the first 200 characters of ancient scrollback.
+pub(crate) fn fallback_text_area_tail(
+    raw: Option<String>, area_vis: (f64, f64, f64, f64), origin: (f64, f64), max_blocks: usize, max_chars: usize,
 ) -> Option<Vec<AxBlock>> {
+    let text = raw?;
+    let cap = max_blocks.min(MAX_AREA_LINES);
+    if cap == 0 || max_chars == 0 || area_vis.2 < 4.0 || area_vis.3 < 4.0 { return None; }
+    let mut picked: Vec<String> = Vec::new();
+    let mut chars = 0usize;
+    for line in text.lines().rev() {
+        if picked.len() >= cap { break; }
+        let clean = collapse(line);
+        if clean.is_empty() { continue; }
+        let clipped = clip_chars(&clean, 200);
+        let len = clipped.chars().count();
+        if len == 0 || chars + len > max_chars { break; }
+        chars += len;
+        picked.push(clipped);
+    }
+    if picked.is_empty() { return None; }
+    picked.reverse();
+    let (bx, by, bw, bh) = (round1(area_vis.0 - origin.0), round1(area_vis.1 - origin.1), round1(area_vis.2), round1(area_vis.3));
+    Some(picked.into_iter().map(|t| AxBlock { text: t, x: bx, y: by, w: bw, h: bh, role: "AXTextArea".to_string() }).collect())
+}
+
+/// Reads visible lines of an `AXTextArea` with OS-reported glyph rectangles. Only falls back to
+/// tail-split visible text when per-line bounds are genuinely unavailable (`NoGeometry`).
+pub(crate) unsafe fn read_text_area_lines(
+    el: AXEl, keys: &Keys, origin: (f64, f64), view_clip: (f64, f64, f64, f64),
+    search_clip: (f64, f64, f64, f64), area_vis: (f64, f64, f64, f64), region_clip: Option<LassoRect>,
+    max_blocks: usize, max_chars: usize, deadline: Instant,
+) -> TextAreaOutcome {
     let line_cap = max_blocks.min(MAX_AREA_LINES);
-    if line_cap == 0 || max_chars == 0 || Instant::now() >= deadline {
-        return None;
-    }
-    let vis = attr_range(el, keys.visible_char_range)?;
-    if vis.location < 0 || vis.length <= 0 {
-        return None;
-    }
+    if line_cap == 0 || max_chars == 0 || Instant::now() >= deadline { return TextAreaOutcome::NoGeometry; }
+    let Some(vis) = attr_range(el, keys.visible_char_range) else { return TextAreaOutcome::NoGeometry };
+    if vis.location < 0 || vis.length <= 0 { return TextAreaOutcome::NoGeometry; }
     let vis_len = vis.length.min(MAX_CF_CHARS);
-    let vis_end = vis.location.saturating_add(vis_len);
-    by_visual_lines(el, keys, vis, vis_end, origin, clip, line_cap, max_chars, deadline)
-        .or_else(|| by_newlines_fallback(el, keys, vis, vis_len, origin, clip, line_cap, max_chars, deadline))
+    let vis_loc = if vis.length > MAX_CF_CHARS { vis.location.saturating_add(vis.length - vis_len) } else { vis.location };
+    let vis_win = CFRange { location: vis_loc, length: vis_len };
+    let vis_end = vis_loc.saturating_add(vis_len);
+    if let TextAreaOutcome::Measured(lines) = by_visual_lines(el, keys, vis_win, vis_end, origin, view_clip, search_clip, region_clip, line_cap, max_chars, deadline) {
+        return TextAreaOutcome::Measured(lines);
+    }
+    if let TextAreaOutcome::Measured(lines) = by_newlines_fallback(el, keys, vis_win, vis_len, origin, view_clip, search_clip, region_clip, line_cap, max_chars, deadline) {
+        return TextAreaOutcome::Measured(lines);
+    }
+    if Instant::now() >= deadline || clip_visible_and_match(area_vis, view_clip, region_clip).is_none() {
+        return TextAreaOutcome::NoGeometry;
+    }
+    match fallback_text_area_tail(ax_string_for_range(el, keys, vis_win), area_vis, origin, line_cap, max_chars) {
+        Some(lines) => TextAreaOutcome::Measured(lines),
+        None => TextAreaOutcome::NoGeometry,
+    }
 }

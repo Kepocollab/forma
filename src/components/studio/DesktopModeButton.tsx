@@ -70,8 +70,8 @@ export function DesktopModeButton({ lang = "en", active = false, onClick }: Desk
   }, []);
   const label = fr ? "Essayer ici" : "Try it here";
   const title = fr
-    ? "Aperçu Web (Vercel) · Essayer Forma sur un bureau simulé"
-    : "Web preview (Vercel) · Try Forma on a simulated desktop";
+    ? "Aperçu Web (Vercel) · Essayer TRAIT sur un bureau simulé"
+    : "Web preview (Vercel) · Try TRAIT on a simulated desktop";
 
   return (
     <button
@@ -189,8 +189,8 @@ export function RealDesktopButton({
   const osLabel = os === "mac" ? "Mac" : "Windows";
   const label = fr ? "Tester en réel" : `Test on ${osLabel}`;
   const title = fr
-    ? `Tester Forma en réel sur votre ${osLabel}`
-    : `Run Forma directly on your ${osLabel} desktop`;
+    ? `Tester TRAIT en réel sur votre ${osLabel}`
+    : `Run TRAIT directly on your ${osLabel} desktop`;
 
   return (
     <>

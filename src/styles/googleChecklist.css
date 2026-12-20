@@ -1,6 +1,14 @@
 /* Airy guided 5-step Google setup card — Warm Vellum / Watchmaker Charcoal, 1 step open at a time. */
 
 .gcl-host { position: fixed; inset: 0; z-index: 92; pointer-events: none; }
+.gcl-host[data-closing="true"] .gcl-anchor > * {
+  pointer-events: none;
+  animation: gcl-host-out 200ms var(--ease-tactile, ease-out) forwards;
+}
+@keyframes gcl-host-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(10px, 4px, 0) scale(0.97); }
+}
 .gcl-anchor {
   position: fixed;
   right: clamp(22px, 4.5vw, 56px);
@@ -90,9 +98,11 @@
   transition: transform 280ms var(--ease-settle, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-.gcl-list { display: flex; flex-direction: column; gap: 4px; }
+.gcl-list { position: relative; display: flex; flex-direction: column; gap: 4px; }
+.gcl-roving-pill { border-radius: 12px; background: color-mix(in srgb, var(--fg) 5%, transparent); }
 
 .gcl-step {
+  position: relative; z-index: 1;
   border-radius: 13px;
   border: 1px solid transparent;
   transition: background-color 200ms var(--ease-settle, ease-out), border-color 200ms var(--ease-settle, ease-out);
@@ -102,16 +112,14 @@
   border-color: var(--paper-line);
 }
 
-.gcl-step-bar {
-  display: flex; align-items: center; gap: 11px;
-  min-height: 40px; padding: 6px 10px;
-  border-radius: 12px; cursor: pointer;
-  transition: background-color 150ms ease-out;
+.gcl-step-row {
+  position: relative; display: flex; align-items: center; gap: 11px;
+  min-height: 40px; padding: 6px 10px; border-radius: 12px;
 }
-@media (hover: hover) {
-  .gcl-step[data-active="false"] .gcl-step-bar:hover {
-    background: color-mix(in srgb, var(--fg) 4.5%, transparent);
-  }
+.gcl-step-bar {
+  flex: 1; min-width: 0; display: flex; align-items: center; min-height: 28px;
+  padding: 0; border: 0; border-radius: 8px; background: transparent;
+  text-align: left; cursor: pointer;
 }
 
 .gcl-box {
@@ -121,6 +129,16 @@
   display: inline-flex; align-items: center; justify-content: center;
   transition: background-color 180ms ease-out, border-color 180ms ease-out, color 180ms ease-out, transform 160ms var(--ease-settle, ease-out);
 }
+.gcl-box-swap, .gcl-api-swap { position: relative; display: inline-grid; place-items: center; }
+.gcl-box-swap > *, .gcl-api-swap > * {
+  grid-area: 1 / 1;
+  transition: opacity 160ms var(--ease-morph), transform 200ms var(--ease-morph);
+}
+.gcl-check-glyph, .gcl-api-hit { opacity: 0; transform: scale(0.55); }
+.gcl-step[data-checked="true"] .gcl-num { opacity: 0; transform: scale(0.55); }
+.gcl-step[data-checked="true"] .gcl-check-glyph { opacity: 1; transform: scale(1); }
+.gcl-api-pill[data-hit="true"] .gcl-api-ext { opacity: 0; transform: scale(0.55); }
+.gcl-api-pill[data-hit="true"] .gcl-api-hit { opacity: 1; transform: scale(1); }
 .gcl-step[data-active="true"] .gcl-box {
   border-color: color-mix(in srgb, var(--fg) 52%, transparent); color: var(--fg);
 }
@@ -228,15 +246,16 @@
 }
 @media (max-width: 639px), (hover: none), (pointer: coarse) {
   .gcl-close, .gcl-box { width: 44px; height: 44px; }
-  .gcl-step-bar { min-height: 44px; }
+  .gcl-step-row, .gcl-step-bar { min-height: 44px; }
   .gcl-btn, .gcl-next, .gcl-connect-go { min-height: 44px; }
   .gcl-input { height: 44px; font-size: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .gcl-host[data-closing="true"] .gcl-anchor > *,
   .gcl-anchor[data-pulsing="true"] .gcl-card,
   .gcl-anchor[data-pulsing="true"] .gcl-card::after,
   .gcl-rule { animation: none; }
-  .gcl-rule-fill, .gcl-step-title::after, .gcl-box, .gcl-close, .gcl-btn, .gcl-next, .gcl-body-wrap, .gcl-step, .gcl-input { transition: none; }
+  .gcl-rule-fill, .gcl-step-title::after, .gcl-box, .gcl-box-swap > *, .gcl-api-swap > *, .gcl-close, .gcl-btn, .gcl-next, .gcl-body-wrap, .gcl-step, .gcl-input { transition: none; }
   .gcl-close:active, .gcl-btn:active:not(:disabled), .gcl-next:active { transform: none; }
 }

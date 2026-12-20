@@ -136,7 +136,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .trait-stage *, .trait-stage { animation: none !important; transition-duration: .01ms !important; }
+  .trait-stage *, .trait-stage { animation: none !important; transition: none !important; }
   .s-think .trait-ring { stroke-dasharray: 78 22; }
   .s-think .p-dot { opacity: 1; scale: 1; }
 }

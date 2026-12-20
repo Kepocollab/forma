@@ -1,12 +1,13 @@
 /* 13 · Fiche recette — bristol réglé, portions 1..12, arrondis culinaires, minuteur réel. */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { flushSync } from "react-dom";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { useFormaHost } from "@/openui/hostContext";
 import { z } from "zod";
 import "@/styles/outils-maison.css";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import {
-  EASE, OutilFrame, addSharedTimer, anim, clamp, emitOutilToast, fly, pop, shake, useOutilSelection,
+  EASE, OutilFrame, addSharedTimer, anim, clamp, emitOutilToast, flip, fly, pop, shake, useOutilSelection,
 } from "../cadre";
 import {
   DEFAULT_RECIPE_INGREDIENTS, DEFAULT_RECIPE_INGREDIENTS_EN, DEFAULT_RECIPE_STEPS, DEFAULT_RECIPE_STEPS_EN, extractStepTimerMinutes,
@@ -77,28 +78,18 @@ export const RecipeCard = defineComponent({
 
     const cardRef = useRef<HTMLDivElement | null>(null);
     const redRef = useRef<HTMLSpanElement | null>(null);
-    const ingRefs = useRef<(HTMLElement | null)[]>([]);
-    const prevServingsRef = useRef(state.servings);
-
-    useLayoutEffect(() => {
-      if (prevServingsRef.current === state.servings) return;
-      const up = state.servings >= prevServingsRef.current;
-      prevServingsRef.current = state.servings;
-      const rollKf: Keyframe[] = [
-        { transform: `translateY(${up ? 42 : -42}%)`, opacity: 0 },
-        { transform: "translateY(0)", opacity: 1 },
-      ];
-      ingRefs.current.forEach((el, k) => {
-        if (el) anim(el, rollKf, { duration: 240, delay: k * 25, easing: EASE.settle, fill: "backwards" });
-      });
-    }, [state.servings]);
 
     const orderedIds = useMemo(() => [
       ...state.ingredients.map((_, i) => `ing:${i}`),
       ...state.steps.map((_, i) => `step:${i}`),
     ], [state.ingredients.length, state.steps.length]);
     const selection = useOutilSelection(orderedIds);
+    const ingRoving = useRovingHighlight(".rp-ing li");
     const stepsRoving = useRovingHighlight(".rp-chk");
+    const getIngEls = useCallback(
+      () => Array.from(ingRoving.containerRef.current?.querySelectorAll<HTMLElement>(".rp-ing li") ?? []),
+      [ingRoving.containerRef],
+    );
     const clearSelection = selection.clearSelection;
     useEffect(() => {
       if (typeof window === "undefined") return;
@@ -163,7 +154,7 @@ export const RecipeCard = defineComponent({
         onPasteText={(txt) => {
           const added = parseRecipePaste(txt);
           if (added.length === 0) return;
-          commit({ ...state, ingredients: [...state.ingredients, ...added] });
+          flip(getIngEls, () => flushSync(() => commit({ ...state, ingredients: [...state.ingredients, ...added] })));
           emitOutilToast(fr ? `${added.length} ingrédient(s) ajouté(s).` : `Added ${added.length} ingredient(s).`);
         }}
         onSignature={onSignature}
@@ -196,6 +187,12 @@ export const RecipeCard = defineComponent({
             </div>
             <span ref={redRef} className="rp-red" aria-hidden="true" />
             <div className="rp-cols">
+              <div
+                ref={ingRoving.containerRef} className="rp-ing-host forma-roving-host"
+                onPointerMove={ingRoving.onPointerMove} onPointerLeave={ingRoving.onPointerLeave}
+                onFocusCapture={ingRoving.onFocusCapture} onBlurCapture={ingRoving.onBlurCapture}
+              >
+              <RovingPill style={ingRoving.pillStyle} />
               <ul className="rp-ing" aria-label={fr ? "Ingrédients" : "Ingredients"} data-ink>
                 {state.ingredients.map((ing, i) => {
                   const id = `ing:${i}`;
@@ -206,12 +203,13 @@ export const RecipeCard = defineComponent({
                       onMouseDown={(e) => { if (e.button === 2 && !selection.isSelected(id)) selection.toggleSelect(id); }}
                       onClick={(e) => selection.toggleSelect(id, e)}
                     >
-                      <b ref={(el) => { ingRefs.current[i] = el; }} className="num rp-q">{qty}</b>{" "}
+                      <b className="num rp-q"><LiquidTime text={qty} running={false} done={false} /></b>{" "}
                       <span>{ing.unit ? `${ing.unit} ` : ""}{ing.name}</span>
                     </li>
                   );
                 })}
               </ul>
+              </div>
               <div
                 ref={stepsRoving.containerRef}
                 className="rp-steps-host forma-roving-host"

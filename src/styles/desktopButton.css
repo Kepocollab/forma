@@ -118,8 +118,9 @@ a.rd-primary { text-decoration: none; }
 .rd-dev-chev { transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
 .rd-dev-chev[data-open="true"] { transform: rotate(180deg); }
 .rd-dev-body { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.rd-recheck-inner { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .rd-open-local {
-  flex: 0 0 auto;
+  white-space: nowrap;
   animation: rd-blur-swap 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .rd-open-local[data-closing="true"] {
@@ -172,6 +173,7 @@ a.rd-primary { text-decoration: none; }
 @media (hover: hover) {
   .rd-copy:hover { background: var(--surface-hover); color: var(--fg); }
 }
+.rd-copy .forma-copy-icon { width: 14px; height: 14px; }
 .rd-copy:active { transform: scale(0.92); }
 
 .rd-status-note {
@@ -188,7 +190,11 @@ a.rd-primary { text-decoration: none; }
   animation: rd-note-out 180ms var(--ease-tactile) forwards;
 }
 
-.rd-footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.rd-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .rd-secondary {
   flex: 1;
   display: inline-flex;

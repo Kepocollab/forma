@@ -2,11 +2,13 @@
 .ft-win {
   --ft-bg: #1B1916; --ft-fg: #E9E4DA; --ft-dim: #9C9488; --ft-line: rgba(245, 241, 233, .1);
   --ft-ok: #57B894; --ft-warn: #E9A84C; --ft-err: #E87478; --ft-info: #6CB4D9;
+  --ft-x-hover-bg: #B8333A; --ft-x-hover-fg: #FAF7F2;
   position: absolute; display: flex; flex-direction: column; color: var(--ft-fg);
   background: var(--ft-bg); border-radius: 12px; box-shadow: 0 0 0 1px var(--ft-line), 0 22px 34px -10px rgba(12, 10, 8, .32), 0 2px 4px rgba(12, 10, 8, .2);
   font: 12.5px/20px var(--font-mono);
   animation: ft-open 300ms cubic-bezier(.22, 1, .36, 1) backwards;
 }
+:root.dark .ft-win, [data-theme="dark"] .ft-win { --ft-x-hover-bg: #E87478; --ft-x-hover-fg: #12110F; }
 @keyframes ft-open { from { opacity: 0; scale: .97; } }
 @keyframes ft-close { from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } to { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.96); } }
 .ft-win[data-closing="true"] { animation: ft-close 190ms cubic-bezier(.22, .61, .36, 1) forwards; pointer-events: none; }
@@ -17,11 +19,11 @@
 .ft-tab svg { flex: none; color: var(--ft-dim); }
 .ft-tab span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ft-bar-fill { flex: 1; }
-.ft-x { display: grid; place-items: center; width: 32px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--ft-dim); cursor: pointer; transition: background-color 160ms, color 160ms, transform 120ms; }
+.ft-x { display: grid; place-items: center; width: 32px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--ft-dim); cursor: pointer; transition: background-color 160ms var(--ease-tactile), color 160ms var(--ease-tactile), transform 120ms var(--ease-tactile); }
 @media (hover: hover) {
-  .ft-x:hover { background: rgba(232, 116, 120, .9); color: #fff; }
+  .ft-x:hover { background: var(--ft-x-hover-bg); color: var(--ft-x-hover-fg); }
 }
-.ft-x:active { background: rgba(232, 116, 120, .75); color: #fff; transform: scale(0.94); }
+.ft-x:active { background: color-mix(in srgb, var(--ft-x-hover-bg) 88%, var(--ft-bg)); color: var(--ft-x-hover-fg); transform: scale(0.94); }
 
 .ft-body { position: relative; flex: 1; min-height: 0; margin: 0 6px 6px; border-top: 1px solid var(--ft-line); overflow: hidden; }
 .ft-scroll { position: absolute; inset: 0; display: block; padding: 10px 10px 12px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: rgba(245, 241, 233, .22) transparent; }

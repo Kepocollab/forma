@@ -63,11 +63,12 @@ export function measureLiveDrawGeometry(objEl: HTMLElement, stageEl: HTMLElement
   };
 }
 
-/** Places an SVG sketch layer inside `stageEl`'s padding box matching `objRect`. */
+/** Places an SVG sketch layer inside `stageEl`'s padding box matching `objRect` via GPU transform. */
 export function applyLayerBox(layer: SVGSVGElement, geom: LiveDrawGeometry): void {
   const z = geom.stageZoom && Number.isFinite(geom.stageZoom) && geom.stageZoom > 0.1 ? geom.stageZoom : 1;
-  layer.style.left = `${((geom.objRect.left - geom.stageRect.left) / z - geom.stageBorderLeft).toFixed(1)}px`;
-  layer.style.top = `${((geom.objRect.top - geom.stageRect.top) / z - geom.stageBorderTop).toFixed(1)}px`;
+  const x = (geom.objRect.left - geom.stageRect.left) / z - geom.stageBorderLeft;
+  const y = (geom.objRect.top - geom.stageRect.top) / z - geom.stageBorderTop;
+  layer.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
   layer.style.width = `${Math.max(1, geom.objRect.width / z).toFixed(1)}px`;
   layer.style.height = `${Math.max(1, geom.objRect.height / z).toFixed(1)}px`;
 }

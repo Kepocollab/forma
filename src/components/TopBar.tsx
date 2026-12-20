@@ -37,7 +37,7 @@ export function TopBar(props: TopBarProps) {
   const moreRef = useRef<HTMLButtonElement>(null);
   const fr = lang === "fr";
   const label = fr ? "Réglages" : "Settings";
-  const homeAria = fr ? "Forma · Accueil" : "Forma · Home";
+  const homeAria = fr ? "TRAIT · Accueil" : "TRAIT · Home";
   const previousMenu = useRef<MenuPage>("main");
   const menuPage: MenuPage = open ?? previousMenu.current;
   if (open !== null) previousMenu.current = open;
@@ -52,7 +52,7 @@ export function TopBar(props: TopBarProps) {
     <header className="fs-header" data-testid="space-header">
       <button className="fs-logo forma-press forma-focus-glow" data-testid="space-home" type="button" onClick={() => { close(); onLogoClick?.(); }} aria-label={homeAria}>
         <FormaMark size={21} isStreaming={Boolean(props.isStreaming)} />
-        <span>Forma</span>
+        <span>TRAIT</span>
       </button>
       <div className="fs-actions">
         {!props.desktopMode && <ReplayIntroButton lang={lang} onHome goHome={() => { close(); onLogoClick?.(); }} />}

@@ -3,6 +3,7 @@ import { clamp } from "./outilKit";
 
 export type OutilInk = "amber" | "prussian" | "terra" | "forest" | "verm";
 export interface OutilBudgetBox { readonly maxWidth: number; readonly maxHeight: number; }
+export interface OutilMeasuredBox { readonly nw: number; readonly nh: number; readonly fitScale: number; }
 
 /** Minimum effective CSS zoom so 32px+ intrinsic controls always keep >= 24px physical hit targets. */
 export const MIN_EFFECTIVE_ZOOM = 0.75;
@@ -48,11 +49,11 @@ export function computeEffectiveOutilZoom(scale: number, fitScale: number): numb
   return Math.max(MIN_EFFECTIVE_ZOOM, scale * fitScale);
 }
 
-/** Measures the tool stage and returns the clamped fitScale without exceeding container or CSS limits. */
-export function measureOutilFit(
+/** Measures the tool's natural unscaled size and clamped fitScale without mutating style.zoom. */
+export function measureOutilBox(
   frameEl: HTMLElement | null, stageEl: HTMLElement, objEl: HTMLElement,
   budgetBox: OutilBudgetBox, viewportW: number, scale: number,
-): number {
+): OutilMeasuredBox {
   const cs = typeof getComputedStyle === "function" ? getComputedStyle(stageEl) : null;
   const padX = cs ? (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) : 0;
   const padY = cs ? (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) : 0;
@@ -64,13 +65,10 @@ export function measureOutilFit(
   const sw = Math.max(120, (parentW >= 120 ? Math.min(parentW, effMaxW) : effMaxW) - padX);
   const effMaxH = Math.max(180, Number.isFinite(cssMaxH) && cssMaxH > 0 ? cssMaxH : budgetBox.maxHeight);
   const sh = Math.max(80, effMaxH - padY);
-  const prevZoom = objEl.style.zoom;
-  objEl.style.zoom = "1";
   const child = objEl.firstElementChild as HTMLElement | null;
   const nw = Math.max(objEl.offsetWidth, objEl.scrollWidth, child?.scrollWidth ?? 0);
   const nh = Math.max(objEl.offsetHeight, objEl.scrollHeight, child?.scrollHeight ?? 0);
-  objEl.style.zoom = prevZoom;
-  return computeFitScale(sw, sh, nw, nh, scale);
+  return { nw, nh, fitScale: computeFitScale(sw, sh, nw, nh, scale) };
 }
 
 /** Dispatches close request with title hint so multi-instance tools close only the requested one. */

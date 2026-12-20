@@ -1,0 +1,126 @@
+/* Forma · Famille Argent — animations GPU dédiées, couplage SubDial, FormaRange SavingsJar & popover UnitPriceScale. */
+
+/* ───────── #10 SubDial : halo GPU, atténuation bidirectionnelle, décalage GPU sans reflow & Grid 0fr <-> 1fr ───────── */
+.sb-dot-node { cursor: pointer; outline: none; transform-box: view-box; }
+.sb-dot-node:focus, .sb-dot-node:focus-visible { outline: none; box-shadow: none; }
+.sb-dot-hit { fill: transparent; pointer-events: all; }
+.sb-dot-halo {
+  fill: color-mix(in srgb, var(--ink, var(--prussian)) 16%, transparent);
+  stroke: var(--ink, var(--prussian));
+  stroke-width: 1.25;
+  opacity: 0;
+  pointer-events: none;
+  transform-box: view-box;
+  transform: scale(0.84);
+  transition: opacity 180ms var(--ease-settle), transform 220ms var(--ease-settle);
+}
+.sb-dot {
+  transform-box: view-box;
+  transition: fill 220ms var(--ease-settle), stroke 220ms var(--ease-settle), opacity 180ms var(--ease-settle), transform 220ms var(--ease-settle);
+}
+.sb-dot-node[data-active="true"] .sb-dot-halo,
+.sb-dot-node:focus-visible .sb-dot-halo { opacity: 1; transform: scale(1.28); }
+.sb-dot-node[data-active="true"] .sb-dot,
+.sb-dot-node:focus-visible .sb-dot { transform: scale(1.28); }
+.sb-dot-node[data-dim="true"] .sb-dot { opacity: 0.42; }
+
+.obj.sb .sb-list li {
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+  padding: 2px 5px;
+}
+.obj.sb .sb-list li[data-hovered="true"] .sb-n { color: var(--ink); }
+.obj.sb .sb-d, .obj.sb .sb-p {
+  transition: transform 200ms var(--ease-settle), color 280ms var(--ease-settle);
+}
+.obj.sb .sb-list[data-has-remove="true"] li > .outil-row-x {
+  position: absolute; right: 4px; top: 50%; z-index: 4; margin-top: 0;
+  background: transparent; border: 0; box-shadow: none;
+  opacity: 0; pointer-events: none;
+  transform: translate3d(0, -50%, 0) scale(0.92);
+  transition: opacity 180ms var(--ease-settle), transform 200ms var(--ease-settle), background-color 140ms var(--ease-tactile), color 140ms var(--ease-tactile);
+}
+.obj.sb .sb-list[data-has-remove="true"] li > .outil-row-x::before { content: none; }
+.obj.sb .sb-list[data-has-remove="true"] li:is(:focus-within, [data-selected="true"]) :is(.sb-d, .sb-p) {
+  transform: translate3d(-26px, 0, 0);
+}
+.obj.sb .sb-list[data-has-remove="true"] li:is(:focus-within, [data-selected="true"]) > .outil-row-x {
+  opacity: 1; pointer-events: auto; transform: translate3d(0, -50%, 0) scale(1);
+}
+@media (hover: hover) {
+  .obj.sb .sb-list[data-has-remove="true"] li:hover :is(.sb-d, .sb-p) {
+    transform: translate3d(-26px, 0, 0);
+  }
+  .obj.sb .sb-list[data-has-remove="true"] li:hover > .outil-row-x {
+    opacity: 1; pointer-events: auto; transform: translate3d(0, -50%, 0) scale(1);
+  }
+  .obj.sb .sb-list[data-has-remove="true"] li > .outil-row-x:hover {
+    background: var(--chip-hover); color: var(--fg);
+  }
+}
+.obj.sb .sb-list[data-has-remove="true"] li > .outil-row-x:active {
+  transform: translate3d(0, -50%, 0) scale(0.9); transition-duration: 85ms;
+}
+.sb-save-wrap {
+  display: grid; grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms var(--ease-settle);
+}
+.sb-save-wrap[data-open="true"] { grid-template-rows: 1fr; }
+.sb-save-clip { overflow: hidden; min-height: 0; }
+
+/* ───────── #13 SavingsJar : FormaRange intégré & date liquide adaptative ───────── */
+.jr-fill { will-change: transform; transition: none; }
+.jr-date .tm-liquid { flex-wrap: wrap; }
+.jr-rate .forma-range-wrap { grid-column: 1 / -1; height: 34px; }
+.jr-rate .forma-range-input { height: 34px; }
+.jr-rate .forma-range-track { background: color-mix(in srgb, var(--fg) 15%, var(--paper)); }
+
+/* ───────── #14 UnitPriceScale : popover d'unités (z-index >= 2147482900) & badge gagnant GPU ───────── */
+.bl-unit-chev { flex: none; opacity: 0.72; transition: transform 200ms var(--ease-morph); }
+.bl-unit[aria-expanded="true"] .bl-unit-chev { transform: rotate(180deg); }
+.fs-popup[data-testid="bl-unit-menu"],
+.fs-popup:has(.bl-unit-menu) {
+  z-index: 2147482900; width: 132px; padding: 5px; border-radius: 14px;
+}
+.bl-unit-menu { display: grid; gap: 2px; }
+.bl-unit-pill { border-radius: 9px; background: var(--surface-hover); }
+.bl-unit-opt {
+  position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; min-height: 34px; padding: 5px 10px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--fg); font: 520 13px/1.2 var(--font-sans);
+  text-align: left; cursor: pointer;
+  transition: color 150ms var(--ease-tactile), transform 140ms var(--ease-tactile);
+}
+.bl-unit-opt[aria-checked="true"] { font-weight: 640; color: var(--prussian); }
+.bl-unit-opt:active { transform: scale(0.96); transition-duration: 85ms; }
+.bl-unit-mark { width: 14px; text-align: center; font-size: 13px; flex: none; }
+
+.bl-win {
+  display: inline-block; font-size: 12px; font-weight: 650; color: var(--ink);
+  opacity: 0; pointer-events: none;
+  transform: translate3d(0, 3px, 0) scale(0.96);
+  transition: opacity 180ms var(--ease-tactile), transform 200ms var(--ease-tactile);
+}
+.bl-tag.is-win .bl-win {
+  opacity: 1; transform: none;
+  transition: opacity 280ms var(--ease-settle) 80ms, transform 340ms var(--ease-settle) 80ms;
+}
+
+@media (max-width: 639px), (hover: none), (pointer: coarse) {
+  .obj.sb .sb-list[data-coarse-remove="true"] li {
+    grid-template-columns: 40px minmax(0, 1fr) minmax(30px, auto) minmax(54px, auto) 44px;
+    gap: 6px; padding: 2px 0; min-height: 44px;
+  }
+  .obj.sb .sb-list:not([data-coarse-remove="true"]) li {
+    grid-template-columns: 40px minmax(0, 1fr) minmax(30px, auto) minmax(54px, auto);
+    gap: 6px; padding: 2px 0; min-height: 44px;
+  }
+  .jr-rate .forma-range-wrap, .jr-rate .forma-range-input { height: 44px; min-height: 44px; }
+  .bl-unit-opt { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-dot, .sb-dot-halo, .obj.sb .sb-d, .obj.sb .sb-p, .sb-save-wrap,
+  .bl-unit-chev, .bl-unit-opt, .bl-win, .bl-tag.is-win .bl-win {
+    transition: none !important; transition-delay: 0ms !important;
+  }
+  .bl-unit-opt:active { transform: none; }
+}

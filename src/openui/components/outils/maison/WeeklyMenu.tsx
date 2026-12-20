@@ -4,6 +4,7 @@ import { defineComponent, reactive, useStateField } from "@openuidev/react-lang"
 import { useFormaHost } from "@/openui/hostContext";
 import { z } from "zod";
 import "@/styles/outils-maison.css";
+import { usePanelPresence } from "@/components/studio/Popup";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import {
   EASE, OutilFrame, addDays, anim, appendSharedShoppingItems, clamp,
@@ -14,6 +15,7 @@ import {
   type MenuCellEntry, type MenuGrid,
 } from "./maisonShoppingLogic";
 import { isCleanOutilPaste } from "./maisonHomeLogic";
+import { LiquidTime } from "../temps/LiquidTime";
 import { useMaisonState } from "./maisonState";
 import { WeeklyMenuPopover } from "./WeeklyMenuPopover";
 
@@ -60,7 +62,12 @@ export const WeeklyMenu = defineComponent({
       buildFromProps,
     });
 
-    const [picker, setPicker] = useState<{ d: number; m: 0 | 1; left: number; top: number; bottom: number } | null>(null);
+    const [picker, setPicker] = useState<{ d: number; m: 0 | 1; left: number; top: number; bottom: number; seq: number } | null>(null);
+    const [pickerOpen, setPickerOpen] = useState(false);
+    const pickerPresent = usePanelPresence(pickerOpen, 160);
+    const pickerRef = useRef(picker);
+    pickerRef.current = picker;
+    const pickerSeqRef = useRef(0);
     const gridRef = useRef<HTMLDivElement | null>(null);
     const sendRef = useRef<HTMLButtonElement | null>(null);
     const lastChosenCellRef = useRef<string | null>(null);
@@ -85,14 +92,13 @@ export const WeeklyMenu = defineComponent({
     }, [clearSelection]);
 
     const closePicker = useCallback((refocus: boolean) => {
-      setPicker((prev) => {
-        if (refocus && prev) {
-          window.requestAnimationFrame(() => {
-            gridRef.current?.querySelector<HTMLButtonElement>(`[data-d="${prev.d}"][data-m="${prev.m}"]`)?.focus();
-          });
-        }
-        return null;
-      });
+      const prev = pickerRef.current;
+      setPickerOpen(false);
+      if (refocus && prev) {
+        window.requestAnimationFrame(() => {
+          gridRef.current?.querySelector<HTMLButtonElement>(`[data-d="${prev.d}"][data-m="${prev.m}"]`)?.focus();
+        });
+      }
     }, []);
 
     useLayoutEffect(() => {
@@ -105,8 +111,12 @@ export const WeeklyMenu = defineComponent({
     }, [state.cells]);
 
     const openCell = (cellEl: HTMLButtonElement, d: number, m: 0 | 1) => {
+      const cur = pickerRef.current;
+      if (pickerOpen && cur?.d === d && cur.m === m) { setPickerOpen(false); return; }
       const r = cellEl.getBoundingClientRect();
-      setPicker({ d, m, left: r.left, top: r.top, bottom: r.bottom });
+      pickerSeqRef.current += 1;
+      setPicker({ d, m, left: r.left, top: r.top, bottom: r.bottom, seq: pickerSeqRef.current });
+      setPickerOpen(true);
     };
 
     const chooseDish = (d: number, m: 0 | 1, val: MenuCellEntry) => {
@@ -114,7 +124,7 @@ export const WeeklyMenu = defineComponent({
         rIdx === d ? [m === 0 ? val : row[0], m === 1 ? val : row[1]] : [row[0], row[1]],
       );
       lastChosenCellRef.current = cellId(d, m);
-      setPicker(null);
+      setPickerOpen(false);
       commit({ cells: nextCells, sent: false });
     };
 
@@ -222,11 +232,12 @@ export const WeeklyMenu = defineComponent({
             <button ref={sendRef} type="button" className="btn-primary mn-send" disabled={upcomingIngredients.length === 0 || state.sent} onClick={sendToShopping}>
               {state.sent
                 ? (fr ? "Ingrédients envoyés aux Courses" : "Sent to Groceries")
-                : (fr ? <>Ajouter les ingrédients à la liste · <span className="num">{upcomingIngredients.length}</span></> : <>Add ingredients to list · <span className="num">{upcomingIngredients.length}</span></>)}
+                : (fr ? <>Ajouter les ingrédients à la liste · <span className="num"><LiquidTime text={String(upcomingIngredients.length)} running={false} done={false} /></span></> : <>Add ingredients to list · <span className="num"><LiquidTime text={String(upcomingIngredients.length)} running={false} done={false} /></span></>)}
             </button>
           </div>
-          {picker ? (
+          {pickerPresent && picker ? (
             <WeeklyMenuPopover
+              key={`${picker.d}:${picker.m}:${picker.seq}`} open={pickerOpen}
               d={picker.d} m={picker.m} left={picker.left} top={picker.top} bottom={picker.bottom} activeCur={activeCur}
               fr={fr} onChoose={chooseDish} onClose={closePicker}
             />

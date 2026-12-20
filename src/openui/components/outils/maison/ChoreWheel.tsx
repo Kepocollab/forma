@@ -5,12 +5,16 @@ import { useFormaHost } from "@/openui/hostContext";
 import { z } from "zod";
 import "@/styles/outils-maison.css";
 import "@/styles/outils-bill-edit.css";
-import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { OutilFrame, emitOutilToast, pop, prefersReduced, useOutilSelection } from "../cadre";
 import { writeClipboardSafe } from "../cadre/outilFrameHelpers";
 import {
-  DEFAULT_CHORES, DEFAULT_CHORES_EN, DEFAULT_PEOPLE, DEFAULT_PEOPLE_EN, assignChores, clampWheelLabel, isCleanOutilPaste, wheelArcPath, wheelSectorPath, wheelSpokesPath,
+  DEFAULT_CHORES, DEFAULT_CHORES_EN, DEFAULT_PEOPLE, DEFAULT_PEOPLE_EN, assignChores, isCleanOutilPaste,
 } from "./maisonHomeLogic";
+import { ChoreWheelSvg } from "./ChoreWheelSvg";
+import { ChoreWheelList } from "./ChoreWheelList";
+import { LiquidTime } from "../temps/LiquidTime";
+import { CopyMorphIcon, useCopyFeedback } from "./maisonCopyMorph";
 import { useMaisonState } from "./maisonState";
 
 interface ChoreState { readonly people: readonly string[]; readonly chores: readonly string[]; readonly rot: number; readonly steps: number; readonly doneKeys: readonly string[]; }
@@ -51,20 +55,42 @@ export const ChoreWheel = defineComponent({
 
     const [state, commit] = useMaisonState<ChoreState>({ toolId: "corvees", field, seedKey, hasExplicitSeed: rawPeople.length > 0 || rawChores.length > 0, buildFromProps });
 
-    const [dragRot, setDragRot] = useState<number | null>(null);
     const [edit, setEdit] = useState<{ k: string; v: string } | null>(null);
-    const [animMode, setAnimMode] = useState<"none" | "smooth" | "spin">("none");
-    const dragRef = useRef<{ cx: number; cy: number; angle: number; rot: number } | null>(null);
+    const { copied, triggerCopy } = useCopyFeedback(1200);
+    const rootRef = useRef<HTMLDivElement | null>(null);
+    const svgRef = useRef<SVGSVGElement | null>(null);
+    const innerRef = useRef<SVGGElement | null>(null);
+    const nameRefs = useRef<(SVGTextElement | null)[]>([]);
+    const dragRef = useRef<{ pointerId: number; cx: number; cy: number; angle: number; rot: number } | null>(null);
     const spinTimerRef = useRef<number>(0);
+    const sigRafRef = useRef<number[]>([]);
+    const stateRef = useRef(state);
+    stateRef.current = state;
+    const commitRef = useRef(commit);
+    commitRef.current = commit;
 
-    useEffect(() => () => window.clearTimeout(spinTimerRef.current), []);
+    const applyWheelRot = useCallback((deg: number) => {
+      if (innerRef.current) innerRef.current.style.transform = `rotate(${deg}deg)`;
+      nameRefs.current.forEach((n) => { if (n) n.style.transform = `rotate(${-deg}deg)`; });
+    }, []);
+    const setWheelMode = useCallback((mode: "none" | "grab" | "smooth" | "spin") => {
+      const el = rootRef.current;
+      if (!el) return;
+      el.classList.remove("is-grab", "is-smooth", "is-spin");
+      if (mode !== "none") el.classList.add(`is-${mode}`);
+    }, []);
+
+    useEffect(() => () => {
+      window.clearTimeout(spinTimerRef.current);
+      sigRafRef.current.forEach((id) => window.cancelAnimationFrame(id));
+      sigRafRef.current = [];
+    }, []);
 
     const count = Math.max(1, state.people.length);
     const stepDeg = 360 / count;
     const arcHalfSpan = Math.min(38, stepDeg / 2 - 6);
     const maxChoreChars = Math.max(5, Math.min(11, Math.floor(((2 * arcHalfSpan * Math.PI) / 180) * 84 / 8.2)));
     const maxPersonChars = count >= 5 ? 6 : 8;
-    const activeRot = dragRot ?? state.rot;
     const assignments = useMemo(() => assignChores(state.steps, state.people, state.chores), [state.steps, state.people, state.chores]);
     const selection = useOutilSelection(useMemo(() => assignments.map(([person]) => `p:${person}`), [assignments]));
     const listRoving = useRovingHighlight(".wh-list li");
@@ -101,9 +127,9 @@ export const ChoreWheel = defineComponent({
       if (Math.hypot(e.clientX - cx, e.clientY - cy) > (r.width / 220) * 74) return;
       e.preventDefault();
       e.currentTarget.setPointerCapture?.(e.pointerId);
-      setAnimMode("none");
-      dragRef.current = { cx, cy, angle: Math.atan2(e.clientX - cx, cy - e.clientY), rot: state.rot };
-      setDragRot(state.rot);
+      setWheelMode("grab");
+      dragRef.current = { pointerId: e.pointerId, cx, cy, angle: Math.atan2(e.clientX - cx, cy - e.clientY), rot: stateRef.current.rot };
+      applyWheelRot(stateRef.current.rot);
     };
 
     const onSvgPointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
@@ -114,21 +140,36 @@ export const ChoreWheel = defineComponent({
       if (delta < -Math.PI) delta += 2 * Math.PI;
       d.angle += delta;
       d.rot += (delta * 180) / Math.PI;
-      setDragRot(d.rot);
+      applyWheelRot(d.rot);
     };
 
-    const onSvgPointerEnd = () => {
+    const finishDrag = useCallback((cancel: boolean) => {
       const d = dragRef.current;
       if (!d) return;
       dragRef.current = null;
-      const prevSnap = Math.round(state.rot / stepDeg);
-      const s = Math.round(d.rot / stepDeg);
-      const nextSteps = ((s % count) + count) % count;
-      const weekChanged = nextSteps !== state.steps || s !== prevSnap;
-      setAnimMode("smooth");
-      setDragRot(null);
-      commit({ ...state, rot: s * stepDeg, steps: nextSteps, doneKeys: weekChanged ? [] : state.doneKeys });
-    };
+      const svg = svgRef.current;
+      if (svg?.hasPointerCapture?.(d.pointerId)) {
+        try { svg.releasePointerCapture(d.pointerId); } catch { /* capture already lost */ }
+      }
+      const cur = stateRef.current;
+      const n = Math.max(1, cur.people.length);
+      const deg = 360 / n;
+      setWheelMode("smooth");
+      if (cancel) { applyWheelRot(cur.rot); return; }
+      const prevSnap = Math.round(cur.rot / deg);
+      const s = Math.round(d.rot / deg);
+      const nextSteps = ((s % n) + n) % n;
+      const weekChanged = nextSteps !== cur.steps || s !== prevSnap;
+      applyWheelRot(s * deg);
+      commitRef.current({ ...cur, rot: s * deg, steps: nextSteps, doneKeys: weekChanged ? [] : cur.doneKeys });
+    }, [applyWheelRot, setWheelMode]);
+
+    useEffect(() => {
+      if (typeof window === "undefined") return;
+      const onBlur = () => finishDrag(true);
+      window.addEventListener("blur", onBlur);
+      return () => window.removeEventListener("blur", onBlur);
+    }, [finishDrag]);
 
     const advanceWeek = (deltaSteps = 1) => {
       const prevSnap = Math.round(state.rot / stepDeg);
@@ -136,7 +177,8 @@ export const ChoreWheel = defineComponent({
       const s = Math.round(nextRot / stepDeg);
       const nextSteps = ((s % count) + count) % count;
       const weekChanged = nextSteps !== state.steps || s !== prevSnap;
-      setAnimMode("smooth");
+      setWheelMode("smooth");
+      applyWheelRot(nextRot);
       commit({ ...state, rot: nextRot, steps: nextSteps, doneKeys: weekChanged ? [] : state.doneKeys });
     };
 
@@ -154,17 +196,20 @@ export const ChoreWheel = defineComponent({
 
     const onSignature = useCallback(() => {
       if (prefersReduced()) return;
-      setAnimMode("none");
-      setDragRot(state.rot - 360);
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => {
-          setAnimMode("spin");
-          setDragRot(null);
+      sigRafRef.current.forEach((id) => window.cancelAnimationFrame(id));
+      setWheelMode("none");
+      applyWheelRot(stateRef.current.rot - 360);
+      const r1 = window.requestAnimationFrame(() => {
+        const r2 = window.requestAnimationFrame(() => {
+          setWheelMode("spin");
+          applyWheelRot(stateRef.current.rot);
           window.clearTimeout(spinTimerRef.current);
-          spinTimerRef.current = window.setTimeout(() => setAnimMode("none"), 1150);
+          spinTimerRef.current = window.setTimeout(() => setWheelMode("none"), 1150);
         });
+        sigRafRef.current = [r2];
       });
-    }, [state.rot]);
+      sigRafRef.current = [r1];
+    }, [applyWheelRot, setWheelMode]);
 
     const whenLabel = state.steps === 0 ? (fr ? "Cette semaine" : "This week")
       : state.steps === 1 ? (fr ? "Semaine prochaine" : "Next week")
@@ -186,8 +231,7 @@ export const ChoreWheel = defineComponent({
 
     const onPasteText = (txt: string) => {
       if (!isValidChorePaste(txt)) return;
-      const clean = txt.trim();
-      const colon = clean.match(/^([^:]+):\s*(.+)$/);
+      const clean = txt.trim(), colon = clean.match(/^([^:]+):\s*(.+)$/);
       const targetChoreName = colon?.[2]?.trim() || clean;
       const selPerson = selection.selectedIds[0]?.replace(/^p:/, "");
       const pair = selPerson ? assignments.find(([p]) => p === selPerson) : undefined;
@@ -195,88 +239,36 @@ export const ChoreWheel = defineComponent({
       commit({ ...state, chores: state.chores.map((c, i) => (i === idx ? targetChoreName : c)) });
       emitOutilToast(fr ? `Corvée mise à jour : ${targetChoreName}` : `Updated chore: ${targetChoreName}`);
     };
-
     const title = fr ? "Roue des corvées" : "Chore wheel";
-
     return (
       <OutilFrame
-        toolId="corvees" title={title} ink="terra"
-        collapsedLabel={fr ? `${doneCount}/${count} faites` : `${doneCount}/${count} done`}
-        selectedText={selectedText}
-        canPaste={isValidChorePaste}
-        onPasteText={onPasteText}
-        onSignature={onSignature}
+        toolId="corvees" title={title} ink="terra" collapsedLabel={fr ? `${doneCount}/${count} faites` : `${doneCount}/${count} done`}
+        selectedText={selectedText} canPaste={isValidChorePaste} onPasteText={onPasteText} onSignature={onSignature}
       >
-        <div className={`obj paper wh ${dragRot !== null && animMode === "none" ? "is-grab" : ""} ${animMode === "smooth" ? "is-smooth" : ""} ${animMode === "spin" ? "is-spin" : ""}`}>
-          <div className="wh-wheel">
-            <svg className="wh-svg" viewBox="0 0 220 220" onPointerDown={onSvgPointerDown} onPointerMove={onSvgPointerMove} onPointerUp={onSvgPointerEnd} onPointerCancel={onSvgPointerEnd}>
-              <defs>
-                <pattern id={`wh-h-${uid}`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-                  <line x1="0" y1="0" x2="0" y2="6" className="wh-hatch-l" />
-                </pattern>
-                {state.chores.map((_, i) => {
-                  const c = i * stepDeg;
-                  const rev = c > 90 && c < 270;
-                  return <path key={i} id={`wh-a-${uid}-${i}`} d={wheelArcPath(c, rev ? 92 : 84, rev, arcHalfSpan)} />;
-                })}
-              </defs>
-              <circle className="wh-outer" cx="110" cy="110" r="104" data-sk />
-              {state.chores.map((chore, i) => (
-                <path key={`s-${i}`} className={`wh-done ${doneSet.has(`${state.steps}:${chore}`) ? "is-on" : ""}`} d={wheelSectorPath(i * stepDeg, stepDeg / 2)} fill={`url(#wh-h-${uid})`} />
-              ))}
-              <path className="wh-spokes" data-sk d={wheelSpokesPath(count, stepDeg, 70, 104, 0.5)} />
-              {state.chores.map((chore, i) => (
-                <text key={`c-${i}`} className="wh-chore"><textPath href={`#wh-a-${uid}-${i}`} startOffset="50%">{clampWheelLabel(chore, maxChoreChars)}</textPath></text>
-              ))}
-              <g className="wh-inner" tabIndex={0} role="slider" aria-label={fr ? "Rotation des corvées" : "Rotate chores"} aria-valuemin={0} aria-valuemax={count - 1} aria-valuenow={state.steps} aria-valuetext={whenLabel} style={{ transform: `rotate(${activeRot}deg)` }} onKeyDown={onInnerKeyDown}>
-                <circle cx="110" cy="110" r="68" className="wh-disc" data-sk />
-                <path className="wh-ispokes" d={wheelSpokesPath(count, stepDeg, 58, 66, 0.5)} />
-                {state.people.map((person, i) => {
-                  const rad = (i * stepDeg * Math.PI) / 180;
-                  return <text key={`p-${i}`} className="wh-name" x={(110 + Math.sin(rad) * 39).toFixed(1)} y={(110 - Math.cos(rad) * 39).toFixed(1)} style={{ transform: `rotate(${-activeRot}deg)` }}>{clampWheelLabel(person, maxPersonChars)}</text>;
-                })}
-              </g>
-              <circle className="wh-hub" cx="110" cy="110" r="9" />
-            </svg>
-          </div>
+        <div ref={rootRef} className="obj paper wh">
+          <ChoreWheelSvg
+            uid={uid} svgRef={svgRef} innerRef={innerRef} nameRefs={nameRefs}
+            people={state.people} chores={state.chores} steps={state.steps} rot={state.rot}
+            count={count} stepDeg={stepDeg} arcHalfSpan={arcHalfSpan}
+            maxChoreChars={maxChoreChars} maxPersonChars={maxPersonChars}
+            doneSet={doneSet} whenLabel={whenLabel} fr={fr}
+            onPointerDown={onSvgPointerDown} onPointerMove={onSvgPointerMove}
+            onPointerUp={() => finishDrag(false)} onPointerCancel={() => finishDrag(true)}
+            onLostPointerCapture={() => finishDrag(true)} onInnerKeyDown={onInnerKeyDown}
+          />
           <div className="wh-side">
-            <div className="sec wh-when">{whenLabel}</div>
-            <div
-              ref={listRoving.containerRef} className="wh-list-host forma-roving-host"
-              onPointerMove={listRoving.onPointerMove} onPointerLeave={onListPointerLeave}
-              onFocusCapture={onListFocus} onBlurCapture={listRoving.onBlurCapture}
-            >
-            <RovingPill style={listRoving.pillStyle} />
-            <ul className="wh-list" data-ink data-no-drag="">
-              {assignments.map(([person, chore], i) => {
-                const rowId = `p:${person}`, done = doneSet.has(`${state.steps}:${chore}`);
-                const choreIdx = (((i + state.steps) % count) + count) % count;
-                const pKey = `p-${i}`, cKey = `c-${i}`;
-                return (
-                  <li
-                    key={`row-${i}`} className={done ? "is-done" : ""} data-selected={selection.isSelected(rowId) ? "true" : undefined}
-                    onMouseDown={(e) => { if (e.button === 2 && !selection.isSelected(rowId)) selection.toggleSelect(rowId); }}
-                    onClick={(e) => {
-                      if (e.metaKey || e.ctrlKey || e.shiftKey) { e.preventDefault(); selection.toggleSelect(rowId, e); return; }
-                      if (!(e.target as HTMLElement).closest(".wh-chk, input")) selection.toggleSelect(rowId, e);
-                    }}
-                  >
-                    <button type="button" className="wh-chk" role="checkbox" aria-checked={done} aria-label={fr ? `${chore} faite` : `${chore} done`} onClick={(e) => { e.stopPropagation(); toggleChoreDone(chore, e.currentTarget); }} />
-                    <span className="wh-edit-wrap wh-person-wrap" onClick={(e) => e.stopPropagation()}>
-                      <input type="text" className="wh-edit-in wh-edit-p" maxLength={20} aria-label={fr ? `Personne ${i + 1}` : `Person ${i + 1}`} value={edit?.k === pKey ? edit.v : person} onFocus={() => setEdit({ k: pKey, v: person })} onChange={(e) => { const v = e.target.value; setEdit({ k: pKey, v }); if (v.trim()) renamePerson(i, v.trim().slice(0, 20)); }} onBlur={() => setEdit(null)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />
-                    </span>
-                    <span className="wh-edit-wrap wh-chore-wrap" onClick={(e) => e.stopPropagation()}>
-                      <input type="text" className="wh-edit-in wh-edit-c" maxLength={24} aria-label={fr ? `Corvée de ${person}` : `${person}'s chore`} value={edit?.k === cKey ? edit.v : chore} onFocus={() => setEdit({ k: cKey, v: chore })} onChange={(e) => { const v = e.target.value; setEdit({ k: cKey, v }); if (v.trim()) renameChore(choreIdx, chore, v.trim().slice(0, 24)); }} onBlur={() => setEdit(null)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-            </div>
+            <div className="sec wh-when">{state.steps >= 2 ? (fr ? <>Dans <LiquidTime text={String(state.steps)} running={false} done={false} /> semaines</> : <>In <LiquidTime text={String(state.steps)} running={false} done={false} /> weeks</>) : whenLabel}</div>
+            <ChoreWheelList
+              roving={listRoving} onPointerLeave={onListPointerLeave} onFocusCapture={onListFocus}
+              assignments={assignments} steps={state.steps} count={count} doneSet={doneSet}
+              edit={edit} setEdit={setEdit} fr={fr}
+              isSelected={selection.isSelected} toggleSelect={selection.toggleSelect}
+              onToggleDone={toggleChoreDone} onRenamePerson={renamePerson} onRenameChore={renameChore}
+            />
             <div className="wh-actions" data-no-drag="">
               <button type="button" className="btn-primary wh-next" onClick={() => advanceWeek(1)}>{fr ? "Semaine suivante" : "Next week"}</button>
               <div className="outil-util-foot">
-                <button type="button" className="outil-util-btn" data-testid="chore-copy-summary" onClick={() => { void writeClipboardSafe(assignments.map(([p, c]) => `${p} : ${c}`).join("\n")); emitOutilToast(fr ? "Résumé copié" : "Summary copied"); }}>{fr ? "Copier" : "Copy"}</button>
+                <button type="button" className="outil-util-btn" data-testid="chore-copy-summary" data-copied={copied ? "true" : undefined} onClick={() => { void writeClipboardSafe(assignments.map(([p, c]) => `${p} : ${c}`).join("\n")); triggerCopy(); emitOutilToast(fr ? "Résumé copié" : "Summary copied"); }}><CopyMorphIcon /><span>{fr ? "Copier" : "Copy"}</span></button>
                 <button type="button" className="outil-util-btn" data-testid="chore-reset" onClick={() => { setEdit(null); commit(buildFromProps()); }}>{fr ? "Réinitialiser" : "Reset"}</button>
               </div>
             </div>

@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { AlertCircle, HelpCircle, KeyRound, Laptop, Plug, RotateCcw } from "lucide-react";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
+import { GridRevealRow } from "@/components/studio/GridRevealRow";
 import { usePanelPresence } from "@/components/studio/Popup";
 import { GmailIcon, GoogleCalendarIcon, GoogleDriveIcon } from "@/components/studio/GoogleBrandIcons";
 import { GitIcon, GitHubIcon, MonidIcon } from "@/components/studio/GitBrandIcons";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { configureMonidKey, fetchMonidStatus, MonidClientError, setMonidEnabled, type MonidStatus } from "@/engine/monidClient";
 import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils.css";
@@ -90,14 +92,18 @@ function MonidActivation({ reason, fr }: { reason: string; fr: boolean }) {
         </div>
         <div className="forma-liquid-expand w-full" data-open={!open ? "true" : "false"} aria-hidden={open} inert={open}>
           <div className="forma-liquid-inner">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="flex flex-col items-start">
               <button type="button" className={MONID_PRIMARY} disabled={busy} onClick={() => {
                 if (envReady) void activate(() => setMonidEnabled(true)); else setOpen(true);
               }}>
                 <Plug size={14} strokeWidth={1.8} aria-hidden="true" />
                 <span>{fr ? "Activer Monid" : "Activate Monid"}</span>
               </button>
-              {envReady && <button type="button" disabled={busy} onClick={() => setOpen(true)} className="outil-status-btn forma-press forma-focus-glow inline-flex min-h-[28px] cursor-pointer items-center rounded-[6px] px-1 text-[12px] font-medium text-[var(--fg-muted)] underline decoration-[var(--line-strong)] underline-offset-2 hover:text-[var(--fg)] disabled:opacity-40">{fr ? "Utiliser une autre clé" : "Use another key"}</button>}
+              <GridRevealRow open={envReady} className="w-full">
+                <div className="pt-2">
+                  <button type="button" disabled={busy} onClick={() => setOpen(true)} className="outil-status-btn forma-press forma-focus-glow inline-flex min-h-[28px] cursor-pointer items-center rounded-[6px] px-1 text-[12px] font-medium text-[var(--fg-muted)] underline decoration-[var(--line-strong)] underline-offset-2 hover:text-[var(--fg)] disabled:opacity-40">{fr ? "Utiliser une autre clé" : "Use another key"}</button>
+                </div>
+              </GridRevealRow>
             </div>
           </div>
         </div>
@@ -127,6 +133,7 @@ export const OutilClarify = defineComponent({
   }),
   component: ({ props, bindSource }) => {
     const host = useFormaHost();
+    const roving = useRovingHighlight(".outil-status-btn");
     const fr = (props.lang ?? host?.lang ?? "en") === "fr";
     const choices = (props.choices ?? []).filter((c) => typeof c === "string" && c.trim().length > 0).slice(0, 6);
     return (
@@ -142,13 +149,21 @@ export const OutilClarify = defineComponent({
         </header>
         <div className="flex flex-col gap-3 p-4 pt-2">
           <p className="text-[14px] font-medium leading-snug text-[var(--fg)]">{props.question}</p>
-          <div className="flex flex-wrap gap-2">
+          <div
+            ref={roving.containerRef}
+            className="forma-roving-host flex flex-wrap gap-2"
+            onPointerMove={roving.onPointerMove}
+            onPointerLeave={roving.onPointerLeave}
+            onFocusCapture={roving.onFocusCapture}
+            onBlurCapture={roving.onBlurCapture}
+          >
+            <RovingPill style={roving.pillStyle} className="rounded-full" />
             {choices.map((choice) => (
               <button
                 key={choice}
                 type="button"
                 onClick={() => emitCustomEvent("forma:outil-pick", { prompt: choice })}
-                className="outil-status-btn forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--fg)] transition-colors hover:bg-[var(--surface-hover)]"
+                className="outil-status-btn forma-press forma-focus-glow relative z-[1] inline-flex min-h-[34px] cursor-pointer items-center rounded-full border border-[var(--line-strong)] bg-transparent px-3.5 py-1.5 text-[13px] font-medium text-[var(--fg)] transition-colors"
               >
                 {choice}
               </button>

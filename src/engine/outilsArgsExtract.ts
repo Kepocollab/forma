@@ -69,14 +69,15 @@ const parseLines = (raw?: string): string[] =>
 
 function extractBillArgs(prompt: string, fileContext: string | undefined, lang: OutilLang): OutilCustomArgs {
   const fr = lang === "fr";
-  const tip = /\b(5|10)\s*%/i.exec(prompt)?.[1];
+  const rawTip = /\b(\d{1,2})\s*%/i.exec(prompt)?.[1];
+  const tip = rawTip !== undefined ? Math.max(0, Math.min(25, Number(rawTip))) : undefined;
   const fileItems = fileContext
     ? parseLines(fileContext).map((l) => {
         const m = /^(.+?)\s*[:\-]\s*[$€£]?(\d+(?:[.,]\d{1,2})?)\s*[$€£]?$/.exec(l);
         return m ? `${m[1]!.trim()}:${m[2]!.replace(",", ".")}` : "";
       }).filter(Boolean).slice(0, 10)
     : [];
-  const countMatch = /\b(?:between|among|for|entre|[aà])\s+(\d)\s*(?:friends?|people|persons?|pers|amis?|personnes?)\b|\b(\d)\s*(?:friends?|people|amis?|personnes?)\b/i.exec(prompt);
+  const countMatch = /\b(?:between|among|for|entre|[aà])\s+(\d)\s*(?:friends?|people|persons?|pers|amis?|personnes?)\b|\b(\d)\s*(?:friends?|people|persons?|ways|amis?|personnes?)\b/i.exec(prompt);
   const rawCount = countMatch ? Number(countMatch[1] ?? countMatch[2]) : 0;
   const count = rawCount >= 2 && rawCount <= 6 ? rawCount : 0;
   const peoplePool = fr ? FR_FRIENDS : EN_FRIENDS;
@@ -100,13 +101,13 @@ function extractBillArgs(prompt: string, fileContext: string | undefined, lang: 
   return {
     ...(place ? { place } : {}),
     ...(people ? { people } : {}),
-    ...(tip ? { tip: Number(tip) } : {}),
+    ...(tip !== undefined ? { tip } : {}),
     ...(items.length ? { items } : {}),
   };
 }
 
 const SUMMARY_ROW_RE = /^(?:total|grand\s*total|somme|sum|sous[- ]?total|subtotal|bilan|balance|solde)\b/i;
-const ENV_HEADER_RE = /^(?:[^:\d]{2,48}?\b(?:envelopp?es?|budget)\b[^:\d]{0,24}):\s*(.+)$/i;
+const ENV_HEADER_RE = /^(?:[^:\d]{0,48}?\b(?:envelopp?es?|budget)\b[^:\d]{0,24}):\s*(.+)$/i;
 const ENV_LEAD_STOP_RE = /^(?:(?:monthly|weekly|budget|envelopes?|enveloppes?|mensuel(?:le)?s?|pour|for|with|avec|of|de|du|des|mes|my|create|make|open|ouvre|fais[- ]?moi|un|une)\s+)+/i;
 const ENV_AMT_FIRST_RE = /^(?:[$€£]\s*(\d{1,5}(?:[.,]\d{1,2})?)|(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:[$€£]|eur|euros?|usd|dollars?|gbp))\s*(?:(?:for|pour|en|in|de|d'|[:\-])\s*)?([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’& -]{1,24})$/i;
 const ENV_NAME_FIRST_RE = /^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’& -]{1,24}?)\s*[:\-]?\s*(?:[$€£]\s*(\d{1,5}(?:[.,]\d{1,2})?)|(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:[$€£]|eur|euros?|usd|dollars?|gbp)?)$/i;
@@ -168,22 +169,31 @@ function extractEnvelopeArgs(prompt: string, fileContext?: string): OutilCustomA
   return { ...(envelopes.length ? { envelopes } : {}), ...(period ? { period } : {}) };
 }
 
+const clampTimerMin = (minutes: number): number => Math.max(1, Math.min(60, Math.round(minutes)));
+
+function extractTimerMinutes(combined: string, isPomodoro: boolean): number | undefined {
+  const hm = /\b(\d{1,2})\s*(?:h|hours?|heures?)\s*(?:([0-5]\d)(?:\s*(?:min(?:utes?)?|mn|m))?|([1-9])\s*(?:min(?:utes?)?|mn|m))\b/i.exec(combined);
+  if (hm) return clampTimerMin(Number(hm[1]) * 60 + Number(hm[2] ?? hm[3]));
+  const ms = /\b(\d{1,2})(?:min|mn|m)([0-5]\d)(?:s(?:ec\w*)?)?\b|\b(\d{1,2})\s*(?:min(?:utes?)?|mn|m)\s*([0-5]?\d)\s*(?:secondes?|seconds?|secs?|s)\b/i.exec(combined);
+  if (ms) return clampTimerMin((Number(ms[1] ?? ms[3]) * 60 + Number(ms[2] ?? ms[4])) / 60);
+  const m = /\b(\d{1,3})[\s-]*(?:min(?:utes?)?|mn|m)\b/i.exec(combined);
+  if (m && Number(m[1]) > 0) return clampTimerMin(Number(m[1]));
+  const hr = /\b(\d{1,2})[\s-]*(?:h|hours?|heures?)\b/i.exec(combined);
+  if (hr && Number(hr[1]) > 0) return clampTimerMin(Number(hr[1]) * 60);
+  const sec = /\b(\d{1,4})[\s-]*(?:secondes?|seconds?|secs?|s)\b/i.exec(combined);
+  if (sec && Number(sec[1]) > 0) return clampTimerMin(Number(sec[1]) / 60);
+  return isPomodoro ? 25 : undefined;
+}
+
 /** Extracts safe structured arguments from prompt + optional fileContext without fabricating missing data. */
-export function extractOutilArgs(
-  toolId: OutilId,
-  prompt: string,
-  fileContext?: string,
-  lang: OutilLang = "en",
-): OutilCustomArgs {
+export function extractOutilArgs(toolId: OutilId, prompt: string, fileContext?: string, lang: OutilLang = "en"): OutilCustomArgs {
   const combined = fileContext ? `${prompt}\n${fileContext}` : prompt;
   if (toolId === "minuteur") {
     const isPomodoro = /\bpomodoro\b/i.test(prompt);
-    const m = /\b(\d{1,2})[\s-]*(?:min(?:utes?)?|mn|m)\b/i.exec(combined);
-    const hr = /\b1[\s-]*(?:h|hour|heure)\b/i.exec(combined);
     const rawFor = /\b(?:for|pour)\s+(?:the\s+|my\s+|les?\s+|la\s+|l'|des?\s+)?([a-zà-ÿ][a-zà-ÿ' -]{1,20})/i.exec(prompt)?.[1];
     const forLabel = rawFor?.replace(/\s+\d.*$/, "").trim();
     const label = isPomodoro ? "Pomodoro" : /\b(oeufs?|œufs?|p[aâ]tes?|riz|th[eé]|caf[eé]|four|infusion|g[aâ]teau|pasta|eggs?|rice|tea|oven|cake|pizza|bread|lasagna|cookies)\b/i.exec(prompt)?.[1] ?? (forLabel && forLabel.length >= 2 ? forLabel : undefined);
-    const minutes = m ? Number(m[1]) : hr ? 60 : isPomodoro ? 25 : undefined;
+    const minutes = extractTimerMinutes(combined, isPomodoro);
     return { ...(minutes !== undefined ? { minutes } : {}), ...(label ? { title: label[0]!.toUpperCase() + label.slice(1) } : {}) };
   }
   if (toolId === "routine") {

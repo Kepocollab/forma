@@ -12,13 +12,13 @@ const normalize = (raw: string): string =>
 
 const SELF_REFLEXIVE_RE = /\b(?:dessine[- ]?toi|redessine[- ]?toi|mets[- ]?toi|met[- ]?toi|fais[- ]?toi|donne[- ]?toi|trouve[- ]?toi|cree[- ]?toi|invente[- ]?toi|choisis[- ]?toi|compose[- ]?toi|offre[- ]?toi|stylise[- ]?(?:toi|doit|toit)|relook(?:e|er)?[- ]?(?:toi|doit)?|habille[- ]?toi|deguise[- ]?toi|transforme[- ]?toi|change[- ]?toi|accessoirise[- ]?toi|personnalise[- ]?toi|customise[- ]?toi|pimp(?:e)?[- ]?toi|ajoute[- ]?toi|coiffe[- ]?toi|enfile[- ]?toi|te donner|se donner|sur toi|sur ta tete|sur tes yeux|dans ta main|dans tes mains|pour toi|ton avatar|ton design|ton apparence|ta tete|draw yourself|draw on yourself|style yourself|dress yourself|turn yourself|pimp yourself|put on yourself|on your head|on your eyes|in your hand|give yourself|your design|your appearance|your avatar)\b/i;
 
-const EXTERNAL_TOOL_RE = /\b(?:carnet|notebook|bloc[- ]?notes?|planning|agenda|calendrier|calendar|budget|depenses?|devis|factures?|tableau|tableur|excel|powerpoint|spreadsheet|liste|list|shopping|grocer(?:y|ies)|envelopes?|subscriptions?|bill|split|habits?|recipes?|fridge|chores?|pills?|hydration|sleep cycles?|routine|meal|menu|checklist|to-?do|taches?|recettes?|itineraire|cv|lettre|rapport|resume|synthese|pdf|csv|fichiers?|files?|dossiers?|folders?|explorateur|explorer|chrome|google|youtube|wikipedia|internet|navigateur|browser|site|url|e-?mail|mail|courriel|sms|texto|whatsapp|message|musique|spotify|playlist|minuteur|minutuer|minuter|timer|pomodoro|countdown|rebours|cuisson|kitchen)\b/i;
+const EXTERNAL_TOOL_RE = /\b(?:carnet|notebook|bloc[- ]?notes?|planning|agenda|calendrier|calendar|budget|depenses?|devis|factures?|tableau|tableur|excel|powerpoint|spreadsheet|liste|list|shopping|grocer(?:y|ies)|envelopes?|subscriptions?|bill|split|habits?|recipes?|fridge|chores?|pills?|hydration|sleep cycles?|routine|meal|menu|checklist|to-?do|taches?|recettes?|itineraire|cv|lettre|rapport|resume|synthese|pdf|csv|fichiers?|files?|dossiers?|folders?|explorateur|explorer|chrome|google|youtube|wikipedia|internet|navigateur|browser|site|url|e-?mail|mail|courriel|sms|texto|whatsapp|message|musique|spotify|playlist|minuteur|minutuer|minuter|timer|pomodoro|countdown|rebours|cuisson|kitchen|comparatif|comparaison|comparer?|comparison|vs|versus|matrices?|matrix|meilleur(?:e|s|es)?|best|top(?!\s+hat\b)|avis|reviews?|prix|prices?|tendances?|trends?|trending)\b/i;
 
 const TIMER_DURATION_RE = /\b\d+\s*(?:min(?:utes?)?|mn|m|sec(?:ondes?|onds?)?|s|h(?:eures?|ours?)?)\b|\b\d+[- ]minute\b/i;
 const STOPWATCH_HOLD_RE = /\b(?:tiens|tenir|prends|prendre|equipe|equiper|porte|porter|enfile|enfiler|hold|grab|equip|wear)\b/i;
 const STOPWATCH_ACTION_RE = /\b(?:ouvre|open|lance|launch|demarre|start|set|regle|mets un|met un|fais[- ]?moi|donne[- ]?moi|create|make|show|pour|for)\b/i;
 
-const NON_AVATAR_QUERY_RE = /\b(?:combien coute|prix d|ou acheter|achete[- ]?moi|acheter|buy me|where to buy|how much|order me|commande[- ]?moi|recette d|recipe for|histoire d|history of|definition d|c'est quoi|what is a|what are|quelle heure|what time|quel temps|meteo|weather|couronne dentaire|couronne des rois|galette|lunettes de toilette|blague|joke)\b/i;
+const NON_AVATAR_QUERY_RE = /\b(?:combien coute|prix d|ou acheter|achete[- ]?moi|acheter|buy me|where to buy|how much|order me|commande[- ]?moi|recette d|recipe for|histoire d|history of|definition d|c'est quoi|what is a|what are|quelle heure|what time|quel temps|meteo|weather|couronne dentaire|couronne des rois|galette|lunettes de toilette|blague|joke|moins cher|cheapest|worth buying|should i buy|tiktok)\b/i;
 
 const NEGATION_NO_EQUIP_RE = /\b(?:ne te dessine (?:rien|pas)|ne mets (?:rien|pas)|ne porte pas|ne te deguise pas|ne te stylise pas|pas de (?:chapeau|couronne|lunettes|casquette|beret|bonnet|casque|visiere|masque|loupe|monocle|cafe|crayon|chrono|boussole|calculette|drapeau|lampe|accessoire|style|look)|rien sur toi|don't draw|do not draw|don't wear|do not wear|don't put on|don't dress|no (?:hat|crown|glasses|shades|accessories|costume))\b/i;
 
@@ -26,13 +26,24 @@ const REMOVE_VERB_RE = /\b(?:enleve|enlever|retire|retirer|ote|oter|vire|virer|r
 
 const REMOVE_ALL_RE = /\b(?:tout|tous|toutes|all|everything|au naturel|normal|comme avant|sans rien|tout nu|a poil|reset|accessoires?|accessories)\b/i;
 
-const SELF_STYLE_RE = /\b(?:stylise[- ]?(?:toi|doit|toit)|re[- ]?stylise[- ]?(?:toi|doit)?|relook(?:e|er)?[- ]?(?:toi|doit)?|personnalise[- ]?toi|customise[- ]?toi|redessine[- ]?toi|(?:donne|trouve|cree|invente|choisis|compose|offre)[- ]?toi (?:du |un |ton |le |un autre |un nouveau |un ptit |un petit )?(?:style|look|design|accessoire|truc|tenue)|(?:te |se )donner (?:du |un |un autre |un nouveau |un ptit |un petit )?(?:style|look|design|tenue)|fais[- ]?toi (?:beau|belle|style|classe|cool|joli|mignon|un (?:ptit |petit |autre |nouveau )?look|un (?:autre |nouveau )?(?:style|design))|refais[- ]?toi(?: un (?:look|style|design))?|habille[- ]?toi|rehabille[- ]?toi|deguise[- ]?toi|accessoirise[- ]?toi|pimp(?:e)?[- ]?toi|(?:change|changer|modifie|modifier|refais|refaire|ameliore|ameliorer|personnalise|personnaliser|redessine|redessiner) (?:de |ton |ta |tes |le )?(?:look|style|tenue|design|apparence|tete|skin|avatar|personnage|visuel|accessoires?|accoutrement)|change[- ]?toi|rechange(?:r)?(?: de (?:look|style|tenue|design))?|(?:un )?(?:autre|nouveau) (?:look|style|design)|(?:mets|dessine)[- ]?toi (?:un truc|quelque chose|ce que tu veux|un (?:autre )?accessoire|un (?:autre )?style|un (?:autre )?look|autre chose)|choisis (?:toi[- ]?meme|un (?:autre )?accessoire|ton (?:style|look|design)|autre chose)|surprends[- ]?moi(?: avec (?:un|ton) (?:look|style|design|accessoire))?|style yourself|restyle yourself|dress(?: yourself)? up|give yourself (?:a |another |a new )?(?:look|makeover|style|design)|(?:change|modify|update|redesign|customize) your (?:look|style|outfit|design|appearance|avatar)|new (?:look|style|outfit|design)|switch (?:it up|your look|your style|your design)|pimp yourself|pick (?:an accessory|another accessory|something (?:else )?to wear|your own look)|surprise me with a look|wear (?:whatever you (?:want|like)|something else))\b/i;
+const SELF_STYLE_RE = /\b(?:stylise[- ]?(?:toi|doit|toit)|re[- ]?stylise[- ]?(?:toi|doit)?|relook(?:e|er)?[- ]?(?:toi|doit)?|personnalise[- ]?toi|customise[- ]?toi|redessine[- ]?toi|(?:donne|trouve|cree|invente|choisis|compose|offre)[- ]?toi (?:du |un |ton |le |un autre |un nouveau |un ptit |un petit )?(?:style|look|design|accessoire|truc|tenue)|(?:te |se )donner (?:du |un |un autre |un nouveau |un ptit |un petit )?(?:style|look|design|tenue)|fais[- ]?toi (?:beau|belle|style|classe|cool|joli|mignon|un (?:ptit |petit |autre |nouveau )?look|un (?:autre |nouveau )?(?:style|design))|refais[- ]?toi(?: un (?:look|style|design))?|habille[- ]?toi(?!\s+(?:en|comme)\b)|rehabille[- ]?toi|deguise[- ]?toi(?!\s+(?:en|comme)\b)|accessoirise[- ]?toi|pimp(?:e)?[- ]?toi|(?:change|changer|modifie|modifier|refais|refaire|ameliore|ameliorer|personnalise|personnaliser|redessine|redessiner) (?:de |ton |ta |tes |le )?(?:look|style|tenue|design|apparence|tete|skin|avatar|personnage|visuel|accessoires?|accoutrement)|change[- ]?toi|rechange(?:r)?(?: de (?:look|style|tenue|design))?|(?:un )?(?:autre|nouveau) (?:look|style|design)|(?:mets|dessine)[- ]?toi (?:un truc|quelque chose|ce que tu veux|un (?:autre )?accessoire|un (?:autre )?style|un (?:autre )?look|autre chose)|choisis (?:toi[- ]?meme|un (?:autre )?accessoire|ton (?:style|look|design)|autre chose)|surprends[- ]?moi(?: avec (?:un|ton) (?:look|style|design|accessoire))?|style yourself|restyle yourself|dress(?: yourself)? up|give yourself (?:a |another |a new )?(?:look|makeover|style|design)|(?:change|modify|update|redesign|customize) your (?:look|style|outfit|design|appearance|avatar)|new (?:look|style|outfit|design)|switch (?:it up|your look|your style|your design)|pimp yourself|pick (?:an accessory|another accessory|something (?:else )?to wear|your own look)|surprise me with a look|wear (?:whatever you (?:want|like)|something else))\b/i;
 
 const FOLLOWUP_CHANGE_RE = /^(?:(?:change|rechange|encore|un autre|une autre|autre chose|essaye autre chose|essaie autre chose|pas ca un autre|fais[- ]?en un autre|recommence|change encore|change tout|change le|change ca|try another|another one|something else|again|switch it|change it)(?:\s+(?:stp|svp|s'il te plait|please|encore|un peu|maintenant))?)$/i;
 
 const SWAP_RE = /\b(?:change(?:r)? (?:de |ton |ta |tes |le |la )?|rechange(?:r)? (?:de |ton |ta |tes )?|un(?:e)? autre|autre paire|autre |nouveau |nouvelle |switch|different |another )\b/i;
 
-const WEAR_CUE_RE = /\b(?:mets|met|mettre|porte|porter|dessine|dessiner|prends|prendre|tiens|tenir|enfile|enfiler|coiffe|coiffer|equipe|equiper|passe|mode|look|style|wear|put on|draw|grab|hold|equip|rock|give yourself|try on|essaye|essaie)\b/i;
+const WEAR_CUE_RE = /\b(?:mets|met|mettre|porter|dessine|dessiner|prends|prendre|tiens|tenir|enfile|enfiler|coiffe|coiffer|equipe|equiper|passe[- ]?toi|passe en|mode|look|style|wear|put on|draw|grab|hold|equip|rock (?:a|an|some|the)|give yourself|try on|essaye|essaie)\b/i;
+const IMPERATIVE_PORTE_RE = /^(?:(?:trait|peux[- ]?tu|tu peux|pourrais[- ]?tu|stp|svp|s'il te plait)\s+)?porte\b(?!-)/i;
+const INFO_QUESTION_RE = /^(?:quel(?:le|s|les)?|comment|pourquoi|ou|quand|combien|which|what|how|why|where|when)\b/i;
+const PURE_ITEM_GLUE_RE = /\b(?:un|une|des|le|la|les|l'|de|du|d'|et|avec|and|with|a|an|the|stp|svp|please|trait)\b/gi;
+const hasWearCue = (clean: string): boolean => WEAR_CUE_RE.test(clean) || IMPERATIVE_PORTE_RE.test(clean);
+
+function isPureAccessoryCombo(clean: string, matchedRules: readonly RegExp[]): boolean {
+  if (matchedRules.length < 2 || /\d/.test(clean)) return false;
+  let rest = clean;
+  for (const rx of matchedRules) rest = rest.replace(new RegExp(rx.source, "gi"), " ");
+  return rest.replace(PURE_ITEM_GLUE_RE, " ").replace(/\s+/g, "").length === 0;
+}
 
 const SURFACE_EDIT_VERB_RE = /^(?:ajoute(?:r|z)?|rajoute(?:r|z)?|add|include|append|insert|remove|retire(?:r|z)?|enleve(?:r|z)?|delete|supprime(?:r|z)?|drop|set|passe(?:r)?|change(?:r)?)\b/i;
 const TRAIT_REMOVE_TARGET_RE = /\b(?:ton|ta|tes|your|de toi|sur toi|accessoires?|accessories|look|style|tenue|au naturel|normal|comme avant|tout nu|a poil|naked)\b/i;
@@ -189,6 +200,7 @@ export function classifyAccessoryIntent(
 
   // 4. Explicit accessory items mentioned
   const matchedItems: AccessoryId[] = [];
+  const matchedRules: RegExp[] = [];
   const usedCats = new Set<AccessoryCategory>();
   for (const rule of ITEM_RULES) {
     if (!rule.re.test(clean)) continue;
@@ -197,6 +209,7 @@ export function classifyAccessoryIntent(
     if (cat && !usedCats.has(cat)) {
       usedCats.add(cat);
       matchedItems.push(rule.id);
+      matchedRules.push(rule.re);
     }
   }
 
@@ -212,11 +225,13 @@ export function classifyAccessoryIntent(
     }
   }
 
-  // 6. Specific items matched: require wear/self cue OR short non-question imperative (<= 6 words)
+  // 6. Specific items matched: require explicit wear/self cue OR pure multi-item accessory combo (never bare product queries)
   if (matchedItems.length > 0) {
-    const wordCount = clean.split(" ").length;
     const looksLikeQuestion = /\?$/.test(raw.trim()) && !/^(?:peux[- ]?tu|tu peux|pourrais[- ]?tu|can you|could you|would you)\b/i.test(clean);
-    if (isSelfReflexive || WEAR_CUE_RE.test(clean) || (wordCount <= 6 && !looksLikeQuestion && !SURFACE_EDIT_VERB_RE.test(clean))) {
+    const isInfoQuestion = INFO_QUESTION_RE.test(clean);
+    const explicitWear = !looksLikeQuestion && !isInfoQuestion && hasWearCue(clean);
+    const pureCombo = !looksLikeQuestion && !isInfoQuestion && !SURFACE_EDIT_VERB_RE.test(clean) && isPureAccessoryCombo(clean, matchedRules);
+    if (isSelfReflexive || explicitWear || pureCombo) {
       return { kind: "equip", items: matchedItems, selfChosen: false };
     }
     return null;

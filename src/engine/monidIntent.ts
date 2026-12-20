@@ -51,7 +51,7 @@ const COMPARATIF_ALLOW_RE = /\b(?:prix|price|avis|reviews?|moins cher|cheapest|b
 
 /* ── Intentions ── */
 const TREND_RE = /\b(?:ca buzz|ca cartonne|qui cartonne|truc qui buzz|ce qui marche sur|buzz|tendances?|trending|viral|top tiktok|top youtube|top x|tourne sur|fait parler|hype|reseaux sociaux|social media|les reseaux|tiktok|youtube|twitter|sur x)\b|\b(?:tendances?|buzz|hype|posts?|tweets?)\s+x\b|\bx\s+(?:trends?|trending)\b|\bon\s+x\b/;
-const REVIEW_RE = /\b(?:avis\s+(?:sur|de|du|des|d'|[a-z0-9]{2,})|monid\b[^.!?]{0,28}\b(?:avis|reviews?|prix|price|achat|acheter)|(?:avis|reviews?|prix|price)\b[^.!?]{0,28}\bmonid|compare(?:r)?\s+les\s+prix\s+(?:de|du|des|d'|sur|pour)|scrap\w*[^.!?]{0,24}(?:avis|prix|produit)|reviews?|comparatif|ca vaut le coup|ca vaut|vaut le coup|vaut son prix|worth buying|worth it|should i buy|t'en penses quoi|tu penses quoi|qu'est[- ]ce que tu penses|les gens pensent quoi|des retours sur|retours sur|j'hesite\s+(?:sur|entre|a acheter)|(?:je veux|j'aimerais|je compte|ou)\s+acheter|meilleur prix|moins cher|best price|cheapest|bon plan|promo|deal|c'est bien|combien coute|quel prix|(?:prix|price)\s+[a-z0-9]{2,}|recommande[- ]moi\s+(?:un |une |des |le |la |les )?(?:bon )?(?:casque|telephone|smartphone|pc|ordinateur|laptop|ecran|clavier|souris|aspirateur|produit|modele|appareil|ecouteurs?|montre|tablette|tv|tele)|quel (?:casque|telephone|portable|pc|ecran|clavier|aspirateur|produit))\b/;
+const REVIEW_RE = /\b(?:les\s+avis\b|avis\s+(?:sur|de|du|des|d'|[a-z0-9]{2,})|monid\b[^.!?]{0,28}\b(?:avis|reviews?|prix|price|achat|acheter)|(?:avis|reviews?|prix|price)\b[^.!?]{0,28}\bmonid|compare(?:r)?\s+les\s+prix\s+(?:de|du|des|d'|sur|pour)|scrap\w*[^.!?]{0,24}(?:avis|prix|produit)|reviews?|comparatif|ca vaut le coup|ca vaut|vaut le coup|vaut son prix|worth buying|worth it|should i buy|t'en penses quoi|tu penses quoi|qu'est[- ]ce que tu penses|les gens pensent quoi|des retours sur|retours sur|j'hesite\s+(?:sur|entre|a acheter)|(?:je veux|j'aimerais|je compte|ou)\s+acheter|meilleur prix|moins cher|best price|cheapest|bon plan|promo|deal|c'est bien|combien coute|quel prix|(?:prix|price)\s+[a-z0-9]{2,}|recommande[- ]moi\s+(?:un |une |des |le |la |les )?(?:bon )?(?:casque|telephone|smartphone|pc|ordinateur|laptop|ecran|clavier|souris|aspirateur|produit|modele|appareil|ecouteurs?|montre|tablette|tv|tele)|quel (?:casque|telephone|portable|pc|ecran|clavier|aspirateur|produit))\b/;
 const SIGNAL_RE = /\b(?:fais(?:-| )moi un point|fais un point|point sur le marche|point sur|quoi de neuf (?:sur|dans) \S+|des nouvelles de \S+|les gens disent quoi sur|actualites?|actu|news|dernieres? infos|infos recentes|veille|cherche des infos|que disent les medias|medias sur|sur le marche|marche des|scrap\w*|monid)\b/;
 const EXPLICIT_RE = /\b(?:monid|avis|reviews?|meilleur prix|best price|moins cher|cheapest|bon plan|tendances?|trends?|trending|buzz|top (?:tiktok|youtube|x)|tiktok|youtube|veille|actualites?|actu|latest news|dernieres? (?:news|infos)|scrap\w*|comparatif)\b/;
 
@@ -72,36 +72,37 @@ export function extractMonidPlatform(prompt: string): MonidPlatform {
 const PREFIX_FILLERS: readonly RegExp[] = [
   /^(?:dis|dit)[- ]moi\s+/,
   /^(?:s'?il te plait|stp|svp|please|merci)\s+/,
-  /^(?:est[- ]ce que |est ce que )\s*/,
+  /^(?:est[- ]ce que\s+|est[- ]ce qu'\s*|est ce que\s+|est ce qu'\s*)/,
+  /^(?:(?:c'est quoi|qu'est[- ]ce que|quels? sont|quelles? sont|quel est|quelle est)\s+|qu'est[- ]ce qu'\s*)/,
+  /^(?:what'?s|what is|what are|what do|how are|are|any)\s+/,
   /^(?:t'en penses quoi|tu en penses quoi|tu penses quoi|qu'est[- ]ce que tu penses)\s+(?:de |du |des |d'|de la |de l')?/,
   /^(?:ca vaut le coup|ca vaut|tu me recommandes|tu recommandes)\s+(?:de |du |des |d'|les |le |la |l')?/,
   /^(?:c'est bien)\s+(?:le |la |les |l'|un |une )?/,
-  /^(?:quel est |c'est quoi )?(?:le |la |les |l')?(?:meilleur prix|meilleur plan|bon plan|promo|moins cher)\s+(?:pour |de |du |des |d'|sur )?/,
-  /^(?:le |la )?(?:prix|price)\s+(?:de |du |des |d'|of |for )?/,
+  /^(?:le |la |les |l'|the )?(?:meilleur prix|meilleur plan|bon plan|promo|moins cher|best price|cheapest)(?:\s+(?:pour|de|du|des|d'|sur|for|of|on))?(?:\s+|$)/,
+  /^(?:le |la |the )?(?:prix|price)\s+(?:de |du |des |d'|of |for )?/,
   /^(?:ou )?(?:acheter|trouver)\s+(?:moins cher\s+)?(?:pour |de |du |des |d'|le |la |les |l')?/,
   /^(?:fais(?:-| )moi un point|fais un point|point)\s+(?:sur |de |du |des |d')?/,
   /^(?:quoi de neuf|qu'est[- ]ce qui fait parler|ce qui fait parler|ce qui tourne|ca buzz quoi|ca buzz)\s*(?:sur |autour de |a propos de )?/,
-  /^(?:les |la |le |l')?(?:actualites?|actu|news|dernieres news|dernieres infos|infos recentes|veille concurrentielle|veille marche|veille|cherche des infos recentes|cherche des infos|que disent les medias)\s*(?:sur |de |du |des |d')?/,
-  /^(?:les |la |le |l')?(?:tendances?|trending|hype)\s*(?:du moment\s*)?(?:sur |de |du |des |d')?/,
-  /^(?:what'?s trending|trending|viral)\s+(?:on |about |in )?/,
-  /^(?:is it worth buying|worth buying|worth it|should i buy|best price for|cheapest|reviews? (?:of|for|on))\s+(?:the |a |an )?/,
+  /^(?:les |la |le |l'|the )?(?:actualites?|actu|latest news|market news|news|dernieres news|dernieres infos|infos recentes|veille concurrentielle|veille marche|veille|cherche des infos recentes|cherche des infos|que disent les medias)\s*(?:sur |de |du |des |d'|on |about |of )?/,
+  /^(?:les |la |le |l'|the )?(?:tendances?|trends?|trending|hype)\s*(?:du moment\s*)?(?:sur |de |du |des |d'|on |about |in )?/,
+  /^(?:is it worth buying|worth buying|worth it|should i buy|is there a good deal on|good deal on|deal on|promo on)\s+(?:the |a |an )?/,
   /^(?:des retours|retours|les gens pensent quoi|combien coute|quel prix pour)\s+(?:sur |de |du |des |d'|le |la |les |l'|un |une )?/,
   /^(?:des nouvelles|les gens disent quoi)\s+(?:de |du |des |d'|sur )?/,
-  /^(?:avis|review|scrap\w*|analyse)\s+(?:les avis\s+|les dernieres news\s+)?(?:sur |de |du |des |d'|of )?/,
+  /^(?:les |des |the )?(?:(?:customer|user|verified|product|buyer)\s+)?(?:avis(?:\s+(?:clients?|utilisateurs?|acheteurs?|verifies?|en ligne|produit))?|reviews?|scrap\w*|analyse)(?:\s+(?:les avis|les dernieres news))?(?:\s+(?:sur|de|du|des|d'|of|for|on|about))?(?:\s+|$)/,
   /^(?:je veux acheter|je veux|j'aimerais acheter|je compte acheter|acheter|j'hesite sur|j'hesite entre|j'hesite)\s+(?:un |une |le |la |les |l'|des |du |de |d')?/,
-  /^(?:sur )?(?:tiktok|youtube|twitter)\s+/,
+  /^(?:sur |on |top )?(?:tiktok|youtube|twitter)\s+/,
   /^(?:les |le |la |l')?(?:reseaux sociaux|reseaux|social media)\s*/,
   /^(?:le |la |les |l')?(?:marche des|marche du|marche)\s+(?:de |des |du |d')?/,
-  /^(?:monid)\s*/,
+  /^monid(?:\s+|$)/,
   /^(?:le |la |les |l'|un |une |des |du |de |d'|the |a |an )\s*/,
 ];
-const NOISE_RE = /\b(?:en ce moment|ces derniers jours|cette semaine|ce mois ci|maintenant|du moment|les reseaux sociaux|reseaux sociaux|social media|s'il te plait|stp|svp|merci|please|alors|donc)\b/gi;
+const NOISE_RE = /\b(?:en ce moment|ces derniers jours|cette semaine|ce mois ci|maintenant|du moment|right now|this week|today|les reseaux sociaux|reseaux sociaux|social media|s'il te plait|stp|svp|merci|please|alors|donc)\b/gi;
 const PLATFORM_ONLY_RE = /^(?:x|twitter|tiktok|youtube|yt|x\/twitter|les reseaux|reseaux)$/i;
-const BARE_TRIGGER_RE = /^(?:avis|reviews?|prix|price|meilleur prix|best price|tendances?|trends?|trending|actualites?|actu|news|veille|comparatif|monid|top tiktok|top youtube|top x|sur tiktok|sur youtube|sur x|on tiktok|on youtube|on x)$/i;
-const TRAILING_TRIGGER_RE = /(?:\s+(?:avis|reviews?|prix|price|meilleur prix|best price|sur tiktok|sur youtube|sur x|on youtube|on tiktok|on x))+\s*$/i;
+const BARE_TRIGGER_RE = /^(?:(?:les |des |the )?(?:avis(?: (?:clients?|utilisateurs?|acheteurs?|verifies?|en ligne|produit))?|(?:customer |user |verified |product |buyer )?reviews?)|prix|price|meilleur prix|best price|moins cher|cheapest|bon plan|promo|deal|tendances?|trends?|trending|actualites?|actu|news|veille|comparatif|monid|top tiktok|top youtube|top x|sur tiktok|sur youtube|sur x|on tiktok|on youtube|on x|c'est quoi|qu'est[- ]ce que?|quels? sont|what are|what'?s|(?:sont(?:[- ]ils)? )?(?:bons?|positifs?|negatifs?|fiables?|bien)|disent(?: quoi)?|en pensent(?: quoi)?|good|bad|positive|negative|reliable|worth it|say)$/i;
+const TRAILING_TRIGGER_RE = /(?:\s+(?:avis(?: clients?)?|(?:customer |user )?reviews?|prix|price|meilleur prix|best price|sont(?:[- ]ils)? (?:bons?|positifs?|negatifs?|fiables?|bien)|are (?:good|bad|positive|negative|reliable)|sur tiktok|sur youtube|sur x|on youtube|on tiktok|on x))+\s*$/i;
 const DEFAULT_QUERY: Readonly<Record<MonidToolId, string>> = {
   "monid-trend": "IA & Design",
-  "monid-review": "Sony WH-1000XM5",
+  "monid-review": "",
   "monid-signal": "IA",
 };
 const ACRONYMS: Readonly<Record<string, string>> = { ia: "IA", ai: "AI", gpu: "GPU", cpu: "CPU", nft: "NFT" };
@@ -117,7 +118,7 @@ const titleCase = (query: string): string =>
   }).join(" ");
 
 export function extractMonidSubject(prompt: string, _toolId?: MonidToolId): string {
-  const raw = prompt.trim().normalize("NFC").replace(GREETING_PREFIX_RE, "").trim();
+  const raw = prompt.trim().normalize("NFC").replace(GREETING_PREFIX_RE, "").replace(/[?!.,;:]+$/g, "").trim();
   const flat = normalize(raw);
   let cut = 0;
   for (let pass = 0; pass < 3; pass++) {
@@ -144,9 +145,10 @@ export function extractMonidQuery(prompt: string, toolId: MonidToolId): string {
 
 export function routeMonidPrompt(prompt: string): MonidRouteHit | null {
   const clean = plain(prompt).replace(GREETING_PREFIX_RE, "").trim();
-  if (clean.length < 3) return null;
+  if (clean.length < 3 || /^\/(?:boost|sys|system|ram|cpu|gpu|perf|process|top|taskmanager|disk|disque|storage|stockage|cache|caches|ssd|space)\b/i.test(prompt.trim())) return null;
   if (EXCLUDED_RE.test(clean) || PLACE_BLOCKED_RE.test(clean)) return null;
   const explicitBypass = EXPLICIT_BYPASS_RE.test(clean);
+  if (!explicitBypass && /(?:plus|manque|pas assez|a court|libere(?:r)?|gagne(?:r)?)\s+d(?:'|e\s+)(?:place|espace|stockage)\b/.test(clean)) return null;
   if (!explicitBypass && (LOCAL_TOOL_RE.test(clean) || WORK_BLOCKED_RE.test(clean) || NOTES_BLOCKED_RE.test(clean))) return null;
   const explicit = /\bmonid\b/.test(clean);
   if (
@@ -212,7 +214,7 @@ const program = (toolId: MonidToolId, call: string): string => {
 };
 
 export function buildMonidTrendProgram(data: MonidTrendProgramData, lang: "fr" | "en"): string {
-  const topics = (data.topics && data.topics.length > 0 ? data.topics : [data.topic]).slice(0, 3);
+  const topics = (data.topics && data.topics.length > 0 ? data.topics : [data.topic]).slice(0, 15);
   const curve = data.series.slice(0, 12).map((value) => {
     const cell = value.includes("|") ? (value.split("|")[1] ?? "") : value;
     return cell.replace(/[^\d.,-]/g, "");
@@ -226,14 +228,14 @@ export function buildMonidReviewProgram(data: MonidReviewProgramData, lang: "fr"
   const reviews = Number.isFinite(data.reviews) ? Math.max(0, Math.round(data.reviews)) : 0;
   const pros = data.pros.slice(0, 6).map(oneLineWide);
   const cons = data.cons.slice(0, 6).map(oneLineWide);
-  const offers = data.offers.slice(0, 3).map(oneLineWide);
+  const offers = data.offers.slice(0, 12).map(oneLineWide);
   const call = `MonidReviewGauge(${J(plainCell(data.product))}, ${score}, ${reviews}, ${J(pros)}, ${J(cons)}, ${J(oneLine(data.sourceNote ?? ""))}, ${MONID_META["monid-review"].stateVar}, ${J(lang)}, ${J((data.imageUrl ?? "").trim())}, ${J(offers)})`;
   return program("monid-review", call);
 }
 
 export function buildMonidSignalProgram(data: MonidSignalProgramData, lang: "fr" | "en"): string {
   const metrics = data.metrics.slice(0, 3).map(oneLine);
-  const findings = data.findings.slice(0, 5).map(oneLineWide);
+  const findings = data.findings.slice(0, 12).map(oneLineWide);
   const domain = plainCell(data.domain) || "web";
   const call = `MonidSignalSheet(${J(plainCell(data.title))}, ${J(domain)}, ${J(metrics)}, ${J(findings)}, ${J(oneLine(data.sourceNote ?? ""))}, ${MONID_META["monid-signal"].stateVar}, ${J(lang)})`;
   return program("monid-signal", call);

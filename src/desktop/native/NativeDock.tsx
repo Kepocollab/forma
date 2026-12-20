@@ -172,7 +172,7 @@ export function NativeDock({
         data-native-hit
         data-creations-target="active"
         data-testid="native-dock-handle"
-        aria-label="Forma"
+        aria-label="TRAIT"
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={mounted ? "ns-popover" : undefined}

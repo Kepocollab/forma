@@ -1,10 +1,13 @@
-/* Inline editing rows, composer & utility footer for BillSplit. */
+/* Inline editing rows & people bar for BillSplit. */
 import "@/styles/outils-bill-edit.css";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+import { usePanelPresence } from "@/components/studio/Popup";
 import { RovingPill, type useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { clamp, formatMoney, parseNum, pop, shake, type CurrencyCode } from "../cadre/outilKit";
 import { LiquidTime } from "../temps/LiquidTime";
 import type { BillItemData } from "./argentLogic";
+
+export { BillAddItemRow, BillUtilityFooter } from "./BillActions";
 
 const EXTRA_NAMES_EN = ["Maya", "Leo", "Sam", "Nora", "Alex", "Jade", "Eli", "Zoe"] as const;
 const EXTRA_NAMES_FR = ["Léa", "Noé", "Sam", "Inès", "Alex", "Zoé", "Tom", "Mia"] as const;
@@ -42,12 +45,23 @@ export function BillItemRow({
   const [priceDraft, setPriceDraft] = useState(fmtPrice(item.price, fr));
   const editingName = useRef(false);
   const editingPrice = useRef(false);
+  const cancelNameRef = useRef(false);
+  const cancelPriceRef = useRef(false);
+  const origNameRef = useRef(item.name);
+  const origPriceRef = useRef(item.price);
+  const showRemove = canRemove && !readOnly;
+  const removePresent = usePanelPresence(showRemove, 180);
 
   useEffect(() => { if (!editingName.current) setNameDraft(item.name); }, [item.name]);
   useEffect(() => { if (!editingPrice.current) setPriceDraft(fmtPrice(item.price, fr)); }, [item.price, fr]);
 
   const commitPrice = () => {
     editingPrice.current = false;
+    if (cancelPriceRef.current) {
+      cancelPriceRef.current = false;
+      setPriceDraft(fmtPrice(origPriceRef.current, fr));
+      return;
+    }
     const parsed = parseNum(priceDraft);
     if (Number.isFinite(parsed) && parsed > 0) {
       const rounded = Math.round(parsed * 100) / 100;
@@ -59,7 +73,7 @@ export function BillItemRow({
   };
 
   return (
-    <li data-selected={selected ? "true" : undefined} onClick={(e) => onToggleSelect(e)}>
+    <li data-item-id={item.id} data-selected={selected ? "true" : undefined} onClick={(e) => onToggleSelect(e)}>
       <span className="rc-n-wrap" onClick={(e) => e.stopPropagation()}>
         <input
           type="text"
@@ -68,7 +82,7 @@ export function BillItemRow({
           maxLength={40}
           disabled={readOnly}
           aria-label={fr ? "Nom du plat" : "Item name"}
-          onFocus={() => { editingName.current = true; }}
+          onFocus={() => { editingName.current = true; cancelNameRef.current = false; origNameRef.current = item.name; }}
           onChange={(e) => {
             const v = e.target.value;
             setNameDraft(v);
@@ -77,11 +91,25 @@ export function BillItemRow({
           }}
           onBlur={() => {
             editingName.current = false;
+            if (cancelNameRef.current) {
+              cancelNameRef.current = false;
+              setNameDraft(origNameRef.current);
+              return;
+            }
             const t = nameDraft.trim();
             if (t) { setNameDraft(t); onEditItem({ name: t }); }
             else setNameDraft(item.name);
           }}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+            else if (e.key === "Escape") {
+              e.preventDefault(); e.stopPropagation();
+              cancelNameRef.current = true;
+              setNameDraft(origNameRef.current);
+              onEditItem({ name: origNameRef.current });
+              e.currentTarget.blur();
+            }
+          }}
         />
       </span>
       <span className="rc-price-wrap" onClick={(e) => e.stopPropagation()}>
@@ -92,7 +120,7 @@ export function BillItemRow({
           value={priceDraft}
           disabled={readOnly}
           aria-label={fr ? `Prix de ${item.name}` : `Price of ${item.name}`}
-          onFocus={() => { editingPrice.current = true; }}
+          onFocus={() => { editingPrice.current = true; cancelPriceRef.current = false; origPriceRef.current = item.price; }}
           onChange={(e) => {
             const v = e.target.value;
             setPriceDraft(v);
@@ -100,7 +128,16 @@ export function BillItemRow({
             if (Number.isFinite(parsed) && parsed > 0) onEditItem({ price: Math.round(parsed * 100) / 100 });
           }}
           onBlur={commitPrice}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+            else if (e.key === "Escape") {
+              e.preventDefault(); e.stopPropagation();
+              cancelPriceRef.current = true;
+              setPriceDraft(fmtPrice(origPriceRef.current, fr));
+              onEditItem({ price: origPriceRef.current });
+              e.currentTarget.blur();
+            }
+          }}
         />
       </span>
       {people.map((person, i) => (
@@ -123,10 +160,13 @@ export function BillItemRow({
           <span>{(person.trim()[0] ?? "?").toUpperCase()}</span>
         </button>
       ))}
-      {canRemove && !readOnly ? (
+      {removePresent ? (
         <button
           type="button"
           className="outil-row-x"
+          data-closing={!showRemove || undefined}
+          inert={!showRemove || undefined}
+          disabled={!showRemove}
           aria-label={fr ? `Retirer ${item.name}` : `Remove ${item.name}`}
           onClick={(e) => { e.stopPropagation(); onRemoveItem(); }}
         >
@@ -134,61 +174,6 @@ export function BillItemRow({
         </button>
       ) : null}
     </li>
-  );
-}
-
-interface BillAddItemRowProps {
-  readonly fr: boolean;
-  readonly readOnly: boolean;
-  readonly onAddItem: (name: string, price: number) => void;
-}
-
-export function BillAddItemRow({ fr, readOnly, onAddItem }: BillAddItemRowProps) {
-  const [name, setName] = useState("");
-  const [price, setPrice] = useState("");
-  const nameRef = useRef<HTMLInputElement | null>(null);
-  const priceRef = useRef<HTMLInputElement | null>(null);
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (readOnly) return;
-    const cleanName = name.trim().slice(0, 40);
-    const parsedPrice = parseNum(price);
-    if (!cleanName) { shake(nameRef.current); return; }
-    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) { shake(priceRef.current); return; }
-    onAddItem(cleanName, Math.round(parsedPrice * 100) / 100);
-    setName("");
-    setPrice("");
-    nameRef.current?.focus();
-  };
-
-  if (readOnly) return null;
-  return (
-    <form className="outil-inline-add" data-no-drag="" data-testid="bill-add-item" onSubmit={submit}>
-      <input
-        ref={nameRef}
-        type="text"
-        className="outil-inline-in"
-        value={name}
-        maxLength={40}
-        placeholder={fr ? "Ajouter un plat…" : "Add item…"}
-        aria-label={fr ? "Nouveau plat" : "New item"}
-        onChange={(e) => setName(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Escape") { setName(""); setPrice(""); e.currentTarget.blur(); } }}
-      />
-      <input
-        ref={priceRef}
-        type="text"
-        inputMode="decimal"
-        className="num outil-inline-in outil-inline-num"
-        value={price}
-        placeholder={fr ? "0,00 €" : "0.00"}
-        aria-label={fr ? "Prix du nouveau plat" : "New item price"}
-        onChange={(e) => setPrice(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Escape") { setName(""); setPrice(""); e.currentTarget.blur(); } }}
-      />
-      <button type="submit" className="outil-inline-btn" aria-label={fr ? "Ajouter" : "Add"}>+</button>
-    </form>
   );
 }
 
@@ -211,7 +196,13 @@ export function BillPeopleBar({
   people, share, payer, fr, currency, readOnly, roving, isSelected,
   onSelectPayer, onRenamePerson, onAddPerson, onRemovePerson,
 }: BillPeopleBarProps) {
-  const [edit, setEdit] = useState<{ i: number; v: string } | null>(null);
+  const [edit, setEdit] = useState<{ i: number; v: string; orig: string } | null>(null);
+  const cancelEditRef = useRef(false);
+  const showRemove = people.length > 2 && !readOnly;
+  const removePresent = usePanelPresence(showRemove, 180);
+  const showAdd = people.length < 6 && !readOnly;
+  const addPresent = usePanelPresence(showAdd, 180);
+
   return (
     <div className="rc-tot-wrap" data-no-drag="">
       <div
@@ -230,6 +221,7 @@ export function BillPeopleBar({
           return (
             <div
               key={i}
+              data-person-idx={i}
               className="rc-person"
               data-payer={payer === i ? "true" : undefined}
               data-selected={isSelected(selId) ? "true" : undefined}
@@ -242,15 +234,31 @@ export function BillPeopleBar({
                     size={Math.max(3, Math.min((edit?.i === i ? edit.v : person).length, 14))}
                     aria-label={fr ? `Nom ${i + 1}` : `Participant ${i + 1}`}
                     value={edit?.i === i ? edit.v : person}
-                    onFocus={() => setEdit({ i, v: person })}
-                    onChange={(e) => { const v = e.target.value; setEdit({ i, v }); if (v.trim()) onRenamePerson(i, v.slice(0, 20)); }}
-                    onBlur={() => { const t = edit?.i === i ? edit.v.trim() : ""; setEdit(null); if (t) onRenamePerson(i, t.slice(0, 20)); }}
-                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
+                    onFocus={() => { cancelEditRef.current = false; setEdit({ i, v: person, orig: person }); }}
+                    onChange={(e) => { const v = e.target.value; setEdit((prev) => ({ i, v, orig: prev?.i === i ? prev.orig : person })); if (v.trim()) onRenamePerson(i, v.slice(0, 20)); }}
+                    onBlur={() => {
+                      if (cancelEditRef.current) { cancelEditRef.current = false; setEdit(null); return; }
+                      const t = edit?.i === i ? edit.v.trim() : ""; setEdit(null); if (t) onRenamePerson(i, t.slice(0, 20));
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+                      else if (e.key === "Escape") {
+                        e.preventDefault(); e.stopPropagation();
+                        cancelEditRef.current = true;
+                        const orig = edit?.i === i ? edit.orig : person;
+                        onRenamePerson(i, orig);
+                        setEdit(null);
+                        e.currentTarget.blur();
+                      }
+                    }}
                   />
                 </span>
-                {people.length > 2 && !readOnly ? (
+                {removePresent ? (
                   <button
                     type="button" className="outil-row-x rc-person-x"
+                    data-closing={!showRemove || undefined}
+                    inert={!showRemove || undefined}
+                    disabled={!showRemove}
                     aria-label={fr ? `Retirer ${person}` : `Remove ${person}`}
                     onClick={(e) => { e.stopPropagation(); onRemovePerson(i); }}
                   >×</button>
@@ -267,25 +275,17 @@ export function BillPeopleBar({
           );
         })}
       </div>
-      {people.length < 6 && !readOnly ? (
-        <button type="button" className="rc-add-person" data-testid="bill-add-person" aria-label={fr ? "Ajouter une personne" : "Add person"} onClick={onAddPerson}>+</button>
-      ) : null}
-    </div>
-  );
-}
-
-export function BillUtilityFooter({
-  fr, readOnly, onCopy, onReset,
-}: { readonly fr: boolean; readonly readOnly: boolean; readonly onCopy: () => void; readonly onReset: () => void }) {
-  return (
-    <div className="outil-util-foot" data-no-drag="">
-      <button type="button" className="outil-util-btn" data-testid="bill-copy-summary" onClick={onCopy}>
-        {fr ? "Copier le résumé" : "Copy summary"}
-      </button>
-      {!readOnly ? (
-        <button type="button" className="outil-util-btn" data-testid="bill-reset" onClick={onReset}>
-          {fr ? "Réinitialiser" : "Reset"}
-        </button>
+      {addPresent ? (
+        <button
+          type="button"
+          className="rc-add-person"
+          data-testid="bill-add-person"
+          data-closing={!showAdd || undefined}
+          inert={!showAdd || undefined}
+          disabled={!showAdd}
+          aria-label={fr ? "Ajouter une personne" : "Add person"}
+          onClick={onAddPerson}
+        >+</button>
       ) : null}
     </div>
   );

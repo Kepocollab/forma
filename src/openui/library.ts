@@ -14,6 +14,7 @@ import { ALL_OUTIL_COMPONENTS } from "@/openui/lazyOutils";
 import { ALL_GIT_OUTIL_COMPONENTS } from "@/openui/lazyGitOutils";
 import { ALL_WORKSPACE_COMPONENTS } from "@/openui/lazyWorkspaceOutils";
 import { ALL_MONID_COMPONENTS } from "@/openui/lazyMonidOutils";
+import { ALL_SYSTEM_COMPONENTS } from "@/openui/lazySystemOutils";
 import { LogStream } from "@/openui/lazyLogs";
 
 export { formaPromptOptions } from "./promptConfig";
@@ -53,6 +54,7 @@ export const formaLibrary = createLibrary({
     ...ALL_GIT_OUTIL_COMPONENTS,
     ...ALL_WORKSPACE_COMPONENTS,
     ...ALL_MONID_COMPONENTS,
+    ...ALL_SYSTEM_COMPONENTS,
   ],
   componentGroups: [
     {
@@ -158,6 +160,13 @@ export const formaLibrary = createLibrary({
       components: ["MonidTrendPulse", "MonidReviewGauge", "MonidSignalSheet"],
       notes: [
         "Live web intelligence: MonidTrendPulse (TikTok/YouTube/X rising trends), MonidReviewGauge (live web buyer reviews & cheapest store offers for a named product — NOT WeightedMatrix A vs B or grocery UnitPriceScale), MonidSignalSheet (web/news market watch).",
+      ],
+    },
+    {
+      name: "System",
+      components: ["SystemMonitor", "DiskMap"],
+      notes: [
+        "Local macOS/Windows diagnostics: SystemMonitor (/boost, RAM/CPU/GPU dials, slow Mac/PC, fans, heavy processes) and DiskMap (/disk, storage full, large files, dev cache cleanup). Combine both inside Surface([sMon, sDisk]) when the user asks about lag AND disk space.",
       ],
     },
   ],

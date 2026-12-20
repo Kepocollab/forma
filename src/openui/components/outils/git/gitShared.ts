@@ -13,12 +13,19 @@ export interface CommitBoxState { readonly commits: number; readonly files: read
 export interface TimeStop { readonly id: string; readonly tick: string; readonly when: string; readonly title: string; readonly files: number; readonly plus: number; readonly minus: number; readonly detail: string; }
 export interface BridgePacket { readonly id: string; readonly label: string; }
 export interface ConflictChunk { readonly id: string; readonly file: string; readonly mine: string; readonly theirs: string; readonly both: string; readonly choice: "mine" | "theirs" | "both" | null; }
-export interface LiveGitResult<T> { readonly live: T | null; readonly loading: boolean; readonly refresh: () => void; }
+export interface LiveGitResult<T> { readonly live: T | null; readonly loading: boolean; readonly error: string | null; readonly refresh: () => void; }
+
+function toErrorMessage(err: unknown): string {
+  if (err instanceof Error && err.message.trim().length > 0) return err.message.trim();
+  if (typeof err === "string" && err.trim().length > 0) return err.trim();
+  return "Network error";
+}
 
 /** Fetches live read-only repository data from the local Git bridge with AbortController cleanup. */
 export function useLiveGit<T>(loader: (signal: AbortSignal) => Promise<T | null>): LiveGitResult<T> {
   const [live, setLive] = useState<T | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const loaderRef = useRef(loader);
   loaderRef.current = loader;
@@ -27,9 +34,10 @@ export function useLiveGit<T>(loader: (signal: AbortSignal) => Promise<T | null>
     if (typeof window === "undefined") return;
     const ac = new AbortController();
     setLoading(true);
+    setError(null);
     loaderRef.current(ac.signal)
-      .then((payload) => { if (!ac.signal.aborted) { setLive(payload); setLoading(false); } })
-      .catch(() => { if (!ac.signal.aborted) { setLive(null); setLoading(false); } });
+      .then((payload) => { if (!ac.signal.aborted) { setLive(payload); setError(null); setLoading(false); } })
+      .catch((err: unknown) => { if (!ac.signal.aborted) { setLive(null); setError(toErrorMessage(err)); setLoading(false); } });
     return () => ac.abort();
   }, [tick]);
 
@@ -44,7 +52,7 @@ export function useLiveGit<T>(loader: (signal: AbortSignal) => Promise<T | null>
     return () => window.removeEventListener(GIT_REPO_EVENT, refresh);
   }, [refresh]);
 
-  return { live, loading, refresh };
+  return { live, loading, error, refresh };
 }
 
 function writeClipboard(text: string): void {

@@ -5,6 +5,7 @@ import { homeBase, type HomeMood, type TraitCue } from "./trait/traitCues";
 import { IntroStage } from "./intro/IntroStage";
 import { galleryCalm } from "./galleryMount";
 import { PhenixEgg } from "./phenix/PhenixEgg";
+import { TraitMemeHost } from "./memes/TraitMemeHost";
 
 export type CompanionMood = HomeMood;
 
@@ -22,13 +23,13 @@ const WINK_AFTER_MS = 1140;
 const SETTLE_AFTER_WINK_MS = 980;
 
 const OPEN_LABEL: Record<CompanionMood, { fr: string; en: string }> = {
-  entering: { fr: "Forma arrive. Ouvrir l’invite", en: "Forma is arriving. Open the prompt" },
-  wink: { fr: "Forma te fait un clin d’œil. Ouvrir l’invite", en: "Forma winks. Open the prompt" },
-  idle: { fr: "Ouvrir l’invite de Forma", en: "Open Forma’s prompt" },
-  listening: { fr: "Forma écoute. Ouvrir l’invite", en: "Forma is listening. Open the prompt" },
-  thinking: { fr: "Forma réfléchit. Ouvrir l’invite", en: "Forma is thinking. Open the prompt" },
-  conjuring: { fr: "Forma prépare ton espace. Ouvrir l’invite", en: "Forma is conjuring. Open the prompt" },
-  "api-prompt": { fr: "Connecter une clé API à Forma", en: "Connect an API key to Forma" },
+  entering: { fr: "TRAIT arrive. Ouvrir l’invite", en: "TRAIT is arriving. Open the prompt" },
+  wink: { fr: "TRAIT te fait un clin d’œil. Ouvrir l’invite", en: "TRAIT winks. Open the prompt" },
+  idle: { fr: "Ouvrir l’invite de TRAIT", en: "Open TRAIT’s prompt" },
+  listening: { fr: "TRAIT écoute. Ouvrir l’invite", en: "TRAIT is listening. Open the prompt" },
+  thinking: { fr: "TRAIT réfléchit. Ouvrir l’invite", en: "TRAIT is thinking. Open the prompt" },
+  conjuring: { fr: "TRAIT prépare ton espace. Ouvrir l’invite", en: "TRAIT is conjuring. Open the prompt" },
+  "api-prompt": { fr: "Connecter une clé API à TRAIT", en: "Connect an API key to TRAIT" },
 };
 
 /**
@@ -74,7 +75,7 @@ export const FormaOrb = memo(function FormaOrb({ mood, open, lang, onClick, intr
     setSeenMood(mood);
     if (mood === "wink") setCue((prev) => ({ kind: "wink", key: (prev?.key ?? 0) + 1 }));
   }
-  const label = open ? (lang === "fr" ? "Fermer l’invite de Forma" : "Close Forma’s prompt") : OPEN_LABEL[mood][lang];
+  const label = open ? (lang === "fr" ? "Fermer l’invite de TRAIT" : "Close TRAIT’s prompt") : OPEN_LABEL[mood][lang];
 
   return (
     <span ref={anchor} className="fm-companion-anchor" data-intro={intro ? "" : undefined} data-waiting={waiting && !intro ? "" : undefined}>
@@ -82,6 +83,7 @@ export const FormaOrb = memo(function FormaOrb({ mood, open, lang, onClick, intr
         label={label} expanded={open} className="fm-companion-trait" testId="forma-companion-orb" onActivate={onClick} />
       {intro && <IntroStage onDone={handleIntroDone} />}
       {!intro && <PhenixEgg anchor={anchor} lang={lang} />}
+      {!intro && <TraitMemeHost anchor={anchor} scope="home" />}
     </span>
   );
 });

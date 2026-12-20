@@ -1,11 +1,12 @@
-import { ArrowRight, FileText, Layers, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowRight, FileText, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { PasteOffer } from "@/engine/composerDrafts";
 import type { FactReview } from "@/context/sources/factReview";
 import type { WorkspaceFact } from "@/context/sources/visibleFacts";
 import type { ContextLang, LocalSource, SourceExcerpt } from "@/context/types";
 import { usePanelPresence } from "@/components/studio/Popup";
+import { useChipStripFlip, useRetainedValue } from "./chipTrayMotion";
 import { getSourceCopy } from "./contextLabels";
 import {
   PasteExcerptModal,
@@ -14,7 +15,7 @@ import {
   type MentionWorkspaceItem,
 } from "./SourceAttachMenu";
 import { SourceThumbChip } from "./SourceThumbChip";
-import { displayedFactValue } from "./WorkspaceMentionChooser";
+import { WorkspaceFactChip } from "./WorkspaceFactChip";
 
 export { PasteExcerptModal, SourceAttachButton, WorkspaceMentionMenu };
 export type { MentionWorkspaceItem };
@@ -68,56 +69,6 @@ function isExplicitSample(sources: ReadonlyArray<LocalSource>): boolean {
   return Boolean(only) && SAMPLE_TITLE.test((only?.title ?? "").trim());
 }
 
-function WorkspaceFactChip({ source, excerpts, lang, onRemove, onInspect, reviews }: {
-  reviews?: readonly FactReview[];
-  source: LocalSource; excerpts: readonly SourceExcerpt[]; lang: ContextLang;
-  onRemove: (id: string) => void; onInspect: (id: string, trigger?: HTMLElement | null) => void;
-}) {
-  const main = useRef<HTMLButtonElement>(null);
-  const [removing, setRemoving] = useState(false);
-  const removeTimer = useRef<number | null>(null);
-  useEffect(() => () => { if (removeTimer.current !== null) window.clearTimeout(removeTimer.current); }, []);
-  const handleRemove = () => {
-    if (removing) return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { onRemove(source.id); return; }
-    setRemoving(true);
-    removeTimer.current = window.setTimeout(() => { removeTimer.current = null; onRemove(source.id); }, 200);
-  };
-  const fr = lang === "fr";
-  const picked = source.availability === "ready"
-    ? excerpts.filter(entry => entry.sourceId === source.id && entry.anchor?.kind === "workspace" && entry.selected && entry.text.trim())
-    : [];
-  const first = picked[0];
-  const value = first ? displayedFactValue(first.label, displayedFactValue(first.label,first.text)) : "";
-  const primary = first ? (value !== first.text
-    ? first.label + (fr ? " : " : ": ") + value : first.text)
-    : source.availability === "detached" ? fr ? "Source détachée" : "Detached source"
-    : source.availability === "error" ? fr ? "Source illisible" : "Unreadable source"
-    : fr ? "Aucune valeur sélectionnée" : "No selected values";
-  const extra = picked.length > 1 ? picked.length + (fr ? " valeurs jointes" : " values attached") : "";
-  const workspace = source.title.replace(/^@/u,"");
-  const origin = (fr ? "Depuis l’espace " : "From workspace ") + workspace;
-  const stale=reviews?.some(item=>item.state!=="same") ?? false;
-  const signal=!stale ? "" : reviews?.some(item=>item.state==="changed")
-    ? fr ? "Mise à jour disponible" : "Update available"
-    : fr ? "Source à vérifier" : "Check source";
-  const name = [primary,extra,signal].filter(Boolean).join(" · ");
-  return <div className="fc-source-chip fc-workspace-fact-chip" data-testid={`source-chip-${source.id}`}
-    data-availability={source.availability} data-removing={removing ? "true" : undefined}>
-    <button ref={main} type="button" data-stale={stale} className="fc-source-chip-main forma-press"
-      onClick={() => onInspect(source.id,main.current)} aria-label={name} aria-description={origin} title={origin}>
-      <Layers size={15} aria-hidden className="fc-workspace-chip-icon" />
-      <span className="fc-workspace-chip-copy">
-        <strong>{primary}</strong>
-        {(signal || extra) && <small>{signal || extra}</small>}
-      </span>
-    </button>
-    <button type="button" className="fc-source-chip-act forma-press" data-testid={`source-chip-remove-${source.id}`}
-      onClick={handleRemove}
-      aria-label={getSourceCopy(lang).removeSource + " " + name}><X size={14} aria-hidden /></button>
-  </div>;
-}
-
 /**
  * Shared local-source tray rendered strictly ABOVE the prompt bar on HomeCanvas
  * and CommandDock. Returns `null` when idle (0 sources, no pasted-text offer,
@@ -156,16 +107,20 @@ export function SourceComposerBar({
       : suggestedAction?.label.trim() ?? "";
 
   const hasSources = sources.length > 0;
+  const sourcesPresent = usePanelPresence(hasSources, 240);
+  const displaySources = useRetainedValue(hasSources, sources);
+  const displayExcerpts = useRetainedValue(hasSources, excerpts);
   const hasPasteOffer = Boolean(pastedOffer && pastedOffer.text.trim().length > 0 && onConvertPastedToSource);
   const pasteOfferPresent = usePanelPresence(hasPasteOffer, 180);
   // Unsolicited actions were the loudest complaint when attaching a `.md`: the
   // tray now only proposes a sample-brief next step, never one for user files.
   const hasSuggested = Boolean(actionLabel && onTriggerSuggestedAction && isExplicitSample(sources));
+  const suggestedPresent = usePanelPresence(hasSuggested, 200);
+  const displayActionLabel = useRetainedValue(hasSuggested, actionLabel);
   const hasTray = hasSources || hasPasteOffer || pasteModalOpen;
   const trayPresent = usePanelPresence(hasTray, 240);
   const mentionPresent = usePanelPresence(mentionOpen, 220);
   const pasteModalPresent = usePanelPresence(pasteModalOpen, 220);
-  // Bump the key on each fresh open so WorkspaceMentionMenu resets its internal leave refs.
   const [mentionSession, setMentionSession] = useState({ open: mentionOpen, key: 0 });
   if (mentionSession.open !== mentionOpen) {
     setMentionSession({
@@ -185,8 +140,14 @@ export function SourceComposerBar({
       onClose={onCloseMention}
     />
   ) : null;
-  const visibleSources = expanded ? sources : sources.slice(0, VISIBLE_CHIP_LIMIT);
-  const hiddenCount = Math.max(0, sources.length - VISIBLE_CHIP_LIMIT);
+  const activeSources = hasSources ? sources : displaySources;
+  const activeExcerpts = hasSources ? excerpts : displayExcerpts;
+  const visibleSources = expanded ? activeSources : activeSources.slice(0, VISIBLE_CHIP_LIMIT);
+  const hiddenCount = Math.max(0, activeSources.length - VISIBLE_CHIP_LIMIT);
+  const chipStripRef = useChipStripFlip(
+    `${visibleSources.map((s) => s.id).join("|")}:${expanded ? "1" : "0"}:${hiddenCount}`,
+  );
+  const showChipBlock = (hasSources || sourcesPresent) && activeSources.length > 0;
 
   return (
     <>
@@ -196,15 +157,16 @@ export function SourceComposerBar({
       <div className="fcb-tray-inner">
     <div data-testid="source-composer-bar" className="fc-composer-bar">
 
-      {hasSources ? (
-        <div className={fileAction ? "fs-file-tools" : undefined}>
-        <div className="fc-chip-strip fcb-chip-strip" role="list" data-count={visibleSources.length} aria-label={lang === "fr" ? "Sources jointes" : "Attached sources"}>
+      {showChipBlock ? (
+        <div className={fileAction ? "fs-file-tools" : undefined} inert={!hasSources || undefined}>
+        <div ref={chipStripRef} className="fc-chip-strip fcb-chip-strip" role="list" data-count={visibleSources.length}
+          data-closing={!hasSources ? "true" : undefined} aria-label={lang === "fr" ? "Sources jointes" : "Attached sources"}>
           {visibleSources.map((source) => (
-            <div key={source.id} role="listitem" className="min-w-0">
-              {source.kind === "workspace" ? <WorkspaceFactChip source={source} excerpts={excerpts} lang={lang} reviews={factReviews?.get(source.id)}
+            <div key={source.id} role="listitem" data-flip-id={source.id} className="min-w-0">
+              {source.kind === "workspace" ? <WorkspaceFactChip source={source} excerpts={activeExcerpts} lang={lang} reviews={factReviews?.get(source.id)}
                 onRemove={onRemoveSource} onInspect={onInspectSource} /> : <SourceThumbChip
                 source={source}
-                excerpts={excerpts}
+                excerpts={activeExcerpts}
                 lang={lang}
                 onRemove={onRemoveSource}
                 onInspect={onInspectSource}
@@ -218,8 +180,10 @@ export function SourceComposerBar({
           {hiddenCount > 0 ? (
             <button
               type="button"
+              data-flip-id="__overflow__"
               data-testid="source-overflow-toggle"
               aria-expanded={expanded}
+              disabled={!hasSources}
               onClick={() => setExpanded((prev) => !prev)}
               className="fc-overflow-chip forma-press tabular-nums"
             >
@@ -231,7 +195,7 @@ export function SourceComposerBar({
         </div>
       ) : null}
 
-      {pasteOfferPresent || hasSuggested ? (
+      {pasteOfferPresent || suggestedPresent ? (
         <div className="fc-composer-actions">
           {pasteOfferPresent && onConvertPastedToSource ? (
             <div className="fc-inline-offer" data-testid="pasted-source-offer" data-closing={!hasPasteOffer ? "true" : undefined} aria-hidden={!hasPasteOffer || undefined} inert={!hasPasteOffer || undefined}>
@@ -247,14 +211,17 @@ export function SourceComposerBar({
             </div>
           ) : null}
 
-          {hasSuggested && onTriggerSuggestedAction ? (
+          {suggestedPresent && onTriggerSuggestedAction && displayActionLabel ? (
             <button
               type="button"
               data-testid="source-suggested-action"
-              onClick={onTriggerSuggestedAction}
+              data-closing={!hasSuggested ? "true" : undefined}
+              aria-hidden={!hasSuggested || undefined}
+              disabled={!hasSuggested}
+              onClick={hasSuggested ? onTriggerSuggestedAction : undefined}
               className="fc-suggested-pill forma-press"
             >
-              <span>{actionLabel}</span>
+              <span>{displayActionLabel}</span>
               <ArrowRight size={13} strokeWidth={2} aria-hidden="true" />
             </button>
           ) : null}

@@ -12,6 +12,7 @@ import {
   type BudgetTone,
 } from "./budgetContext";
 import { FormaRange } from "./FormaRange";
+import { BudgetDragContext, LiquidValue, useRangeDragActive } from "./interactiveMotion";
 
 interface BudgetSliceRowProps {
   id: string;
@@ -40,6 +41,9 @@ const BudgetSliceRow = memo(function BudgetSliceRow({
   sliceColor, hoverState, origin, bindAttrs, onRangeChange, onCommitPct, onHoverEnter, onHoverLeave,
 }: BudgetSliceRowProps) {
   const fr = lang === "fr";
+  const barDragging = useContext(BudgetDragContext);
+  const rangeDrag = useRangeDragActive();
+  const liquidActive = !rangeDrag.dragging && !barDragging;
   const [editing, setEditing] = useState(false), [draft, setDraft] = useState("");
   const cancelRef = useRef(false), doneRef = useRef(false), restoreFocusRef = useRef(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -90,7 +94,9 @@ const BudgetSliceRow = memo(function BudgetSliceRow({
           style={{ backgroundColor: sliceColor, transform: isHighlighted ? "scaleY(1.18)" : undefined }} />
         <span className="min-w-0 flex-1 whitespace-normal break-words text-[13px] font-medium leading-5 text-[var(--fg)]">{label}</span>
         <span className="inline-flex shrink-0 items-center gap-1.5 text-[13px] leading-5 tabular-nums">
-          <span data-testid={`budget-slice-amount-${id}`} className="font-medium text-[var(--fg-muted)]">{share}</span>
+          <span data-testid={`budget-slice-amount-${id}`} className="font-medium text-[var(--fg-muted)]">
+            <LiquidValue text={share} active={liquidActive} />
+          </span>
           {editing ? (
             <input type="number" inputMode="decimal" min={0} max={100} step="any" value={draft} autoFocus aria-label={editLabel}
               onFocus={(event) => event.currentTarget.select()} onChange={(event) => setDraft(event.currentTarget.value)} onBlur={commitEdit}
@@ -103,15 +109,15 @@ const BudgetSliceRow = memo(function BudgetSliceRow({
             <button ref={triggerRef} type="button" disabled={readOnly} onClick={beginEdit}
               title={readOnly ? undefined : (fr ? "Cliquer pour saisir un pourcentage exact" : "Click to type exact percentage")}
               aria-label={editLabel}
-              className="group forma-focus-glow inline-flex min-h-[28px] min-w-[44px] [@media(pointer:coarse)]:min-h-[44px] shrink-0 cursor-text items-center justify-end rounded-[10px] py-0.5 [@media(pointer:coarse)]:py-1.5 pl-1 outline-none disabled:cursor-default">
+              className="group forma-press forma-focus-glow inline-flex min-h-[28px] min-w-[44px] [@media(pointer:coarse)]:min-h-[44px] shrink-0 cursor-text items-center justify-end rounded-[10px] py-0.5 [@media(pointer:coarse)]:py-1.5 pl-1 outline-none disabled:cursor-default">
               <span className="inline-flex items-center justify-end rounded-[8px] border border-[color:var(--line)] bg-[var(--surface-alt)] px-2 py-0.5 text-right text-[13px] font-semibold leading-4 tabular-nums text-[var(--fg)] transition-colors duration-150 motion-reduce:transition-none [@media(hover:hover)]:group-hover:border-[color:var(--line-strong)] [@media(hover:hover)]:group-hover:bg-[var(--surface-hover)] [@media(hover:hover)]:group-disabled:group-hover:border-[color:var(--line)] [@media(hover:hover)]:group-disabled:group-hover:bg-[var(--surface-alt)]">
-                {pctText}
+                <LiquidValue text={pctText} active={liquidActive} />
               </span>
             </button>
           )}
         </span>
       </div>
-      <div className="-my-2 [@media(pointer:coarse)]:my-0">
+      <div onPointerDownCapture={rangeDrag.onPointerDownCapture} className="-my-2 [@media(pointer:coarse)]:my-0">
         <FormaRange min={0} max={100} step={1} value={pct} defaultValue={origin} showOriginMark={false} disabled={readOnly} marks={targetMarks} ariaLabel={label} onChange={onRangeChange} />
       </div>
     </div>

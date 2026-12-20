@@ -1,12 +1,16 @@
 import { ArrowLeft, Layers, X } from "lucide-react";
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
+import { GridRevealRow } from "@/components/studio/GridRevealRow";
 import type { ContextLang } from "@/context/types";
 import type { WorkspaceFact } from "@/context/sources/visibleFacts";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { useRetainedValue } from "./chipTrayMotion";
 import type { MentionWorkspaceItem } from "./SourceAttachMenu";
 import { formatRelativeDate, getSourceCopy } from "./contextLabels";
 import { EASE, FactRows, PickupPreview, SCROLL, WorkspaceFactChoice, pickupWitness, reducedMotion,
   samePickup, useChooserMotion, type ChooserMotion, type PickupWitness, type WorkspaceValuePickup } from "./WorkspaceFactChoice";
+import { MENTION_WORDS, knownFacts, sameFact, useMentionPosition } from "./workspaceMentionHelpers";
 export { displayedFactValue } from "./WorkspaceFactChoice";
 
 export interface WorkspaceMentionMenuProps {
@@ -18,30 +22,6 @@ export interface WorkspaceMentionMenuProps {
   onClose: () => void;
   pickup?: WorkspaceValuePickup;
 }
-
-const words = {
-  fr: { back: "Retour aux espaces", close: "Fermer", available: "Valeurs à joindre",
-    empty: "Aucune valeur visible à joindre.", changed: "Des valeurs ont changé. Relis-les avant de les joindre.",
-    refresh: "Actualiser les valeurs", join: "Joindre les valeurs", one: "Joindre 1 valeur",
-    many: (n: number) => "Joindre " + n + " valeurs", failure: "Impossible de joindre ces valeurs. Réessaie.",
-    insert: "Insérer", insertInto: "Insérer dans ", choose: "Choisir une valeur", retry: "Impossible d’insérer cette valeur. Réessaie.",
-    pickupChanged: "La valeur ou le champ a changé. Vérifie avant d’insérer." },
-  en: { back: "Back to spaces", close: "Close", available: "Values to attach",
-    empty: "No visible values to attach.", changed: "Some values changed. Review them before attaching.",
-    refresh: "Refresh values", join: "Attach values", one: "Attach 1 value",
-    many: (n: number) => "Attach " + n + " values", failure: "Could not attach these values. Try again.",
-    insert: "Insert", insertInto: "Insert into ", choose: "Choose one value", retry: "Could not insert this value. Try again.",
-    pickupChanged: "The value or field changed. Check before inserting." },
-} as const;
-
-function knownFacts(facts: readonly WorkspaceFact[] | undefined): WorkspaceFact[] {
-  const entries = facts ?? [];
-  const count = new Map<string, number>();
-  for (const { key } of entries) count.set(key, (count.get(key) ?? 0) + 1);
-  return entries.filter(fact => fact.key && fact.label.trim() && fact.value.trim() && count.get(fact.key) === 1);
-}
-const same = (a: WorkspaceFact, b?: WorkspaceFact) =>
-  !!b && a.label === b.label && a.value === b.value && a.hint === b.hint && a.reviewKey === b.reviewKey;
 
 /** Presence + exit glide live together: the host only unmounts once the close has played. */
 export function WorkspaceMentionMenu({ open, lang, workspaces, getFacts, onSelect, onClose, pickup }: WorkspaceMentionMenuProps) {
@@ -56,7 +36,7 @@ export function WorkspaceMentionMenu({ open, lang, workspaces, getFacts, onSelec
 function OpenMention({ motion, lang, workspaces, getFacts, onSelect, onClose, pickup }: Omit<WorkspaceMentionMenuProps,"open"> & { motion: ChooserMotion }) {
   const { panel, closing, leave } = motion;
   const copy = getSourceCopy(lang);
-  const t = words[lang];
+  const t = MENTION_WORDS[lang];
   const headerId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const marker = useRef<HTMLSpanElement>(null);
@@ -69,89 +49,46 @@ function OpenMention({ motion, lang, workspaces, getFacts, onSelect, onClose, pi
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
   const [failure, setFailure] = useState(false);
   const [acceptedProjection, acceptProjection] = useState<PickupWitness | null>(null);
+  const rowRoving = useRovingHighlight(".fc-mention-row");
+  const factRoving = useRovingHighlight(".fc-mention-fact");
+  const { clear: clearRowRoving } = rowRoving;
+  const { clear: clearFactRoving } = factRoving;
+  const setRowBodyRef = useCallback((el: HTMLDivElement | null) => {
+    body.current = el;
+    rowRoving.containerRef.current = el;
+  }, [rowRoving.containerRef]);
+  const setFactBodyRef = useCallback((el: HTMLDivElement | null) => {
+    body.current = el;
+    factRoving.containerRef.current = el;
+  }, [factRoving.containerRef]);
   const currentRow = Math.min(Math.max(0, workspaces.length - 1), row);
   const currentFacts = picked ? knownFacts(getFacts?.(picked.id)) : [];
   const availableByKey = new Map(currentFacts.map(fact => [fact.key, fact]));
   const stale = !!picked && (currentFacts.length !== picked.facts.length ||
-    picked.facts.some(fact => !same(fact, availableByKey.get(fact.key))));
+    picked.facts.some(fact => !sameFact(fact, availableByKey.get(fact.key))));
   const selected = picked?.facts.filter(fact => checked.has(fact.key)) ?? [];
   const chosen = selected[0];
   const pickupAnchor = pickup?.anchor;
-  const changedSelection = selected.some(fact => !same(fact,availableByKey.get(fact.key)));
+  const changedSelection = selected.some(fact => !sameFact(fact,availableByKey.get(fact.key)));
   const targetChanged = !!(pickup && acceptedProjection && chosen &&
     !samePickup(acceptedProjection,pickupWitness(pickup,chosen)));
   const changed = stale || targetChanged;
+  const showFailure = failure && !changed;
+  const failureText = useRetainedValue(showFailure, pickup ? t.retry : t.failure);
 
-  function close(restore = true) {
+  const close = useCallback((restore = true) => {
     if (!leave(() => dismiss.current())) return;
     if (restore && returnTo.current?.isConnected) returnTo.current.focus({ preventScroll: true });
-  }
-
-  useLayoutEffect(() => {
-    const root = panel.current;
-    const host = marker.current?.closest(".fs-compose, .forma-dock-shell") ?? marker.current?.parentElement;
-    if (!root) return;
-    const field = host?.querySelector<HTMLElement>('[data-testid="forma-home-input"], [data-testid="space-update"]');
-    const add = host?.querySelector<HTMLElement>('[data-testid="source-attach-btn"]');
-    const focus = document.activeElement;
-    returnTo.current = pickupAnchor ?? (focus === field ? field ?? null : add ?? field ?? null);
-    const anchor = pickupAnchor ?? field?.closest(".forma-home-prompt-wrap, .forma-dock") ?? field ?? add;
-    const minimum = pickupAnchor ? 212 : 164;
-    const viewport = window.visualViewport;
-    let frame = 0;
-    let side: "above" | "below" | undefined;
-    function place() {
-      frame = 0;
-      if (!root) return;
-      const top = viewport?.offsetTop ?? 0, left = viewport?.offsetLeft ?? 0;
-      const height = viewport?.height ?? window.innerHeight, width = viewport?.width ?? window.innerWidth;
-      const rect = anchor?.getBoundingClientRect();
-      const before = rect ? Math.max(0, rect.top - top - 16) : 0;
-      const after = rect ? Math.max(0, top + height - rect.bottom - 16) : 0;
-      const wide = Math.max(1, Math.min(360, width - 20, Math.max(312, rect?.width ?? 0)));
-      const x = Math.max(left + 10, Math.min(rect?.left ?? left + 10, left + width - wide - 10));
-      root.style.width = wide + "px";
-      root.style.left = x + "px";
-      if (rect && Math.max(before, after) >= minimum) {
-        if (!side || (side === "above" ? before : after) < minimum)
-          side = before > after ? "above" : "below";
-        root.style.top = side === "above" ? "auto" : rect.bottom + 6 + "px";
-        root.style.bottom = side === "above" ? window.innerHeight - rect.top + 6 + "px" : "auto";
-        root.style.maxHeight = Math.min(428, side === "above" ? before : after) + "px";
-      } else {
-        root.style.top = top + 10 + "px";
-        root.style.bottom = "auto";
-        root.style.maxHeight = Math.max(1, Math.min(428, height - 20)) + "px";
-      }
-      root.style.transformOrigin = side === "above" ? "bottom center" : "top center";
-    }
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !root.contains(event.target)) close(false);
-    };
-    place();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
-    if (anchor) observer?.observe(anchor);
-    window.addEventListener("resize", schedule);
-    window.addEventListener("scroll", schedule, true);
-    viewport?.addEventListener("resize", schedule);
-    viewport?.addEventListener("scroll", schedule);
-    document.addEventListener("pointerdown", outside, true);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", schedule);
-      window.removeEventListener("scroll", schedule, true);
-      viewport?.removeEventListener("resize", schedule);
-      viewport?.removeEventListener("scroll", schedule);
-      document.removeEventListener("pointerdown", outside, true);
-      if (frame) cancelAnimationFrame(frame);
-    };
-  }, [pickupAnchor]);
+  }, [leave]);
+  const closeOutside = useCallback(() => close(false), [close]);
+  useMentionPosition(panel, marker, returnTo, pickupAnchor, closeOutside);
 
   const workspaceId = picked?.id;
   const glide = useRef(1);
   const intro = useRef(true);
   useLayoutEffect(() => {
+    clearRowRoving();
+    clearFactRoving();
     function focusFirst() {
       const target = workspaceId ? body.current?.querySelector<HTMLElement>("input:not(:disabled)") :
         body.current?.querySelector<HTMLElement>('[tabindex="0"]');
@@ -170,7 +107,7 @@ function OpenMention({ motion, lang, workspaces, getFacts, onSelect, onClose, pi
       if (!panel.current?.contains(document.activeElement)) focusFirst();
     });
     return () => cancelAnimationFrame(frame);
-  }, [workspaceId]);
+  }, [workspaceId, clearRowRoving, clearFactRoving]);
 
   function browse(event: KeyboardEvent<HTMLDivElement>) {
     if (event.nativeEvent.isComposing || !workspaces.length) return;
@@ -209,7 +146,7 @@ function OpenMention({ motion, lang, workspaces, getFacts, onSelect, onClose, pi
     setFailure(false);
     if (pickup) {
       const projection = pickupWitness(pickup,fact);
-      if (!projection || !same(fact,availableByKey.get(fact.key))) return;
+      if (!projection || !sameFact(fact,availableByKey.get(fact.key))) return;
       acceptProjection(projection);
       setChecked(new Set([fact.key]));
       return;
@@ -223,8 +160,8 @@ function OpenMention({ motion, lang, workspaces, getFacts, onSelect, onClose, pi
   function join() {
     if (!picked || !selected.length || !workspaces.some(ws => ws.id===picked.id)) return;
     const latest = new Map(knownFacts(getFacts?.(picked.id)).map(fact => [fact.key, fact]));
-    if (selected.some(fact => !same(fact, latest.get(fact.key)))) { setFailure(true); return; }
-    if (pickup && (picked.facts.length!==latest.size || picked.facts.some(fact=>!same(fact,latest.get(fact.key))) ||
+    if (selected.some(fact => !sameFact(fact, latest.get(fact.key)))) { setFailure(true); return; }
+    if (pickup && (picked.facts.length!==latest.size || picked.facts.some(fact=>!sameFact(fact,latest.get(fact.key))) ||
         selected.length !== 1 || !chosen || !acceptedProjection || !pickup.anchor.isConnected ||
         !samePickup(acceptedProjection,pickupWitness(pickup,latest.get(chosen.key)!)))) {
       setFailure(true);
@@ -254,29 +191,37 @@ function OpenMention({ motion, lang, workspaces, getFacts, onSelect, onClose, pi
       </div>
       {pickup && <PickupPreview pickup={pickup} choice={acceptedProjection} />}
       {picked ? <section data-testid="workspace-facts" className="fc-mention-contents">
-        <div ref={body} style={SCROLL} className="fc-mention-body" role={pickup ? "radiogroup" : "group"} aria-label={pickup ? t.choose : t.available}>
-          {changed && <div className="fc-mention-message" role="status">
-            <span>{pickup ? t.pickupChanged : t.changed}</span>
-            <button type="button" className="fc-mention-refresh forma-press"
-              onClick={() => { show(picked.id,picked.title); heading.current?.focus({preventScroll:true}); }}>{t.refresh}</button>
-          </div>}
-          {picked.facts.length === 0 && <p className="fc-mention-message">{pickup?.preview
+        <div ref={setFactBodyRef} style={SCROLL} className="fc-mention-body forma-roving-host" role={pickup ? "radiogroup" : "group"} aria-label={pickup ? t.choose : t.available}
+          onPointerMove={factRoving.onPointerMove} onPointerLeave={factRoving.onPointerLeave} onFocusCapture={factRoving.onFocusCapture} onBlurCapture={factRoving.onBlurCapture}>
+          <RovingPill style={factRoving.pillStyle} />
+          <GridRevealRow open={changed}>
+            <div className="fc-mention-message" role={changed ? "status" : undefined}>
+              <span>{pickup ? t.pickupChanged : t.changed}</span>
+              <button type="button" disabled={!changed} className="fc-mention-refresh forma-press"
+                onClick={() => { show(picked.id,picked.title); heading.current?.focus({preventScroll:true}); }}>{t.refresh}</button>
+            </div>
+          </GridRevealRow>
+          {picked.facts.length === 0 && <p className="fc-mention-message fc-mention-empty">{pickup?.preview
             ? lang==="fr"?"Aucune mesure à reprendre dans cet espace.":"No measurements to use in this space."
             : t.empty}</p>}
           <FactRows facts={picked.facts} lang={lang} pickup={pickup} choice={changed ? null : acceptedProjection}
             row={fact => <WorkspaceFactChoice key={fact.key} fact={fact} checked={checked.has(fact.key)}
-            stale={!same(fact,availableByKey.get(fact.key))} pickup={pickup} group={headerId+"-pickup"} toggle={()=>toggle(fact)} />} />
-          {failure && !changed && <p role="status" className="fc-mention-message">{pickup ? t.retry : t.failure}</p>}
+            stale={!sameFact(fact,availableByKey.get(fact.key))} pickup={pickup} group={headerId+"-pickup"} toggle={()=>toggle(fact)} />} />
+          <GridRevealRow open={showFailure}>
+            <p role={showFailure ? "status" : undefined} className="fc-mention-message">{failureText}</p>
+          </GridRevealRow>
         </div>
         <div className="fc-mention-foot">
-          <button type="button" className="fc-btn-primary forma-press transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] enabled:hover:scale-[1.015] motion-reduce:transition-none motion-reduce:transform-none"
+          <button type="button" className="fc-btn-primary forma-press motion-reduce:transition-none motion-reduce:transform-none"
             data-testid="workspace-facts-join"
             aria-label={pickup ? t.insertInto + pickup.name : undefined}
             disabled={!selected.length || changedSelection || !!(pickup && (!acceptedProjection || changed)) ||
               !workspaces.some(ws => ws.id===picked.id)} onClick={join}>{joinLabel}</button>
         </div>
-      </section> : <div ref={body} style={SCROLL} className="fc-mention-body" role="listbox" aria-label={copy.workspacesTitle} onKeyDown={browse}>
-        {workspaces.length === 0 ? <p className="fc-mention-message">{copy.workspacesEmpty}</p> : workspaces.map((ws, idx) => {
+      </section> : <div ref={setRowBodyRef} style={SCROLL} className="fc-mention-body forma-roving-host" role="listbox" aria-label={copy.workspacesTitle} onKeyDown={browse}
+        onPointerMove={rowRoving.onPointerMove} onPointerLeave={rowRoving.onPointerLeave} onFocusCapture={rowRoving.onFocusCapture} onBlurCapture={rowRoving.onBlurCapture}>
+        <RovingPill style={rowRoving.pillStyle} />
+        {workspaces.length === 0 ? <p className="fc-mention-message fc-mention-empty">{copy.workspacesEmpty}</p> : workspaces.map((ws, idx) => {
           const dateLabel = formatRelativeDate(ws.updatedAt, lang);
           return <button key={ws.id} type="button" role="option" tabIndex={idx === currentRow ? 0 : -1}
             aria-selected={idx === currentRow} data-active={idx === currentRow}

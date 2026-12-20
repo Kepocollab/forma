@@ -160,7 +160,7 @@ function TerminalWindow({ lang, zIndex, closing, onFocus, onClose }: TerminalWin
   const onBarMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const g = grab.current, el = winRef.current;
     if (!g || g.id !== e.pointerId || !el) return;
-    const bw = el.offsetWidth || g.bw;
+    const bw = g.bw;
     const x = Math.round(Math.min(Math.max(g.bx + (e.clientX - g.sx), 80 - bw), window.innerWidth - 80));
     const y = Math.round(Math.min(Math.max(g.by + (e.clientY - g.sy), 8), window.innerHeight - TASKBAR - 40));
     g.x = x; g.y = y;
@@ -234,13 +234,13 @@ function TerminalWindow({ lang, zIndex, closing, onFocus, onClose }: TerminalWin
             </div>
           ))}
           <form className="ft-input-row" onSubmit={onSubmit}>
-            <label className="ft-input-prompt" htmlFor="ft-cmd-input">user@forma <b>{TERMINAL_CWD}</b> $</label>
+            <label className="ft-input-prompt" htmlFor="ft-cmd-input">user@trait <b>{TERMINAL_CWD}</b> $</label>
             <input
               id="ft-cmd-input"
               ref={inputRef}
               data-testid="terminal-input"
               data-private=""
-              className="ft-input"
+              className="ft-input forma-field-flat"
               type="text"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}

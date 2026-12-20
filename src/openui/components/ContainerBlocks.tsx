@@ -18,6 +18,7 @@ import { ALL_OUTIL_REFS } from "@/openui/lazyOutils";
 import { ALL_GIT_OUTIL_REFS } from "@/openui/lazyGitOutils";
 import { ALL_WORKSPACE_REFS } from "@/openui/lazyWorkspaceOutils";
 import { ALL_MONID_REFS } from "@/openui/lazyMonidOutils";
+import { ALL_SYSTEM_REFS } from "@/openui/lazySystemOutils";
 
 /** Blocks that can sit inside a Surface. */
 const contentBlocks = [
@@ -36,6 +37,7 @@ const contentBlocks = [
   ...ALL_GIT_OUTIL_REFS,
   ...ALL_WORKSPACE_REFS,
   ...ALL_MONID_REFS,
+  ...ALL_SYSTEM_REFS,
 ] as const;
 
 const surfaceUnion = z.union([SurfaceHeader.ref, ...contentBlocks]);

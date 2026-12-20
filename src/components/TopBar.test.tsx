@@ -1,9 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { FormaMark } from "@/components/FormaMark";
 import { TopBar, type TopBarProps } from "@/components/TopBar";
 import { KbdHint } from "@/components/studio/KbdHint";
 import { ReplayIntroButton } from "@/components/studio/ReplayIntroButton";
 import { WorkspaceMenu } from "@/components/studio/WorkspaceMenu";
+import { formaLibrary } from "@/openui/library";
 
 const baseProps: TopBarProps = {
   theme: "light",
@@ -52,14 +54,28 @@ describe("TopBar chrome purity (LOT 27)", () => {
     expect(markup).toContain("fs-replay-btn");
   });
 
-  it("uses a single branded return button and no persistent tabs", () => {
-    const markup = renderTopBar({ onLogoClick: () => undefined });
+  it("uses a single branded TRAIT return button with static Trait logo and no persistent tabs", () => {
+    const markup = renderTopBar({ onLogoClick: () => undefined, isStreaming: true });
     expect(markup).toContain('data-testid="space-home"');
+    expect(markup).toContain('aria-label="TRAIT · Home"');
+    expect(markup).toContain("<span>TRAIT</span>");
+    expect(markup).not.toContain("<span>Forma</span>");
+    expect(markup).not.toContain("forma-mark--streaming");
     expect(markup).not.toContain('role="tablist"');
     expect(markup.match(/<header/g)).toHaveLength(1);
+
+    const frMarkup = renderTopBar({ lang: "fr" });
+    expect(frMarkup).toContain('aria-label="TRAIT · Accueil"');
+
+    const mark = renderToStaticMarkup(<FormaMark size={24} isStreaming />);
+    expect(mark).toContain("<circle");
+    expect(mark).toContain('d="M10 9.6v2.9M14 9.6v2.9"');
+    expect(mark).not.toContain("forma-mark--streaming");
+    expect(mark).not.toContain("<filter");
+    expect(mark).not.toContain("trait-");
   });
 
-  it("keeps WorkspaceMenu settings focused without offline toggle or bottom status line", () => {
+  it("keeps WorkspaceMenu settings focused and places verifiable OpenUI code proof directly below AI provider", () => {
     const liveStatus: NonNullable<TopBarProps["liveStatus"]> = {
       available: true,
       source: "browser",
@@ -74,11 +90,25 @@ describe("TopBar chrome purity (LOT 27)", () => {
       expect(html).toContain('data-testid="toggle-theme"');
       expect(html).toContain('data-testid="toggle-language"');
       expect(html).toContain('data-testid="forma-connection-settings"');
+      expect(html).toContain('data-testid="forma-openui-proof"');
+      expect(html.indexOf('data-testid="forma-openui-proof"')).toBeGreaterThan(html.indexOf('data-testid="forma-connection-settings"'));
+      expect(html).toContain(lang === "fr" ? "Preuve OpenUI" : "OpenUI code");
       expect(html).toContain('data-testid="space-model-select"');
       expect(html).not.toContain('data-testid="restore-backup"');
       expect(html).not.toContain('data-testid="forma-offline-setting"');
       expect(html).not.toContain('data-testid="connection-scope"');
       expect(html).not.toMatch(/Work offline|Travailler hors ligne|Resume with AI|Reprendre avec l’IA|Saved locally|Enregistré localement/);
+
+      const proofHtml = renderToStaticMarkup(
+        <WorkspaceMenu header={{ ...baseProps, lang, liveStatus, onSelectModel: () => undefined }} page="openui" go={() => undefined} close={() => undefined} />,
+      );
+      expect(proofHtml).toContain('data-testid="openui-proof-panel"');
+      expect(proofHtml).toContain(`${Object.keys(formaLibrary.components).length}`);
+      expect(proofHtml).toContain(lang === "fr" ? "0 erreur" : "0 errors");
+      expect(proofHtml).toContain("root = Surface(");
+      expect(proofHtml).toContain("@openuidev/react-lang@1.3.0");
+      expect(proofHtml).toContain("@openuidev/lang-core@1.3.0");
+      expect(proofHtml).not.toContain("●");
     }
   });
 });

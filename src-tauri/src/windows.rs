@@ -31,7 +31,7 @@ fn overlay_url() -> tauri::WebviewUrl {
 pub fn ensure_overlay_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
     if let Some(window) = crate::overlay::overlay_window(app) { return Some(window); }
     let mut builder = tauri::WebviewWindowBuilder::new(app, crate::overlay::OVERLAY_LABEL, overlay_url())
-        .title("Forma Desktop").inner_size(800.0, 600.0).position(0.0, 0.0).transparent(true).decorations(false)
+        .title("TRAIT Desktop").inner_size(800.0, 600.0).position(0.0, 0.0).transparent(true).decorations(false)
         .shadow(false).always_on_top(cfg!(not(target_os = "macos"))).skip_taskbar(true).resizable(false).maximizable(false)
         .minimizable(false).closable(false).visible(false).focused(false).accept_first_mouse(true).visible_on_all_workspaces(true);
     if crate::env_flag("FORMA_NATIVE_DIAG") {

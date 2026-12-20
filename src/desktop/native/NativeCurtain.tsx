@@ -44,7 +44,7 @@ export function NativeCurtain({
       )}
       <div className="ns-curtain-brand" aria-hidden="true">
         <FormaMark size={36} />
-        <span>Forma</span>
+        <span>TRAIT</span>
       </div>
     </div>,
     desktopHost(),

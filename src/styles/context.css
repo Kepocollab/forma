@@ -11,6 +11,7 @@
 .fc-composer-bar { position: relative; display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 600px; margin-bottom: 8px; animation: fc-attach-in 240ms var(--fc-silk) backwards; }
 @keyframes fc-attach-in { from { opacity: 0; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: none; } }
 .fc-chip-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fc-chip-strip[data-closing="true"] { pointer-events: none; animation: fc-pop-out 180ms var(--ease-tactile) forwards; }
 .fc-chip-strip[data-count="3"] .fc-source-chip { max-width: min(188px, 100%); }
 .fc-source-chip {
   display: inline-flex; align-items: center; gap: 2px; max-width: min(210px, 100%); min-height: 44px;
@@ -39,7 +40,8 @@
 .fc-inline-offer[data-closing="true"] { pointer-events: none; animation: fc-pop-out 180ms var(--ease-tactile) forwards; }
 .fc-inline-offer-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; font-size: var(--label-size); font-weight: 500; color: var(--fg); }
 .fc-inline-offer-close { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; color: var(--fg-muted); }
-.fc-suggested-pill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; background: var(--bg-canvas); color: var(--fg); font-size: var(--label-size); font-weight: 550; }
+.fc-suggested-pill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; background: var(--bg-canvas); color: var(--fg); font-size: var(--label-size); font-weight: 550; animation: fc-chip-in 200ms var(--fc-silk) backwards; }
+.fc-suggested-pill[data-closing="true"] { pointer-events: none; animation: fc-pop-out 180ms var(--ease-tactile) forwards; }
 
 /* --- Attach Button, Popovers & Controls --- */
 .fc-attach-btn { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; color: var(--fg); transition: background-color 180ms var(--ease-morph), color 180ms var(--ease-morph); }
@@ -66,7 +68,7 @@
 .fc-mention-row[data-active="true"] { background: var(--surface-hover); }
 .fc-input, .fc-textarea { width: 100%; border-radius: 14px; border: 1px solid var(--line-strong); background: var(--surface-alt); padding: 9px 12px; font-size: 13px; color: var(--fg); outline: none; }
 .fc-textarea { resize: vertical; line-height: 1.45; }
-.fc-input:focus-visible, .fc-textarea:focus-visible { border-color: var(--control-edge); box-shadow: none; }
+.fc-input:is(:focus, :focus-visible), .fc-textarea:is(:focus, :focus-visible) { border-color: var(--control-edge); box-shadow: none; }
 .fc-btn-primary, .fc-btn-secondary, .fc-btn-revert { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 500; white-space: nowrap; transition: transform 140ms var(--ease-tactile), background-color 160ms var(--ease-morph), border-color 160ms var(--ease-morph); }
 .fc-btn-primary:enabled:active, .fc-btn-secondary:enabled:active, .fc-choice-chip:enabled:active { transform: scale(0.965); }
 .fc-btn-primary { background: var(--accent); color: var(--accent-fg); border: 1px solid var(--accent-edge); }
@@ -252,8 +254,8 @@
   .fc-btn-primary { padding: 0 10px; font-size: var(--label-size); min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fc-composer-bar, .fc-popover, .fc-hover-preview, .fc-provenance, .fc-reader-drawer, .fc-ghost, .fc-source-chip, .fc-inline-offer { animation: none; }
-  .fc-gantt-bar, .fc-milestone-flag, .fc-checkbox-box, .fc-source-chip, .fc-attach-btn, .fc-attach-btn > svg, .fc-thumb-img, .fc-hero-date-btn::after, .fc-quote-winner-btn::after { transition: none; }
+  .fc-composer-bar, .fc-popover, .fc-hover-preview, .fc-provenance, .fc-reader-drawer, .fc-ghost, .fc-source-chip, .fc-inline-offer, .fc-suggested-pill { animation: none !important; }
+  .fc-gantt-bar, .fc-milestone-flag, .fc-checkbox-box, .fc-source-chip, .fc-attach-btn, .fc-attach-btn > svg, .fc-thumb-img, .fc-hero-date-btn::after, .fc-quote-winner-btn::after { transition: none !important; }
   .fc-reader-drawer { transition: none !important; }
-  .fc-popover[data-closing="true"], .fc-hover-preview[data-closing="true"], .fc-provenance[data-closing="true"], .fc-reader-drawer[data-closing="true"], .fc-inline-offer[data-closing="true"] { animation: none; opacity: 0; }
+  .fc-popover[data-closing="true"], .fc-hover-preview[data-closing="true"], .fc-provenance[data-closing="true"], .fc-reader-drawer[data-closing="true"], .fc-inline-offer[data-closing="true"], .fc-suggested-pill[data-closing="true"], .fc-chip-strip[data-closing="true"] { animation: none !important; opacity: 0; }
 }

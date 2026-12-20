@@ -1,7 +1,10 @@
 import { AlertCircle, ChevronLeft, ChevronRight, Film } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ContextLang, LocalSource, SourceExcerpt } from "@/context/types";
 import { createTrackedObjectUrl, revokeTrackedObjectUrl } from "@/context/sources/mediaUtils";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { useTravelLens } from "@/hooks/useTravelLens";
+import { LiquidTime } from "@/openui/components/outils/temps/LiquidTime";
 
 export type PreviewView = "preview" | "code";
 
@@ -116,11 +119,20 @@ export function CodeBlock({ text }: { text: string }) {
 
 export function PreviewToggle({ view, lang, onChange }: { view: PreviewView; lang: ContextLang; onChange: (view: PreviewView) => void }) {
   const fr = lang === "fr";
+  const roving = useRovingHighlight(".fcb-seg-btn");
+  const lens = useTravelLens(view, lang);
+  const setRef = useCallback((el: HTMLDivElement | null) => {
+    roving.containerRef.current = el; lens.containerRef.current = el;
+  }, [roving.containerRef, lens.containerRef]);
   const options: ReadonlyArray<readonly [PreviewView, string]> = [["preview", fr ? "Aperçu" : "Preview"], ["code", "Code"]];
   return (
-    <div className="fcb-seg" role="group" aria-label={fr ? "Mode d’aperçu" : "Preview mode"}>
+    <div ref={setRef} className="fcb-seg forma-roving-host forma-lens-group" role="group" aria-label={fr ? "Mode d’aperçu" : "Preview mode"}
+      data-has-lens={lens.lensStyle ? "true" : undefined} onPointerMove={roving.onPointerMove} onPointerLeave={roving.onPointerLeave}
+      onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}>
+      <RovingPill style={roving.pillStyle} className="rounded-full" />
+      {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-full" style={lens.lensStyle} /> : null}
       {options.map(([id, label]) => (
-        <button key={id} type="button" className="fcb-seg-btn forma-press" data-testid={`bubble-mode-${id}`}
+        <button key={id} ref={lens.setItemRef(id)} type="button" className="fcb-seg-btn forma-press" data-testid={`bubble-mode-${id}`}
           aria-pressed={view === id} onClick={() => onChange(id)}>{label}</button>
       ))}
     </div>
@@ -135,11 +147,13 @@ export function HtmlPreviewView({ source, html, sourceText, lang, view, onViewCh
   return (
     <div className="fcb-visual">
       <PreviewToggle view={view} lang={lang} onChange={onViewChange} />
-      {view === "code" ? (
-        code.trim() ? <CodeBlock text={code} /> : <p className="fcb-note">{fr ? "Aucun code source à afficher." : "No source code to show."}</p>
-      ) : (
-        <iframe className="fcb-html-frame" data-testid="bubble-html-frame" title={source.title} sandbox="allow-scripts" srcDoc={html} />
-      )}
+      <div key={view} className="forma-tab-enter">
+        {view === "code" ? (
+          code.trim() ? <CodeBlock text={code} /> : <p className="fcb-note forma-tab-enter">{fr ? "Aucun code source à afficher." : "No source code to show."}</p>
+        ) : (
+          <iframe className="fcb-html-frame" data-testid="bubble-html-frame" title={source.title} sandbox="allow-scripts" srcDoc={html} />
+        )}
+      </div>
     </div>
   );
 }
@@ -160,9 +174,11 @@ function SvgPreview({ source, rawSvg, lang, view, onViewChange }: {
   return (
     <div className="fcb-visual">
       {hasRaw ? <PreviewToggle view={view} lang={lang} onChange={onViewChange} /> : null}
-      {hasRaw && view === "code" ? <CodeBlock text={rawSvg} /> : src ? (
-        <img src={src} alt={source.title} className="fcb-image" draggable={false} />
-      ) : <p className="fcb-note">{fr ? "Aperçu SVG indisponible." : "No SVG preview available."}</p>}
+      <div key={hasRaw ? view : "img"} className="forma-tab-enter">
+        {hasRaw && view === "code" ? <CodeBlock text={rawSvg} /> : src ? (
+          <img src={src} alt={source.title} className="fcb-image" draggable={false} />
+        ) : <p className="fcb-note forma-tab-enter">{fr ? "Aperçu SVG indisponible." : "No SVG preview available."}</p>}
+      </div>
     </div>
   );
 }
@@ -174,7 +190,7 @@ function CsvView({ source, lang, fallback }: { source: LocalSource; lang: Contex
   const headers = hasHeaders ? source.csvHeaders ?? [] : rawRows[0] ?? [];
   const rows = hasHeaders ? rawRows : rawRows.slice(1);
   if (!headers.length && !rows.length) {
-    return fallback.trim() ? <pre className="fcb-text">{fallback}</pre> : <p className="fcb-note">{fr ? "Aucune ligne à afficher." : "No rows to preview."}</p>;
+    return fallback.trim() ? <pre className="fcb-text">{fallback}</pre> : <p className="fcb-note forma-tab-enter">{fr ? "Aucune ligne à afficher." : "No rows to preview."}</p>;
   }
   const preview = rows.slice(0, 25), total = source.rowCount ?? rows.length;
   const truncated = rows.length > 25 || Boolean(source.csvTruncated);
@@ -210,11 +226,11 @@ function PdfView({ source, lang, fallback }: { source: LocalSource; lang: Contex
       {total > 1 ? (
         <div className="fcb-pager">
           <button type="button" className="fcb-pager-btn forma-press" aria-label={fr ? "Page précédente" : "Previous page"} disabled={safeIndex <= 0} onClick={() => go(safeIndex - 1)}><ChevronLeft size={14} strokeWidth={1.8} aria-hidden="true" /></button>
-          <span className="fcb-pager-label"><b>{pageNum}</b> / {total}</span>
+          <span className="fcb-pager-label"><b><LiquidTime text={String(pageNum)} running={false} done={false} /></b> / {total}</span>
           <button type="button" className="fcb-pager-btn forma-press" aria-label={fr ? "Page suivante" : "Next page"} disabled={safeIndex >= pages.length - 1} onClick={() => go(safeIndex + 1)}><ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" /></button>
         </div>
       ) : null}
-      {text ? <pre className="fcb-text fcb-pdf-text">{text}</pre> : <p className="fcb-note">{fr ? "Pas de texte lisible sur cette page." : "No readable text on this page."}</p>}
+      {text ? <pre className="fcb-text fcb-pdf-text">{text}</pre> : <p className="fcb-note forma-tab-enter">{fr ? "Pas de texte lisible sur cette page." : "No readable text on this page."}</p>}
     </div>
   );
 }
@@ -222,8 +238,8 @@ function PdfView({ source, lang, fallback }: { source: LocalSource; lang: Contex
 export function SourceBubbleBody({ source, excerpts, lang }: { source: LocalSource; excerpts: ReadonlyArray<SourceExcerpt>; lang: ContextLang }) {
   const fr = lang === "fr";
   const [view, setView] = useState<PreviewView>("preview");
-  if (source.availability === "error") return <div className="fcb-empty fcb-error" role="status"><AlertCircle size={17} strokeWidth={1.8} aria-hidden="true" /><p>{source.errorMessage ?? (fr ? "Lecture impossible" : "Could not read this file.")}</p></div>;
-  if (source.availability === "detached") return <div className="fcb-empty" role="status"><p>{fr ? "L’original n’est pas conservé après rechargement." : "The original wasn’t kept after reload."}</p></div>;
+  if (source.availability === "error") return <div className="fcb-empty fcb-error forma-tab-enter" role="status"><AlertCircle size={17} strokeWidth={1.8} aria-hidden="true" /><p>{source.errorMessage ?? (fr ? "Lecture impossible" : "Could not read this file.")}</p></div>;
+  if (source.availability === "detached") return <div className="fcb-empty forma-tab-enter" role="status"><p>{fr ? "L’original n’est pas conservé après rechargement." : "The original wasn’t kept after reload."}</p></div>;
   const fallback = source.rawText ?? excerpts.filter((e) => e.sourceId === source.id).map((e) => e.text).join("\n\n");
   const rawSvg = svgSourceText(source, fallback);
   if (isHtmlSource(source, fallback)) {
@@ -231,30 +247,30 @@ export function SourceBubbleBody({ source, excerpts, lang }: { source: LocalSour
   }
   if (isSvgSource(source, rawSvg)) return <SvgPreview source={source} rawSvg={rawSvg} lang={lang} view={view} onViewChange={setView} />;
   if (isJsonSource(source, fallback)) {
-    return fallback.trim() ? <CodeBlock text={prettyJson(fallback)} /> : <p className="fcb-note">{fr ? "Aucun JSON à afficher." : "Nothing to preview."}</p>;
+    return fallback.trim() ? <CodeBlock text={prettyJson(fallback)} /> : <p className="fcb-note forma-tab-enter">{fr ? "Aucun JSON à afficher." : "Nothing to preview."}</p>;
   }
   if (source.kind === "image") {
     const src = source.objectUrl || source.previewDataUrl;
-    return src ? <img src={src} alt={source.title} className="fcb-image" draggable={false} /> : <p className="fcb-note">{fr ? "Aucun aperçu d’image." : "No image preview."}</p>;
+    return src ? <img src={src} alt={source.title} className="fcb-image" draggable={false} /> : <p className="fcb-note forma-tab-enter">{fr ? "Aucun aperçu d’image." : "No image preview."}</p>;
   }
   if (source.kind === "video") {
     const poster = source.previewDataUrl?.startsWith("data:image/") ? source.previewDataUrl : undefined;
     return source.objectUrl
       ? <video key={source.objectUrl} src={`${source.objectUrl}#t=0.01`} poster={poster} controls playsInline preload="metadata" className="fcb-video" aria-label={source.title} />
-      : <div className="fcb-empty"><Film size={18} strokeWidth={1.7} aria-hidden="true" /><p>{fr ? "Lecture vidéo indisponible pour cette source." : "Video playback unavailable for this source."}</p></div>;
+      : <div className="fcb-empty forma-tab-enter"><Film size={18} strokeWidth={1.7} aria-hidden="true" /><p>{fr ? "Lecture vidéo indisponible pour cette source." : "Video playback unavailable for this source."}</p></div>;
   }
   if (source.kind === "audio") {
     return (
       <div className="fcb-audio-stage">
         <div className="fcb-wave" aria-hidden="true">{AUDIO_BARS.map((h, i) => <span key={i} style={{ height: `${h}px` }} />)}</div>
-        {source.objectUrl ? <audio key={source.objectUrl} src={source.objectUrl} controls preload="metadata" className="fcb-audio" aria-label={source.title} /> : <p className="fcb-note">{fr ? "Lecture audio indisponible pour cette source." : "Audio playback unavailable for this source."}</p>}
+        {source.objectUrl ? <audio key={source.objectUrl} src={source.objectUrl} controls preload="metadata" className="fcb-audio" aria-label={source.title} /> : <p className="fcb-note forma-tab-enter">{fr ? "Lecture audio indisponible pour cette source." : "Audio playback unavailable for this source."}</p>}
       </div>
     );
   }
   if (source.kind === "csv") return <CsvView source={source} lang={lang} fallback={fallback} />;
   if (source.kind === "pdf") return <PdfView key={source.id} source={source} lang={lang} fallback={fallback} />;
-  if (source.kind === "code") return fallback.trim() ? <CodeBlock text={fallback} /> : <p className="fcb-note">{fr ? "Aucun code à afficher." : "Nothing to preview."}</p>;
+  if (source.kind === "code") return fallback.trim() ? <CodeBlock text={fallback} /> : <p className="fcb-note forma-tab-enter">{fr ? "Aucun code à afficher." : "Nothing to preview."}</p>;
   const markdown = source.kind === "markdown" || source.kind === "doc" || (source.kind === "text" && MD_HINT.test(fallback));
-  if (markdown) return fallback.trim() ? <DocPreview text={fallback} /> : <p className="fcb-note">{fr ? "Document vide." : "Empty document."}</p>;
-  return fallback.trim() ? <pre className="fcb-text">{fallback}</pre> : <p className="fcb-note">{fr ? "Aucun texte à afficher." : "Nothing to preview."}</p>;
+  if (markdown) return fallback.trim() ? <DocPreview text={fallback} /> : <p className="fcb-note forma-tab-enter">{fr ? "Document vide." : "Empty document."}</p>;
+  return fallback.trim() ? <pre className="fcb-text">{fallback}</pre> : <p className="fcb-note forma-tab-enter">{fr ? "Aucun texte à afficher." : "Nothing to preview."}</p>;
 }

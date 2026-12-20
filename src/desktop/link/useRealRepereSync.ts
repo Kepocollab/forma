@@ -2,59 +2,26 @@
  *  by the native window registry and pins marks to Accessibility block boxes. Shares the pure
  *  geometry rules of DOM windows so cards, dock and pins stay on-screen and inside the frame. */
 import { useEffect, useRef } from "react";
+import { isTraitMemeActive } from "@/components/companion/memes/memeTrigger";
 import { subscribeTraitOutfit } from "@/components/companion/trait/accessories/traitOutfitStore";
 import { AVATAR_ZOOM_EVENT, bubbleScaleForZoom, readZoom } from "@/components/companion/trait/avatarZoom";
 import { headClearanceExtra } from "@/components/companion/trait/traitBounds";
 import { readCompanionBox } from "@/openui/components/outils/cadre/traitHandoff";
-import { arrowOffset, cardPlace, clipBoxToScreen, dockPlace, HEAD, markKind, markLayout, PIN, type Box, type MarkLayout } from "./repereGeometry";
+import { arrowOffset, cardPlace, clipBoxToScreen, dockPlace, PIN, type Box } from "./repereGeometry";
+import { buildRealMarkLayouts, clipRealBlock, isRealFieldRole, markRoleOf, realHeadOffset, realZLayers, type RealZLayers } from "./realRepereBounds";
 import { deoverlapPins, readVisibleTraitBox, smoothAlpha } from "./repereSyncMath";
 import type { LiveMark } from "./useReperes";
 import type { SyncRefs } from "./useRepereSync";
 import { linkWindowById, subscribeWindowTargets } from "./windowTargets";
 
+export { clipRealBlock, isRealFieldRole, markRoleOf, realHeadOffset, realZLayers, type RealZLayers };
 export const HIT_DIRTY_EVENT = "forma:hit-regions-dirty";
 export const REAL_BOUNDS_RESIZE_EVENT = "forma:real-bounds-resize";
 const ORB_SEL = '[data-testid="desktop-companion-orb"]';
 const RESIZE_REFRESH_DEBOUNCE_MS = 200, HIT_DIRTY_MOVE_MS = 180;
-const REAL_FIELD_ROLES = new Set([
-  "AXTextField", "AXSearchField", "AXComboBox", "AXPopUpButton", "AXMenuButton", "AXButton",
-  "AXCheckBox", "AXRadioButton", "AXSlider", "AXIncrementor", "AXColorWell", "AXImage",
-  "AXDisclosureTriangle", "AXTabButton", "AXToggleButton", "AXSwitch", "AXDateField", "AXTimeField",
-]);
-const BROWSER_RE = /\b(?:chrome|chromium|safari|arc|firefox|brave|edge|opera|vivaldi)\b/i;
-const TOOLBAR_RE = /\b(?:textedit|pages|word|slack|discord|notion|linear|figma|vs\s*code|code|notes|mail)\b/i;
 
 type Memo = Record<string, string>;
-export interface RealZLayers { readonly mark: number; readonly pin: number; readonly card: number; readonly dock: number }
 
-/** AX controls/media use element frames; split `AXTextArea` lines stay `"line"` / `"zone"`. */
-export function isRealFieldRole(role?: string): boolean { return typeof role === "string" && REAL_FIELD_ROLES.has(role); }
-export function markRoleOf(mark: LiveMark): string | undefined {
-  const rec: { readonly role?: unknown } = mark;
-  return typeof rec.role === "string" ? rec.role : undefined;
-}
-/** Chrome-height floor per macOS app class (never a dead value below `HEAD = 42`). */
-export function realHeadOffset(app?: string): number {
-  if (!app) return HEAD;
-  if (BROWSER_RE.test(app)) return 88;
-  if (TOOLBAR_RE.test(app)) return 56;
-  if (/\bfinder\b/i.test(app)) return 52;
-  return HEAD;
-}
-/** Translates a window-relative AX block, clipping X cleanly and rejecting off-window X spans. */
-export function clipRealBlock(rel: Box, W: Box): Box | null {
-  if (!Number.isFinite(rel.x) || !Number.isFinite(rel.y) || !Number.isFinite(rel.w) || !Number.isFinite(rel.h)) return null;
-  if (rel.w <= 0 || rel.h <= 0 || W.w <= 4 || W.h <= 4) return null;
-  const rawX = W.x + rel.x, rawY = W.y + rel.y;
-  if (rawX + rel.w <= W.x + 2 || rawX >= W.x + W.w - 2) return null;
-  const x0 = Math.max(W.x + 2, rawX), x1 = Math.min(W.x + W.w - 2, rawX + rel.w);
-  const w = x1 - x0;
-  return w > 0 ? { x: x0, y: rawY, w, h: rel.h } : null;
-}
-/** Layer stack: portaled overlay uses unified `140..143` band above `wd-stage` (`z:60`). */
-export function realZLayers(inPortal: boolean, winZ: number): RealZLayers {
-  return inPortal ? { mark: 140, pin: 141, card: 142, dock: 143 } : { mark: winZ + 1, pin: winZ + 2, card: winZ + 3, dock: winZ + 4 };
-}
 /** Reads the live desktop Trait box from cached DOM refs & visibility flag (no per-frame style storm). */
 function isElementVisible(el: HTMLElement | null): boolean {
   if (!el || !el.isConnected) return false;
@@ -65,18 +32,15 @@ function isElementVisible(el: HTMLElement | null): boolean {
 function readRealTraitBox(zoom: number, slotVisOk: boolean, slotHasBox: boolean): Box | null {
   if (!slotVisOk || !slotHasBox) return null;
   const cb = readCompanionBox();
-  if (cb && cb.w > 8 && cb.h > 8) return { x: cb.x, y: cb.y, w: cb.w, h: cb.h };
-  return readVisibleTraitBox(zoom);
+  return cb && cb.w > 8 && cb.h > 8 ? { x: cb.x, y: cb.y, w: cb.w, h: cb.h } : readVisibleTraitBox(zoom);
 }
-function emitHitDirty(): void {
-  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(HIT_DIRTY_EVENT));
-}
+const emitHitDirty = () => { if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(HIT_DIRTY_EVENT)); };
 
 export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], sel: number, refs: SyncRefs, enabled = true, onRelBoundsResize?: (rect: Box) => void, syncKey = 0): void {
   const live = useRef({ marks, sel, onRelBoundsResize });
   live.current = { marks, sel, onRelBoundsResize };
   const wakeRef = useRef<() => void>(() => {});
-  const lastTraitRef = useRef<Box | null>(null);
+  const lastTraitRef = useRef<Box | null>(null), dimsRef = useRef(new WeakMap<HTMLElement, { w?: number; h?: number }>());
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -94,7 +58,7 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
     const memo = new WeakMap<HTMLElement, Memo>();
     const memoOf = (el: HTMLElement): Memo => { let m = memo.get(el); if (!m) { m = {}; memo.set(el, m); } return m; };
     const put = (el: HTMLElement | null | undefined, x: number, y: number) => { if (!el) return; const m = memoOf(el), v = `${x}px ${y}px`; if (m.tr !== v) { m.tr = v; el.style.translate = v; } };
-    const setDim = (el: HTMLElement | null | undefined, k: "w" | "h", n: number) => { if (!el) return; const m = memoOf(el), v = `${n}px`; if (m[k] !== v) { m[k] = v; el.style[k === "w" ? "width" : "height"] = v; } };
+    const setDim = (el: HTMLElement | null | undefined, k: "w" | "h", n: number) => { if (!el) return; const r = Math.round(n); let d = dimsRef.current.get(el); if (d && d[k] === r) return; if (!d) { d = {}; dimsRef.current.set(el, d); } d[k] = r; el.style[k === "w" ? "width" : "height"] = `${r}px`; };
     const setVisible = (el: HTMLElement | null | undefined, on: boolean) => { if (!el) return; const m = memoOf(el), v = on ? "" : "hidden"; if (m.vis !== v) { m.vis = v; el.style.visibility = v; } };
     const setData = (el: HTMLElement | null | undefined, key: "kind" | "edge" | "side" | "arrow", value: string) => { if (!el) return; const m = memoOf(el), k = `data:${key}`; if (m[k] !== value) { m[k] = value; if (value) el.dataset[key] = value; else delete el.dataset[key]; } };
     const setVar = (el: HTMLElement | null | undefined, name: string, value: string) => { if (!el) return; const m = memoOf(el), k = `var:${name}`; if (m[k] !== value) { m[k] = value; if (value) el.style.setProperty(name, value); else el.style.removeProperty(name); } };
@@ -110,7 +74,10 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
 
     const schedule = () => { if (!stopped && !document.hidden && !raf) raf = requestAnimationFrame(frame); };
     const onTransition = () => { settleUntil = Math.max(settleUntil, performance.now() + 620); schedule(); };
-    const refreshSlotVis = () => { slotVisOk = isElementVisible(boundSlot) && (!boundTb || isElementVisible(boundTb)); };
+    const refreshSlotVis = () => {
+      const memeOn = Boolean(boundSlot?.closest('[data-meme-active="true"]'));
+      slotVisOk = isElementVisible(boundSlot) && (!boundTb || memeOn || isElementVisible(boundTb));
+    };
     const mo = new MutationObserver(() => { refreshSlotVis(); schedule(); });
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver((entries) => {
       for (const e of entries) {
@@ -184,15 +151,7 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
       const { marks: list, sel: s } = live.current;
       noteWinSize(W, list.some((m) => Boolean(m && m.anchor !== "win" && m.relBox)));
       const headOffset = realHeadOffset(win.app);
-      const layouts: (MarkLayout | null)[] = [];
-      for (let i = 0; i < list.length; i++) {
-        const m = list[i];
-        if (!m) { layouts.push(null); continue; }
-        if (m.anchor === "win" || !m.relBox) { layouts.push(markLayout("win", W, W, headOffset)); continue; }
-        const clipped = clipRealBlock(m.relBox, W);
-        if (!clipped) { layouts.push(null); continue; }
-        layouts.push(markLayout(markKind(false, clipped, W, isRealFieldRole(markRoleOf(m))), clipped, W, headOffset));
-      }
+      const layouts = buildRealMarkLayouts(list, W, headOffset);
       const placedPins = deoverlapPins(layouts, W, headOffset);
       const activePins = placedPins.filter((p): p is { x: number; y: number } => p !== null);
       const activeMarks = layouts.flatMap((l, i) => (l?.mark && !list[i]?.stale ? [l.mark] : []));
@@ -201,7 +160,7 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
         ? { x: W.x, y: W.y + 22, w: W.w, h: 44 }
         : selLayout.mark ?? { x: selPin!.x, y: selPin!.y, w: PIN, h: PIN };
       const liveTrait = readRealTraitBox(zoom, slotVisOk, slotHasBox), dockScale = bubbleScaleForZoom(zoom);
-      const nbDrawing = document.documentElement.dataset.formaNotebookDrawing === "true";
+      const nbDrawing = document.documentElement.dataset.formaNotebookDrawing === "true" || isTraitMemeActive();
       if (liveTrait) lastTraitRef.current = liveTrait;
       else if (!nbDrawing) lastTraitRef.current = null;
       const traitBox = liveTrait ?? (nbDrawing ? lastTraitRef.current : null);

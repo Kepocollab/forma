@@ -108,7 +108,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .wd-win, .wd-win::before, .wd-win::after, .wd-win-bar, .wd-win-body, .wd-cap, .wd-cap svg, .wd-win-resize::after {
-    animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important;
+    animation: none !important; transition: none !important;
   }
   .wd-win[data-minimized="true"] { transform: none; }
   .wd-cap:active, .wd-cap:active svg { transform: none; }

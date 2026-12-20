@@ -1,13 +1,14 @@
 /* Live OpenUI result surface for Forma "Tracé" — anti-occlusion placement, in-place patch, Actions, Refine & Undo. */
 import { Renderer } from "@openuidev/react-lang";
-import { ArrowUp, Bookmark, Code2, Link2, Undo2, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { ArrowUp, Bookmark, Check, Code2, Link2, Undo2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { detectWebTaskbarBottom } from "@/components/companion/trait/traitBounds";
 import { usePanelPresence } from "@/components/studio/Popup";
 import { preloadSavedCreationChunks, saveOverlayRichCreation } from "@/desktop/creationsBridge";
 import { formatActionFollowUpPrompt } from "@/desktop/desktopOpenUiActions";
 import { OpenUiCodeSheet } from "@/desktop/OpenUiCodeSheet";
 import { openExternalUrl } from "@/engine/externalUrl";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { applyStateOverridesToCode, dispatchAction, type FormaActionEvent } from "@/hooks/sessionHelpers";
 import { detectCurrency } from "@/openui/components/outils/cadre/outilKit";
 import { FormaHostContext, type FormaHost } from "@/openui/hostContext";
@@ -16,6 +17,7 @@ import { computeLassoSurfacePlacement, shiftRectIntoSafeBounds } from "./lassoGe
 import { LassoHistoryRail } from "./LassoHistoryRail";
 import { computeMobileSheetLayout, lassoLibrary, parseSurfaceHeaderMeta, unionLassoRegions } from "./lassoSessionHelpers";
 import type { LassoCaptureEntry, LassoPlacement, LassoRegionCapture, LassoViewport } from "./lassoTypes";
+import { useLassoSurfaceDrag, type LassoDragPos } from "./useLassoSurfaceDrag";
 
 export interface LassoResultSurfaceProps {
   readonly open: boolean; readonly entry: LassoCaptureEntry | null; readonly liveRegions?: readonly LassoRegionCapture[];
@@ -79,14 +81,17 @@ export function LassoResultSurface({
   const [displayedCode, setDisplayedCode] = useState(() => (open ? liveCode : ""));
   const [displayedRegions, setDisplayedRegions] = useState<readonly LassoRegionCapture[]>(() => (open ? sourceRegions : EMPTY_REGIONS));
   const [viewport, setViewport] = useState<LassoViewport>(readViewport);
-  const [dragPos, setDragPos] = useState<{ readonly x: number; readonly y: number } | null>(null);
-  const [dragging, setDragging] = useState(false);
+  const [dragPos, setDragPos] = useState<LassoDragPos | null>(null);
   const [codeOpen, setCodeOpen] = useState(false);
+  const [savedFeedback, setSavedFeedback] = useState(false);
   const [refineText, setRefineText] = useState("");
   const [renderKey, setRenderKey] = useState(0);
 
+  const stackRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLElement | null>(null);
   const savedIdsRef = useRef<Map<string, string>>(new Map());
+  const savedTimerRef = useRef<number | null>(null);
+  const actionsRoving = useRovingHighlight(".lasso-icon-btn:not(:disabled)");
   const initialStateRef = useRef<Record<string, unknown>>(entry?.state ?? liveState);
   const prevEntryIdRef = useRef<string | null>(entry?.id ?? null);
   const seenEntryIdsRef = useRef<Set<string>>(new Set(entry ? [entry.id] : []));
@@ -100,6 +105,7 @@ export function LassoResultSurface({
     if (!present && !open) { setDisplayedEntry(null); setDisplayedCode(""); setDisplayedRegions(EMPTY_REGIONS); }
   }, [present, open]);
   useEffect(() => { if (!open) setCodeOpen(false); }, [open]);
+  useEffect(() => () => { if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current); }, []);
 
   const activeEntry = open ? entry : (displayedEntry ?? entry);
   const activeCode = open ? liveCode : (displayedCode || liveCode);
@@ -117,7 +123,7 @@ export function LassoResultSurface({
     if ((entrySwitched && !streamSettled) || rehydrated) {
       initialStateRef.current = entrySwitched ? (activeEntry?.state ?? liveState) : liveState;
       setRenderKey((k) => k + 1);
-      if (entrySwitched) setDragPos(null);
+      if (entrySwitched) { setDragPos(null); setSavedFeedback(false); if (savedTimerRef.current !== null) { window.clearTimeout(savedTimerRef.current); savedTimerRef.current = null; } }
     } else if (streamSettled) setDragPos(null);
     if (nextId !== null) seenEntryIdsRef.current.add(nextId);
     prevEntryIdRef.current = nextId;
@@ -153,26 +159,10 @@ export function LassoResultSurface({
     return () => window.removeEventListener("resize", onResize);
   }, [safeTop, safeBottom, railReserve, surfaceMaxH]);
 
-  const onHeadPointerDown = useCallback((e: ReactPointerEvent<HTMLElement>) => {
-    if (isMobile || e.button !== 0) return;
-    if (e.target instanceof Element && e.target.closest("button, input, textarea, a")) return;
-    const target = e.currentTarget, cardW = cardRef.current?.offsetWidth || placement.w, cardH = cardRef.current?.offsetHeight || surfaceMaxH;
-    const startX = e.clientX, startY = e.clientY, baseX = pos.x, baseY = pos.y, pointerId = e.pointerId;
-    setDragging(true);
-    try { target.setPointerCapture(pointerId); } catch { /* ignore */ }
-    const onMove = (ev: PointerEvent) => setDragPos(shiftRectIntoSafeBounds(
-      { x: Math.round(baseX + ev.clientX - startX), y: Math.round(baseY + ev.clientY - startY), w: cardW, h: cardH },
-      viewport, { top: safeTop, bottom: safeBottom + railReserve, left: 12, right: 12 },
-    ));
-    const cleanup = () => {
-      setDragging(false);
-      target.removeEventListener("pointermove", onMove); target.removeEventListener("pointerup", cleanup);
-      target.removeEventListener("pointercancel", cleanup); window.removeEventListener("blur", cleanup);
-      try { if (target.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId); } catch { /* ignore */ }
-    };
-    target.addEventListener("pointermove", onMove); target.addEventListener("pointerup", cleanup);
-    target.addEventListener("pointercancel", cleanup); window.addEventListener("blur", cleanup);
-  }, [isMobile, placement.w, surfaceMaxH, pos.x, pos.y, viewport, safeTop, safeBottom, railReserve]);
+  const { dragging, onHeadPointerDown } = useLassoSurfaceDrag({
+    stackRef, cardRef, isMobile, pos, fallbackW: placement.w, fallbackH: surfaceMaxH,
+    viewport, safeTop, safeBottom, railReserve, onCommit: setDragPos,
+  });
 
   const fr = lang === "fr";
   const headerMeta = useMemo(() => parseSurfaceHeaderMeta(activeCode), [activeCode]);
@@ -195,6 +185,9 @@ export function LassoResultSurface({
   const handleSave = useCallback(() => {
     if (!inspectedCode.trim()) return;
     saveOverlayRichCreation({ title, el: cardRef.current, code: inspectedCode, state: liveState, savedIds: savedIdsRef.current });
+    setSavedFeedback(true);
+    if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = window.setTimeout(() => { savedTimerRef.current = null; setSavedFeedback(false); }, 1600);
     onToast?.(fr ? "Enregistré dans Créations" : "Saved to Creations");
   }, [inspectedCode, title, liveState, onToast, fr]);
 
@@ -230,7 +223,7 @@ export function LassoResultSurface({
 
   return (
     <div className="lasso-surface-wrap" data-testid="lasso-surface-wrap" data-cross={isCross ? "true" : undefined} data-closing={closing ? "true" : undefined} data-has-taskbar={hasTaskbar ? "true" : undefined} inert={closing}>
-      <div className="lasso-surface-stack" data-has-taskbar={hasTaskbar ? "true" : undefined} style={stackStyle}>
+      <div ref={stackRef} className="lasso-surface-stack" data-has-taskbar={hasTaskbar ? "true" : undefined} style={stackStyle}>
         <section
           ref={cardRef} aria-label={title} data-testid="lasso-result-surface" style={surfaceStyle}
           data-closing={closing ? "true" : undefined} data-dragging={dragging ? "true" : undefined}
@@ -242,10 +235,18 @@ export function LassoResultSurface({
               <h2 className="lasso-surface-title">{title}</h2>
               {headerMeta?.badge ? <span className="lasso-surface-badge">{headerMeta.badge}</span> : null}
             </div>
-            <div className="lasso-surface-actions">
+            <div ref={actionsRoving.containerRef} className="lasso-surface-actions forma-roving-host"
+              onPointerMove={actionsRoving.onPointerMove} onPointerLeave={actionsRoving.onPointerLeave}
+              onFocusCapture={actionsRoving.onFocusCapture} onBlurCapture={actionsRoving.onBlurCapture}>
+              <RovingPill style={actionsRoving.pillStyle} className="lasso-action-pill" />
               <button type="button" data-testid="lasso-surface-cross" aria-label={crossLabel} title={crossLabel} onClick={onCrossSecond} className="lasso-icon-btn forma-press"><Link2 size={14} strokeWidth={1.9} aria-hidden="true" /></button>
               <button type="button" data-testid="lasso-surface-code" aria-label={codeLabel} title={codeLabel} aria-pressed={codeOpen} onClick={() => setCodeOpen((v) => !v)} className="lasso-icon-btn forma-press"><Code2 size={14} strokeWidth={1.9} aria-hidden="true" /></button>
-              <button type="button" data-testid="lasso-surface-save" aria-label={saveLabel} title={saveLabel} onClick={handleSave} disabled={isStreaming || !inspectedCode.trim()} className="lasso-icon-btn forma-press"><Bookmark size={14} strokeWidth={1.9} aria-hidden="true" /></button>
+              <button type="button" data-testid="lasso-surface-save" aria-label={saveLabel} title={saveLabel} data-copied={savedFeedback ? "true" : undefined} onClick={handleSave} disabled={isStreaming || !inspectedCode.trim()} className="lasso-icon-btn forma-press">
+                <span className="forma-copy-icon lasso-save-icon" aria-hidden="true">
+                  <Bookmark size={14} strokeWidth={1.9} className="forma-copy-glyph" />
+                  <Check size={14} strokeWidth={2.2} className="forma-check-glyph" />
+                </span>
+              </button>
               <button type="button" data-testid="lasso-surface-close" aria-label={closeLabel} title={closeLabel} onClick={onClose} className="lasso-icon-btn forma-press"><X size={14} strokeWidth={2} aria-hidden="true" /></button>
             </div>
           </header>
@@ -283,7 +284,7 @@ export function LassoResultSurface({
         {!isMobile ? rail : null}
       </div>
 
-      <OpenUiCodeSheet open={codeOpen && open} code={inspectedCode} streaming={isStreaming} state={liveState} lang={lang} onClose={() => setCodeOpen(false)} />
+      <OpenUiCodeSheet open={codeOpen && open} code={inspectedCode} streaming={isStreaming} state={liveState} lang={lang} onClose={() => setCodeOpen(false)} onRequestOpen={setCodeOpen} />
     </div>
   );
 }

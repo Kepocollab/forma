@@ -178,6 +178,7 @@
 .matrix-presets-label { font-size: 12px; line-height: 18px; font-weight: 500; color: var(--fg-muted); }
 .matrix-presets-wrap { position: relative; min-width: 0; }
 .matrix-presets {
+  position: relative;
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
@@ -189,7 +190,15 @@
   background: var(--surface-alt);
   overflow-x: visible;
 }
+.matrix-preset-roving { border-radius: 7px; background: color-mix(in srgb, var(--surface) 60%, transparent); }
+.matrix-presets > .forma-travel-lens.matrix-preset-lens {
+  z-index: 1; border: 0; border-radius: 7px; background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--ink-data, var(--line-strong)), var(--shadow-thumb);
+}
+:is(:root.dark, [data-theme="dark"]) .matrix-presets > .forma-travel-lens.matrix-preset-lens { background: var(--surface-hover); }
 .matrix-preset {
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   flex: 1 1 calc(50% - 4px);
   align-items: center;
@@ -208,29 +217,45 @@
   transition: background-color 180ms var(--ease-morph), color 180ms var(--ease-morph);
 }
 @media (hover: hover) {
-  .matrix-preset:hover { color: var(--fg); background: color-mix(in srgb, var(--surface) 60%, transparent); }
+  .matrix-preset:hover { color: var(--fg); }
   .matrix-details-toggle:hover { color: var(--fg); background: var(--surface-hover); }
   .matrix-preset-action:hover { background: var(--surface-hover); }
 }
 .matrix-preset[data-active="true"] { background: var(--surface); color: var(--fg); box-shadow: inset 0 0 0 1px var(--ink-data, var(--line-strong)), var(--shadow-thumb); }
-:root.dark .matrix-preset[data-active="true"] { background: var(--surface-hover); }
+:is(:root.dark, [data-theme="dark"]) .matrix-preset[data-active="true"] { background: var(--surface-hover); }
+.matrix-presets[data-has-lens="true"] .matrix-preset[data-active="true"] { background: transparent; box-shadow: none; }
 .matrix-preset-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .matrix-preset-action {
-  display: inline-flex;
-  min-height: 38px;
-  align-items: center;
-  padding: 0 11px;
-  border: 1px solid var(--control-edge);
-  border-radius: 8px;
-  background: var(--surface);
-  cursor: pointer;
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 550;
-  color: var(--fg);
+  display: inline-flex; min-height: 38px; align-items: center; padding: 0 11px;
+  border: 1px solid var(--control-edge); border-radius: 8px; background: var(--surface);
+  cursor: pointer; font-size: 13px; line-height: 18px; font-weight: 550; color: var(--fg);
   transition: background-color 180ms var(--ease-morph);
 }
 .matrix-preset-note { margin: 0; font-size: 12px; line-height: 16px; color: var(--fg-muted); }
+
+/* Verdict roll, smooth pick/badge/tip exits, custom row entrance & interactive legend. */
+.matrix-verdict-name-roll { display: inline-block; max-width: 100%; animation: matrix-verdict-roll 260ms var(--ease-morph) both; }
+@keyframes matrix-verdict-roll { from { opacity: 0; transform: translate3d(0, 100%, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+.matrix-verdict-pick, .matrix-pill-rec, .matrix-pill-pick { transform-origin: left center; animation: matrix-verdict-pick-in 200ms var(--ease-morph) both; }
+.matrix-verdict-pick[data-closing="true"], .matrix-pill-rec[data-closing="true"], .matrix-pill-pick[data-closing="true"] { pointer-events: none; animation: matrix-verdict-pick-out 180ms var(--ease-tactile) forwards; }
+@keyframes matrix-verdict-pick-in { from { opacity: 0; transform: translate3d(0, 3px, 0) scale(0.96); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
+@keyframes matrix-verdict-pick-out { from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } to { opacity: 0; transform: translate3d(0, 3px, 0) scale(0.96); } }
+.matrix-select-bar { transform-origin: center; animation: matrix-bar-in 180ms var(--ease-morph) both; }
+.matrix-select-bar[data-closing="true"] { pointer-events: none; animation: matrix-bar-out 180ms var(--ease-tactile) forwards; }
+@keyframes matrix-bar-in { from { opacity: 0; transform: scaleY(0.35); } to { opacity: 1; transform: scaleY(1); } }
+@keyframes matrix-bar-out { from { opacity: 1; transform: scaleY(1); } to { opacity: 0; transform: scaleY(0.35); } }
+.matrix-custom-enter { animation: matrix-custom-in 240ms var(--ease-morph) backwards; }
+@keyframes matrix-custom-in { from { opacity: 0; transform: translate3d(0, -4px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+.matrix-tip-tick[data-closing="true"] { animation: matrix-tip-tick-out 180ms var(--ease-tactile) forwards; }
+.matrix-tip-label[data-closing="true"] { animation: matrix-tip-label-out 180ms var(--ease-tactile) forwards; }
+@keyframes matrix-tip-tick-out { from { opacity: 0.8; transform: translate3d(-50%, -50%, 0) scaleY(1); } to { opacity: 0; transform: translate3d(-50%, -50%, 0) scaleY(0.3); } }
+@keyframes matrix-tip-label-out { from { opacity: 1; transform: translate3d(var(--tip-tx, -50%), 0, 0); } to { opacity: 0; transform: translate3d(var(--tip-tx, -50%), 4px, 0); } }
+.matrix-legend-roving { border-radius: 6px; }
+button.matrix-legend-item { min-height: 28px; padding: 4px 6px; margin: -4px -6px; border: 0; border-radius: 6px; background: transparent; font: inherit; text-align: left; cursor: pointer; transition: opacity 180ms var(--ease-morph); }
+@media (pointer: coarse) { button.matrix-legend-item { min-height: 44px; padding: 8px 8px; margin: -4px -4px; } }
+button.matrix-legend-item[data-muted="true"] { opacity: 0.48; }
+button.matrix-legend-item[data-active="true"] .matrix-legend-name { color: var(--fg); }
+@media (hover: hover) { button.matrix-legend-item:hover .matrix-legend-name { color: var(--fg); } }
 
 @media (prefers-reduced-motion: reduce) {
   .matrix-why-chevron,
@@ -240,5 +265,14 @@
   .matrix-details-body,
   .matrix-details-content,
   .matrix-preset,
-  .matrix-preset-action { transition: none; }
+  .matrix-preset-action,
+  button.matrix-legend-item { transition: none; }
+  .matrix-verdict-name-roll,
+  .matrix-verdict-pick, .matrix-verdict-pick[data-closing="true"],
+  .matrix-pill-rec, .matrix-pill-rec[data-closing="true"],
+  .matrix-pill-pick, .matrix-pill-pick[data-closing="true"],
+  .matrix-select-bar, .matrix-select-bar[data-closing="true"],
+  .matrix-custom-enter,
+  .matrix-tip-tick[data-closing="true"],
+  .matrix-tip-label[data-closing="true"] { animation: none; }
 }

@@ -1,6 +1,8 @@
 /* The log well: lines are traced in by a pencil caret, the tail is followed like a terminal. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from "react";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { stampOf, type LogLang, type LogLevel } from "@/logs/logSources";
+import { LiquidTime } from "@/openui/components/outils/temps/LiquidTime";
 import { LOG_COPY } from "./logStreamCopy";
 import "@/styles/logs.css";
 
@@ -32,8 +34,19 @@ export interface LogPanelProps {
 type Filter = "all" | "err";
 const BATCH_STEP = 34;   // ms between two traced lines when a list opens
 const BATCH_MAX = 26;    // only the last lines on screen are traced; older ones are already there
+const PILL_BASE_W = 72;  // fixed CSS width of .fl-pill; scaled purely on GPU via scaleX
 const traceMs = (text: string) => Math.max(220, Math.min(520, text.length * 6));
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function renderLiquidNumbers(text: string): ReactNode {
+  const parts = text.split(/(\d+)/);
+  if (parts.length <= 1) return text;
+  return parts.map((part, i) =>
+    /^\d+$/.test(part)
+      ? <LiquidTime key={i} text={part} running={false} done={false} />
+      : part || null,
+  );
+}
 
 function usePanelPresence(open: boolean, exitMs = 180): { mounted: boolean; closing: boolean } {
   const [mounted, setMounted] = useState(open);
@@ -79,6 +92,7 @@ export function LogPanel({ title, sub, lines, lang, startOnErrors = false, notic
   // Follow the tail like a terminal; when the person scrolled up, count instead of jumping.
   const well = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
+  const roving = useRovingHighlight(".fl-row:not(:disabled)");
   const atBottom = useRef(true);
   const prev = useRef({ count: 0, height: 0, key: -1 });
   useLayoutEffect(() => {
@@ -111,29 +125,33 @@ export function LogPanel({ title, sub, lines, lang, startOnErrors = false, notic
   };
   const choose = (next: Filter) => {
     if (next === filter) return;
+    roving.clear();
     seen.current = new Set(); batch.current = true;
     setFilter(next); setListKey((k) => k + 1); setOpenId(null); setPending(0);
   };
 
-  // The selected chip's paper slides under it.
+  const errors = lines.filter((l) => l.level === "err").length;
+  const warnings = lines.filter((l) => l.level === "warn").length;
+
+  // The selected chip's paper glides under it via GPU translate3d + scaleX (zero width write).
   const chips = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const place = () => {
       const btn = chips.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
-      if (!btn || !pill.current) return;
-      pill.current.style.transform = `translateX(${btn.offsetLeft}px)`;
-      pill.current.style.width = `${btn.offsetWidth}px`;
+      const el = pill.current;
+      if (!btn || !el || btn.offsetWidth <= 0) return;
+      el.style.transform = `translate3d(${btn.offsetLeft}px, 0, 0) scaleX(${(btn.offsetWidth / PILL_BASE_W).toFixed(4)})`;
+      el.setAttribute("data-placed", "");
     };
     place();
     const raf = requestAnimationFrame(() => pill.current?.setAttribute("data-ready", ""));
+    const ro = typeof ResizeObserver === "function" && chips.current ? new ResizeObserver(place) : null;
+    if (ro && chips.current) ro.observe(chips.current);
     addEventListener("resize", place);
     void document.fonts?.ready.then(place);
-    return () => { cancelAnimationFrame(raf); removeEventListener("resize", place); };
-  }, [filter]);
-
-  const errors = lines.filter((l) => l.level === "err").length;
-  const warnings = lines.filter((l) => l.level === "warn").length;
+    return () => { cancelAnimationFrame(raf); ro?.disconnect(); removeEventListener("resize", place); };
+  }, [filter, errors, lang]);
   const options: Array<[Filter, string]> = [["all", t.all], ["err", t.errors]];
   const subLabel = lang === "en" ? sub.replace(/\b0 line\b/g, "0 lines") : sub;
   const errLabel = lang === "en" ? `${errors} ${errors === 1 ? "error" : "errors"}` : t.err(errors);
@@ -145,13 +163,13 @@ export function LogPanel({ title, sub, lines, lang, startOnErrors = false, notic
       <header className="fl-head">
         <div className="fl-heading">
           <h2 className="fl-title">{title}</h2>
-          <span className="fl-sub">{subLabel}</span>
+          <span className="fl-sub">{renderLiquidNumbers(subLabel)}</span>
         </div>
         <div className="fl-filters" ref={chips} role="group" aria-label={t.filters}>
           <span className="fl-pill" ref={pill} aria-hidden="true" />
           {options.map(([id, label]) => (
             <button key={id} type="button" className="fl-chip" aria-pressed={filter === id} onClick={() => choose(id)}>
-              {label}{id === "err" && errors > 0 ? <small>{errors}</small> : null}
+              {label}{id === "err" && errors > 0 ? <small><LiquidTime text={String(errors)} running={false} done={false} /></small> : null}
             </button>
           ))}
         </div>
@@ -161,35 +179,50 @@ export function LogPanel({ title, sub, lines, lang, startOnErrors = false, notic
       <div className="fl-frame">
         <div className="fl-well" ref={well} role="log" aria-live="polite" onScroll={onScroll}>
           {visible.length === 0 ? <p className="fl-empty">{filter === "err" ? t.emptyErr : t.empty}</p> : null}
-          <ol className="fl-lines" key={listKey} ref={list}>
-            {visible.map((l) => {
-              const delay = enter.get(l.id);
-              const open = openId === l.id;
-              const style = { "--d": `${delay ?? 0}ms`, "--dur": `${traceMs(l.text)}ms` } as CSSProperties;
-              return (
-                <li key={l.id} className="fl-ln" data-lv={l.level} style={style}
-                  {...(delay !== undefined ? { "data-enter": batch.current ? "batch" : "live" } : {})} {...(open ? { "data-open": "" } : {})}>
-                  <button type="button" className="fl-row" aria-expanded={l.detail ? open : undefined} disabled={!l.detail}
-                    title={l.detail ? t.open : undefined} onClick={() => setOpenId(open ? null : l.id)}>
-                    <time className="fl-time" dateTime={new Date(l.at).toISOString()}>{l.stamp ?? stampOf(l.at, lang)}</time>
-                    <b className="fl-tag">{l.tag}</b>
-                    <span className="fl-cell"><span className="fl-txtwrap"><span className="fl-txt">{l.text}</span></span></span>
-                  </button>
-                  {l.detail ? <div className="fl-more" aria-hidden={!open}><div><p>{l.detail}</p></div></div> : null}
-                </li>
-              );
-            })}
-          </ol>
+          <div
+            className="fl-lines-host forma-roving-host"
+            ref={roving.containerRef}
+            onPointerMove={roving.onPointerMove}
+            onPointerLeave={roving.onPointerLeave}
+            onFocusCapture={roving.onFocusCapture}
+            onBlurCapture={roving.onBlurCapture}
+          >
+            <RovingPill style={roving.pillStyle} className="fl-roving" />
+            <ol className="fl-lines" key={listKey} ref={list}>
+              {visible.map((l) => {
+                const delay = enter.get(l.id);
+                const open = openId === l.id;
+                const style = { "--d": `${delay ?? 0}ms`, "--dur": `${traceMs(l.text)}ms` } as CSSProperties;
+                return (
+                  <li key={l.id} className="fl-ln" data-lv={l.level} style={style}
+                    {...(delay !== undefined ? { "data-enter": batch.current ? "batch" : "live" } : {})} {...(open ? { "data-open": "" } : {})}>
+                    <button type="button" className="fl-row" aria-expanded={l.detail ? open : undefined} disabled={!l.detail}
+                      title={l.detail ? t.open : undefined} onClick={() => setOpenId(open ? null : l.id)}>
+                      <time className="fl-time" dateTime={new Date(l.at).toISOString()}>{l.stamp ?? stampOf(l.at, lang)}</time>
+                      <b className="fl-tag">{l.tag}</b>
+                      <span className="fl-cell"><span className="fl-txtwrap"><span className="fl-txt">{l.text}</span></span></span>
+                      {l.detail ? (
+                        <svg className="fl-chev" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                          <path d="M4.5 2.5L8 6L4.5 9.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      ) : null}
+                    </button>
+                    {l.detail ? <div className="fl-more" aria-hidden={!open}><div><p>{l.detail}</p></div></div> : null}
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
         </div>
         {jumpPresence.mounted ? (
           <button type="button" className="fl-jump" data-closing={jumpPresence.closing ? "true" : undefined} onClick={jump}>
-            ↓ {jumpLabel}
+            ↓ {renderLiquidNumbers(jumpLabel)}
           </button>
         ) : null}
       </div>
       <footer className="fl-foot">
-        <span className={errors ? "fl-has-err" : undefined}>{errLabel}</span>
-        <span>{warnLabel}</span>
+        <span className={errors ? "fl-has-err" : undefined}>{renderLiquidNumbers(errLabel)}</span>
+        <span>{renderLiquidNumbers(warnLabel)}</span>
         <span>{t.read(stampOf(Date.now(), lang))}</span>
       </footer>
     </section>

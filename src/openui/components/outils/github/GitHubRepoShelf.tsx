@@ -1,5 +1,5 @@
 /* G10 · GitHubRepoShelf — Fiche de dépôt GitHub réelle (lecture seule, langages, PR/issues, lien ↗). */
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type CSSProperties } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { useFormaHost } from "@/openui/hostContext";
@@ -59,6 +59,7 @@ export const GitHubRepoShelf = defineComponent({
 
     const [model, commit] = useGitToolState("gh-depot", seedKey, field, readOnly, isRepoState, fallback, !wanted || wanted === "portfolio-site");
     const [notesOpen, setNotesOpen] = useState(false);
+    const [hoveredLang, setHoveredLang] = useState<string | null>(null);
     const rootRef = useRef<HTMLDivElement | null>(null);
     const repoRoving = useRovingHighlight(".gt-tab");
     const switchRoving = useRovingHighlight(".grp-switch");
@@ -78,6 +79,17 @@ export const GitHubRepoShelf = defineComponent({
     const langs = isLive
       ? (data?.languages ?? []).slice(0, 5).map((l, i) => ({ n: l.name, pct: l.pct, col: langColor(l.name, i) }))
       : demoRepo.langs;
+    const activeLang = hoveredLang && langs.some((l) => l.n === hoveredLang) ? hoveredLang : null;
+    const langDenom = Math.max(100, langs.reduce((sum, l) => sum + Math.max(0, l.pct), 0));
+    const langGap = langs.length > 1 ? 0.5 : 0;
+    let langCursor = 0;
+    const langSegs = langs.map((l, i) => {
+      const rawPct = (Math.max(0, l.pct) / langDenom) * 100;
+      const offset = langCursor;
+      langCursor += rawPct;
+      const spanPct = Math.max(0.8, rawPct - (i === langs.length - 1 ? 0 : langGap));
+      return { ...l, offset, scaleX: spanPct / 100 };
+    });
 
     const checks = data?.checks ?? [];
     const failN = checks.filter((c) => c.conclusion === "failure" || c.conclusion === "timed_out").length;
@@ -167,19 +179,42 @@ export const GitHubRepoShelf = defineComponent({
             </div>
           </div>
 
-          {langs.length > 0 ? (
-            <div className="grp-lang" data-ink="">
+          {langSegs.length > 0 ? (
+            <div className="grp-lang" data-ink="" onPointerLeave={() => setHoveredLang(null)}>
               <div className="grp-bar">
-                {langs.map((l) => (
-                  <span key={l.n} className="grp-seg" style={{ width: `${l.pct}%`, background: l.col }} />
+                {langSegs.map((l) => (
+                  <span
+                    key={l.n}
+                    className="grp-seg"
+                    data-active={activeLang === l.n ? "true" : undefined}
+                    data-muted={activeLang !== null && activeLang !== l.n ? "true" : undefined}
+                    style={{
+                      background: l.col,
+                      "--seg-x": `${l.offset.toFixed(3)}%`,
+                      "--seg-sx": l.scaleX.toFixed(4),
+                    } as CSSProperties}
+                    onPointerEnter={() => setHoveredLang(l.n)}
+                    onPointerLeave={() => setHoveredLang((cur) => (cur === l.n ? null : cur))}
+                  />
                 ))}
               </div>
               <div className="grp-leg">
-                {langs.map((l) => (
-                  <span key={l.n} className="grp-lkey num">
+                {langSegs.map((l) => (
+                  <button
+                    key={l.n}
+                    type="button"
+                    className="grp-lkey num"
+                    data-active={activeLang === l.n ? "true" : undefined}
+                    data-muted={activeLang !== null && activeLang !== l.n ? "true" : undefined}
+                    onPointerEnter={() => setHoveredLang(l.n)}
+                    onPointerLeave={() => setHoveredLang((cur) => (cur === l.n ? null : cur))}
+                    onFocus={() => setHoveredLang(l.n)}
+                    onBlur={() => setHoveredLang((cur) => (cur === l.n ? null : cur))}
+                    onClick={() => setHoveredLang((cur) => (cur === l.n ? null : l.n))}
+                  >
                     <i className="grp-ldash" style={{ background: l.col }} />
                     {l.n} {fr ? `${l.pct}\u00A0%` : `${l.pct}%`}
-                  </span>
+                  </button>
                 ))}
               </div>
             </div>
@@ -190,7 +225,7 @@ export const GitHubRepoShelf = defineComponent({
               <div className={`grp-drawer${notesOpen ? " is-open" : ""}`} aria-hidden={!notesOpen} inert={!notesOpen}>
                 <div>
                   <div className="grp-dbox">
-                    <span className="sec">{fr ? "Aperçu démo (lecture seule)" : "Demo notes (read-only)"}</span>
+                    <span className="sec">{fr ? "Aperçu démo" : "Demo notes"}</span>
                     <ul className="grp-notes">
                       {demoRepo.notes.map((n) => <li key={n}>{n}</li>)}
                     </ul>

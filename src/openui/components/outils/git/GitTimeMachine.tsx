@@ -4,9 +4,11 @@ import { defineComponent, reactive, useStateField } from "@openuidev/react-lang"
 import { z } from "zod";
 import { fetchGitLog } from "@/engine/gitBridgeClient";
 import { useFormaHost } from "@/openui/hostContext";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import "@/styles/outils-git.css";
 import { OutilFrame, SmoothHeight, anim, clamp, EASE, prefersReduced } from "../cadre";
-import { LiquidTime } from "../temps/LiquidTime";
+import { CopyMorphIcon, useCopyFeedback } from "../maison/maisonCopyMorph";
+import { GitErrorNotice, PresenceSlotX } from "./gitMotionParts";
 import { buildDefaultTimeStops, copyGitCommand, useGitToolState, useLiveGit } from "./gitShared";
 
 const schema = z.object({
@@ -15,20 +17,10 @@ const schema = z.object({
   lang: z.enum(["fr", "en"]).optional(),
 });
 
-interface TimeMachineState {
-  readonly idx: number;
-}
-
+interface TimeMachineState { readonly idx: number; }
 interface TimelineStop {
-  readonly id: string;
-  readonly sha: string;
-  readonly tick: string;
-  readonly when: string;
-  readonly title: string;
-  readonly author: string;
-  readonly files: number;
-  readonly plus: number;
-  readonly minus: number;
+  readonly id: string; readonly sha: string; readonly tick: string; readonly when: string;
+  readonly title: string; readonly author: string; readonly files: number; readonly plus: number; readonly minus: number;
 }
 
 const isTmState = (v: unknown): v is TimeMachineState =>
@@ -48,7 +40,8 @@ export const GitTimeMachine = defineComponent({
     const repo = props.repo.trim() || "portfolio-site";
     const seedKey = `${repo}|${lang}`;
 
-    const { live, loading, refresh } = useLiveGit(fetchGitLog);
+    const { live, loading, error, refresh } = useLiveGit(fetchGitLog);
+    const copyFb = useCopyFeedback(1200);
     const fallback = useCallback((): TimeMachineState => ({ idx: 3 }), []);
     const [model, commit] = useGitToolState("git-temps", seedKey, field, readOnly, isTmState, fallback, true);
 
@@ -241,32 +234,45 @@ export const GitTimeMachine = defineComponent({
             </svg>
           </div>
 
-          <SmoothHeight swapKey={active.id}>
-            <div className="gtm-snap" data-ink="">
-              <div>
-                <p className="gtm-title">{active.title}</p>
-                <div className="gtm-sub">
-                  {active.when} · {active.files} {fr ? `fichier${active.files > 1 ? "s" : ""}` : `file${active.files > 1 ? "s" : ""}`}
+          <div>
+            <SmoothHeight swapKey={active.id}>
+              <div className="gtm-snap" data-ink="">
+                <div>
+                  <p className="gtm-title">{active.title}</p>
+                  <div className="gtm-sub">
+                    {active.when} · <LiquidValue text={String(active.files)} /> {fr ? `fichier${active.files > 1 ? "s" : ""}` : `file${active.files > 1 ? "s" : ""}`}
+                  </div>
+                  <div className="gtm-sub">{active.author}</div>
                 </div>
-                <div className="gtm-sub">{active.author}</div>
+                <div className="gtm-stats num">
+                  <span className="gt-plus"><LiquidValue text={`+${active.plus}`} /></span>
+                  <span className="gt-minus"><LiquidValue text={`−${active.minus}`} /></span>
+                </div>
               </div>
-              <div className="gtm-stats num">
-                <span className="gt-plus"><LiquidTime text={`+${active.plus}`} running={false} done={false} /></span>
-                <span className="gt-minus"><LiquidTime text={`−${active.minus}`} running={false} done={false} /></span>
-              </div>
-            </div>
-          </SmoothHeight>
+            </SmoothHeight>
+            <GitErrorNotice error={error} />
+          </div>
 
-          <div className={`gtm-foot${isLive ? " justify-end" : ""}`}>
-            {isLive ? null : <span className="gtm-sub">{fr ? "Démo" : "Demo"}</span>}
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="chip" disabled={loading} onClick={refresh}>
-                {fr ? "Actualiser" : "Refresh"}
+          <div className="gtm-foot">
+            <PresenceSlotX open={!isLive}>
+              <span className="gtm-sub">{fr ? "Démo" : "Demo"}</span>
+            </PresenceSlotX>
+            <div className="flex flex-wrap gap-2 ml-auto">
+              <button type="button" className="chip" disabled={loading} aria-busy={loading} onClick={refresh}>
+                {loading ? (fr ? "Actualisation…" : "Refreshing…") : (fr ? "Actualiser" : "Refresh")}
               </button>
-              <button type="button" className="btn-primary" onClick={() => copyGitCommand(showCmd, fr)}>
-                {active.sha === "now"
-                  ? (fr ? "Copier git diff" : "Copy git diff")
-                  : (fr ? `Copier git show ${active.id}` : `Copy git show ${active.id}`)}
+              <button
+                type="button"
+                className="btn-primary"
+                data-copied={copyFb.copied ? "true" : undefined}
+                onClick={() => { copyGitCommand(showCmd, fr); copyFb.triggerCopy(); }}
+              >
+                <CopyMorphIcon />
+                <span>
+                  {active.sha === "now"
+                    ? (fr ? "Copier git diff" : "Copy git diff")
+                    : (fr ? `Copier git show ${active.id}` : `Copy git show ${active.id}`)}
+                </span>
               </button>
             </div>
           </div>

@@ -49,6 +49,15 @@ export type LassoSourceKind =
   | "native-win32"
   | "canvas-only";
 
+export type LassoCaptureReason =
+  | "empty"
+  | "cross_origin_iframe"
+  | "screen_permission_denied"
+  | "private_region"
+  | "capture_timeout"
+  | "capture_unavailable"
+  | "invoke_failed";
+
 export interface LassoExtractedBlock {
   readonly id: string;
   readonly text: string;
@@ -92,6 +101,7 @@ export interface LassoRegionCapture {
   readonly imageDataUrl?: string;
   readonly sourceKind: LassoSourceKind;
   readonly windowMeta?: LassoWindowMeta;
+  readonly captureReason?: LassoCaptureReason;
 }
 
 export type LassoRegionTuple =
@@ -139,4 +149,31 @@ export interface LassoPlacement {
   readonly h: number;
   readonly side: LassoPlacementSide;
   readonly occluded: boolean;
+}
+
+export interface UseLassoSessionOptions {
+  readonly lang: "fr" | "en"; readonly isNative: boolean; readonly hasLiveKey: boolean;
+  readonly onOpenWebFallbackDoc?: () => Promise<boolean> | boolean; readonly onToast?: (msg: string) => void;
+}
+export interface LassoSessionState {
+  readonly phase: LassoPhase; readonly armed: boolean; readonly crossMode: boolean;
+  readonly regions: readonly LassoRegionCapture[]; readonly loopsDetached: boolean;
+  readonly activeEntry: LassoCaptureEntry | null; readonly entries: readonly LassoCaptureEntry[];
+  readonly streamingCode: string; readonly liveState: Record<string, unknown>;
+  readonly patchedSymbols: ReadonlySet<string>; readonly pulseKey: number; readonly rehydrateKey: number;
+  readonly error: string | null; readonly canUndo: boolean;
+}
+export interface LassoSessionActions {
+  readonly setCrossMode: (next: boolean) => void; readonly setLiveState: (next: Record<string, unknown>) => void;
+  readonly arm: (opts?: { readonly cross?: boolean; readonly source?: LassoTriggerSource }) => Promise<void>;
+  readonly disarm: () => void; readonly handleUndo: () => void; readonly dismissResult: () => void;
+  readonly runLocalFallback: () => void; readonly retryActive: () => Promise<void>;
+  readonly handleStrokeComplete: (points: readonly LassoPoint[]) => Promise<LassoRegionCapture | null>;
+  readonly handleRefine: (instruction: string) => Promise<void>;
+  readonly selectEntry: (id: string) => void; readonly removeEntry: (id: string) => void;
+}
+export type UseLassoSessionResult = LassoSessionState & LassoSessionActions;
+export interface LassoSessionController extends LassoSessionActions {
+  readonly subscribe: (fn: () => void) => () => void; readonly getSnapshot: () => LassoSessionState;
+  readonly setOptions: (next: UseLassoSessionOptions) => void; readonly markLoopsDetached: () => void; readonly dispose: () => void;
 }

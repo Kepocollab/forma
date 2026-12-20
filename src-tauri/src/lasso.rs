@@ -1,6 +1,6 @@
 //! Native real-desktop Lasso capture commands (`set_lasso_armed`, `capture_lasso_region`).
-//! RAM-only pipeline: zero temp files, strict `<= 1500 ms` timeout, `>= 20%` block overlap,
-//! and mandatory image omission whenever any private/secure region or sensitive window is hit.
+//! RAM-only pipeline: zero temp files, strict `<= 1500 ms` timeout, `>= 20%` block overlap
+//! (plus wide-line Terminal rule), and mandatory image omission on private/secure regions.
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -75,10 +75,75 @@ pub fn intersects_region(block: [f64; 4], region: LassoRect) -> bool {
     intersection_ratio(block, region) + 1e-9 >= MIN_BLOCK_OVERLAP
 }
 
+/// Block intersection aligned with Web DOM: `>= 20%` ratio, wide single lines (`h <= 40`,
+/// `w > region.w * 1.35`, vertical `>= 50%`, horizontal `>= min(24px, w * 20%)`), or `>= 40%`
+/// of `region` falling inside a large (`h > 40`) editor/terminal container.
+pub fn intersects_lasso_block(block: [f64; 4], region: LassoRect) -> bool {
+    if intersects_region(block, region) { return true; }
+    let (bx, by, bw, bh) = (block[0], block[1], block[2], block[3]);
+    if ![bx, by, bw, bh].iter().all(|v| v.is_finite()) || bw <= 0.0 || bh <= 0.0 { return false; }
+    let iw = ((bx + bw).min(region.x + region.w) - bx.max(region.x)).max(0.0);
+    let ih = ((by + bh).min(region.y + region.h) - by.max(region.y)).max(0.0);
+    if iw <= 0.0 || ih <= 0.0 { return false; }
+    if bh <= 40.0 && bw > region.w * 1.35 && ih / bh + 1e-9 >= 0.50 && iw + 1e-9 >= 24.0_f64.min(bw * 0.20) {
+        return true;
+    }
+    bh > 40.0 && (iw * ih) / (region.w * region.h).max(1.0) + 1e-9 >= 0.40
+}
+
 pub fn has_any_overlap(rect: [f64; 4], region: LassoRect) -> bool {
     let (rx, ry, rw, rh) = (rect[0], rect[1], rect[2], rect[3]);
     [rx, ry, rw, rh].iter().all(|v| v.is_finite()) && rw > 0.0 && rh > 0.0
         && rx < region.x + region.w && rx + rw > region.x && ry < region.y + region.h && ry + rh > region.y
+}
+
+/// Exact rectangle subtraction (`base \ cut`), returning `0..4` disjoint pieces.
+pub fn subtract_rect(base: LassoRect, cut: LassoRect) -> Vec<LassoRect> {
+    let (ix0, iy0) = (base.x.max(cut.x), base.y.max(cut.y));
+    let (ix1, iy1) = ((base.x + base.w).min(cut.x + cut.w), (base.y + base.h).min(cut.y + cut.h));
+    if ix1 <= ix0 || iy1 <= iy0 { return vec![base]; }
+    let mut out = Vec::with_capacity(4);
+    if iy0 > base.y { out.push(LassoRect { x: base.x, y: base.y, w: base.w, h: iy0 - base.y }); }
+    if iy1 < base.y + base.h { out.push(LassoRect { x: base.x, y: iy1, w: base.w, h: base.y + base.h - iy1 }); }
+    if ix0 > base.x { out.push(LassoRect { x: base.x, y: iy0, w: ix0 - base.x, h: iy1 - iy0 }); }
+    if ix1 < base.x + base.w { out.push(LassoRect { x: ix1, y: iy0, w: base.x + base.w - ix1, h: iy1 - iy0 }); }
+    out
+}
+
+/// Exact visible non-occluded area of `win ∩ region` after subtracting all higher-z `above` rects.
+pub fn visible_overlap_area(win: [f64; 4], above: &[[f64; 4]], region: LassoRect) -> f64 {
+    if !has_any_overlap(win, region) { return 0.0; }
+    let (x0, y0) = (win[0].max(region.x), win[1].max(region.y));
+    let (x1, y1) = ((win[0] + win[2]).min(region.x + region.w), (win[1] + win[3]).min(region.y + region.h));
+    let mut pieces = vec![LassoRect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }];
+    for occ in above {
+        if pieces.is_empty() { return 0.0; }
+        let cut = LassoRect { x: occ[0], y: occ[1], w: occ[2], h: occ[3] };
+        let mut next = Vec::with_capacity(pieces.len());
+        for p in pieces {
+            if next.len() >= 128 { break; }
+            next.extend(subtract_rect(p, cut));
+        }
+        pieces = next;
+    }
+    pieces.iter().map(|p| p.w * p.h).sum()
+}
+
+/// Selects the primary front-to-back window: if the frontmost visibly-overlapping window is
+/// mostly enclosed (`>= 60%` of its own area & `>= 15%` of `region`), pick it; else max visible overlap.
+pub fn select_primary_window_idx(windows: &[[f64; 4]], region: LassoRect) -> Option<usize> {
+    let reg_area = (region.w * region.h).max(1.0);
+    let (mut best, mut saw_overlapping): (Option<(usize, f64)>, bool) = (None, false);
+    for (idx, &win) in windows.iter().enumerate() {
+        let vis = visible_overlap_area(win, &windows[..idx], region);
+        if vis <= 0.0 { continue; }
+        if !saw_overlapping {
+            saw_overlapping = true;
+            if vis / (win[2] * win[3]).max(1.0) + 1e-9 >= 0.60 && vis / reg_area + 1e-9 >= 0.15 { return Some(idx); }
+        }
+        if best.is_none_or(|(_, a)| vis > a) { best = Some((idx, vis)); }
+    }
+    best.map(|(idx, _)| idx)
 }
 
 pub fn fit_dimensions(w: usize, h: usize, max_dim: usize) -> (usize, usize) {
@@ -100,24 +165,19 @@ fn is_sensitive_token(raw: &str) -> bool {
     if tok.is_empty() { return false; }
     if tok == ".env" { return true; }
     if tok.starts_with(".env.") {
-        return !(tok.ends_with(".example") || tok.ends_with(".sample") || tok.ends_with(".template") || tok.ends_with(".dist"));
+        return !matches!(tok.rsplit_once('.'), Some((_, "example" | "sample" | "template" | "dist")));
     }
     if [".pem", ".key", ".p12", ".pfx", ".jks", ".keystore"].iter().any(|ext| tok.ends_with(ext)) { return true; }
-    matches!(
-        tok,
-        "id_rsa" | "id_dsa" | "id_ecdsa" | "id_ed25519" | ".npmrc" | ".netrc" | ".pypirc" | ".pgpass"
-            | "credentials.json" | "secret.json" | "secrets.json" | "secret.yaml" | "secrets.yaml"
-            | "secret.yml" | "secrets.yml" | "secret.toml" | "secrets.toml" | "secret.env" | "secrets.env"
-    )
+    matches!(tok, "id_rsa" | "id_dsa" | "id_ecdsa" | "id_ed25519" | ".npmrc" | ".netrc" | ".pypirc" | ".pgpass"
+        | "credentials.json" | "secret.json" | "secrets.json" | "secret.yaml" | "secrets.yaml"
+        | "secret.yml" | "secrets.yml" | "secret.toml" | "secrets.toml" | "secret.env" | "secrets.env")
 }
 
 pub fn is_sensitive_window(app: &str, title: &str) -> bool {
     let (app_l, title_l) = (app.trim().to_ascii_lowercase(), title.trim().to_ascii_lowercase());
     if matches!(app_l.as_str(), "passwords" | "mots de passe") { return true; }
     if SENSITIVE_VAULT_TERMS.iter().any(|k| app_l.contains(k) || title_l.contains(k)) { return true; }
-    title_l
-        .split(|c: char| c.is_whitespace() || matches!(c, '/' | '\\' | ':' | ';' | ',' | '(' | ')' | '[' | ']' | '{' | '}' | '"' | '\'' | '—' | '–'))
-        .any(is_sensitive_token)
+    title_l.split(|c: char| c.is_whitespace() || matches!(c, '/' | '\\' | ':' | ';' | ',' | '(' | ')' | '[' | ']' | '{' | '}' | '"' | '\'' | '—' | '–')).any(is_sensitive_token)
 }
 
 fn empty_result(ok: bool, blocks: Vec<LassoBlock>, window: Option<LassoWindowMeta>, private_hit: bool, reason: Option<String>) -> LassoCaptureResult {
@@ -224,57 +284,5 @@ pub async fn capture_lasso_region(app: AppHandle, x: f64, y: f64, w: f64, h: f64
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::input::HitState;
-
-    #[test]
-    fn validates_clamps_and_computes_overlap() {
-        assert!(validate_region(0.0, 0.0, 23.9, 40.0).is_none());
-        assert!(validate_region(0.0, 0.0, 40.0, f64::NAN).is_none());
-        let vp = Viewport { x: 0.0, y: 0.0, w: 400.0, h: 300.0, scale: 2.0 };
-        let r = validate_region(10.0, 20.0, 100.0, 100.0).unwrap();
-        assert_eq!(clamp_to_viewport(r, vp), Some(LassoRect { x: 10.0, y: 20.0, w: 100.0, h: 100.0 }));
-        assert!(clamp_to_viewport(LassoRect { x: 185.0, y: 0.0, w: 50.0, h: 50.0 }, vp).is_none());
-        assert!(!intersects_region([0.0, 20.0, 100.0, 50.0], LassoRect { x: 81.0, y: 20.0, w: 100.0, h: 50.0 })); // 19%
-        assert!(intersects_region([0.0, 20.0, 100.0, 50.0], LassoRect { x: 80.0, y: 20.0, w: 100.0, h: 50.0 })); // 20%
-        assert!(has_any_overlap([0.0, 0.0, 10.0, 10.0], LassoRect { x: 9.5, y: 9.5, w: 30.0, h: 30.0 }));
-        assert_eq!(fit_dimensions(2560, 1280, MAX_IMAGE_DIM), (1280, 640));
-        assert_eq!(fit_dimensions(640, 420, MAX_IMAGE_DIM), (640, 420));
-    }
-
-    #[test]
-    fn detects_sensitive_windows_and_omits_private_images() {
-        for (a, t) in [("1Password", "Vault"), ("Keychain Access", "login"), ("Chrome", "Bitwarden Web Vault"), ("Code", ".env — forma"), ("Code", ".env.local"), ("Terminal", "cat server.pem")] {
-            assert!(is_sensitive_window(a, t), "{a} / {t}");
-        }
-        assert!(!is_sensitive_window("Code", ".env.example — forma") && !is_sensitive_window("TextEdit", "notes.txt"));
-        let make = |private_hit: bool, app: &str, title: &str, denied: bool, bytes: Option<Vec<u8>>| RawCapture {
-            jpeg_bytes: bytes, width: 320, height: 200,
-            blocks: vec![LassoBlock { id: "x".into(), text: "Hello".into(), rect: LassoRect { x: 10.0, y: 20.0, w: 80.0, h: 20.0 }, role: "AXStaticText".into() }],
-            window: Some(LassoWindowMeta { app: app.into(), title: title.into(), pid: 42, window_id: 7 }),
-            private_hit, screen_permission_denied: denied, reason: None,
-        };
-        let p = finalize_capture(make(true, "TextEdit", "notes.txt", false, Some(vec![0xFF, 0xD8, 0xFF])));
-        assert!(p.ok && p.private_hit && p.image_data_url.is_none() && p.blocks.len() == 1);
-        assert!(finalize_capture(make(false, "Code", ".env", false, Some(vec![0xFF, 0xD8, 0xFF]))).image_data_url.is_none());
-        let d = finalize_capture(make(false, "TextEdit", "notes.txt", true, None));
-        assert!(d.ok && !d.private_hit && d.image_data_url.is_none() && d.reason.as_deref() == Some("screen_permission_denied"));
-        let ok = finalize_capture(make(false, "TextEdit", "notes.txt", false, Some(vec![0xFF, 0xD8, 0xFF])));
-        assert!(ok.ok && !ok.private_hit && ok.image_data_url.as_deref() == Some("data:image/jpeg;base64,/9j/"));
-        assert!(finalize_capture(make(false, "TextEdit", "notes.txt", false, Some(vec![1u8; MAX_JPEG_BYTES + 1]))).image_data_url.is_none());
-    }
-
-    #[test]
-    fn hit_state_resets_lasso_armed_on_pause_and_clear() {
-        let hit = HitState::default();
-        assert!(!hit.lasso_armed.load(Ordering::Relaxed));
-        hit.set_lasso_armed(true);
-        assert!(hit.lasso_armed.load(Ordering::Relaxed));
-        hit.pause_regions();
-        assert!(!hit.lasso_armed.load(Ordering::Relaxed));
-        hit.set_lasso_armed(true);
-        hit.clear_all_regions();
-        assert!(!hit.lasso_armed.load(Ordering::Relaxed));
-    }
-}
+#[path = "lasso_tests.rs"]
+mod tests;

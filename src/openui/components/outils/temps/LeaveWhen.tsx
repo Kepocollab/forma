@@ -14,6 +14,7 @@ import {
   parseLeavePaste, parseToolJson, type LeaveModeKey, type LeavePersistedState, type TempsLang,
 } from "./tempsLogic";
 import { LiquidTime } from "./LiquidTime";
+import { useRollReveal } from "../vivant/vivantMotion";
 
 const schema = z.object({
   event: z.string().default("Dentiste"),
@@ -67,6 +68,7 @@ export const LeaveWhen = defineComponent({
     const lastSavedRef = useRef("");
     const rootRef = useRef<HTMLDivElement | null>(null);
     const holeRef = useRef<HTMLSpanElement | null>(null);
+    const inRef = useRef<HTMLDivElement | null>(null);
 
     const selection = useOutilSelection(["stub"]);
     const clearSelection = selection.clearSelection;
@@ -127,6 +129,7 @@ export const LeaveWhen = defineComponent({
       : isNow
         ? (fr ? "Pars maintenant" : "Leave now")
         : (fr ? `dans ${dur(left, lang)}` : `in ${dur(left, lang)}`);
+    useRollReveal(inRef, statusText);
 
     const onSignature = useCallback(() => {
       anim(holeRef.current, [{ transform: "scale(1.6)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], { duration: 320, easing: EASE.snap });
@@ -237,7 +240,7 @@ export const LeaveWhen = defineComponent({
             <div className="tk-leave num" data-ink="">
               <LiquidTime text={hm(lv)} running={false} done={false} />
             </div>
-            <div className="tk-in" data-ink="">{statusText}</div>
+            <div ref={inRef} className="tk-in" data-ink="">{statusText}</div>
             <span ref={holeRef} className="tk-hole" aria-hidden="true" />
           </div>
         </div>

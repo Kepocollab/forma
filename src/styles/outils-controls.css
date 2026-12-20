@@ -1,9 +1,12 @@
 /* Styles partagés : Calendrier déroulant Forma (OutilDatePicker) & Saisie chiffres du ciel (SkyNumberInput). */
 .outil-dp {
   position: fixed; z-index: 2147482900; width: 268px; padding: 10px; border-radius: 16px;
-  background: var(--glass-modal); border: 1px solid var(--line-strong); box-shadow: var(--shadow-z3);
-  -webkit-backdrop-filter: blur(16px) saturate(135%); backdrop-filter: blur(16px) saturate(135%);
-  animation: dp-in 200ms var(--ease-settle) both; user-select: none; -webkit-user-select: none;
+  background: transparent; border: 1px solid var(--line-strong); box-shadow: var(--shadow-z3);
+  isolation: isolate; animation: dp-in 200ms var(--ease-settle) both; user-select: none; -webkit-user-select: none;
+}
+.outil-dp::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: var(--glass-modal); -webkit-backdrop-filter: blur(16px) saturate(135%); backdrop-filter: blur(16px) saturate(135%);
 }
 .outil-dp[data-closing] { pointer-events: none; animation: dp-out 150ms var(--ease-tactile) both; }
 .outil-dp-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
@@ -61,7 +64,7 @@
 }
 .sky-ph { color: var(--fg-muted); opacity: 0.88; }
 .sky-suf { margin-left: 3px; font-size: 13px; font-weight: 560; color: var(--fg-muted); }
-.sky-ch { display: inline-block; animation: sky-char-drop 260ms var(--ease-settle) backwards; will-change: transform, opacity; }
+.sky-ch { display: inline-block; animation: sky-char-drop 260ms var(--ease-settle) backwards; }
 @keyframes sky-char-drop {
   0% { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.86); }
   100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }

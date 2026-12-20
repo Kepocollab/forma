@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as RDragEvent, type JSX, type KeyboardEvent as RKeyboardEvent } from "react";
 import { ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, ClipboardPaste, Copy, Download, Eye, FileText, Folder, HardDrive, Home, Image, LayoutGrid, Link2, List, Monitor, PencilLine, Plus, Search, Trash2, X } from "lucide-react";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { useTravelLens } from "@/hooks/useTravelLens";
 import { fileTypeLabel, getBreadcrumbs, getFolderChildren, getNodeById } from "./explorerFs";
 import type { DesktopFileNode } from "./desktopTypes";
 import { DESKTOP_FILE_MIME } from "./desktopTools";
@@ -39,16 +41,57 @@ function sectionFor(nodes: DesktopFileNode[], folderId: string): string {
   return "home";
 }
 
+const TAB_EXIT_MS = 170;
+const PANE_EXIT_MS = 240;
+
+function isReducedMotion(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function"
+    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 export function ExplorerTabStrip({ controller, lang }: { controller: ExplorerController; lang: "fr" | "en" }): JSX.Element {
-  const fr = lang === "fr"; const stripRef = useRef<HTMLDivElement | null>(null);
+  const fr = lang === "fr";
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const [closingIds, setClosingIds] = useState<readonly string[]>([]);
+  const timersRef = useRef(new Map<string, number>());
+  const closeTabRef = useRef(controller.closeTab);
+  closeTabRef.current = controller.closeTab;
+
   useEffect(() => { stripRef.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: "nearest", inline: "end" }); }, [controller.activeTabId]);
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => { timers.forEach((timer) => window.clearTimeout(timer)); timers.clear(); };
+  }, []);
+
+  const handleCloseTab = (tabId: string) => {
+    if (closingIds.includes(tabId)) return;
+    const remaining = controller.tabs.filter((tab) => !closingIds.includes(tab.id));
+    if (remaining.length <= 1 || isReducedMotion()) {
+      const pending = [...closingIds];
+      timersRef.current.forEach((timer) => window.clearTimeout(timer));
+      timersRef.current.clear();
+      if (pending.length > 0) setClosingIds([]);
+      for (const id of pending) closeTabRef.current(id);
+      closeTabRef.current(tabId);
+      return;
+    }
+    setClosingIds((prev) => [...prev, tabId]);
+    const timer = window.setTimeout(() => {
+      timersRef.current.delete(tabId);
+      setClosingIds((prev) => prev.filter((id) => id !== tabId));
+      closeTabRef.current(tabId);
+    }, TAB_EXIT_MS);
+    timersRef.current.set(tabId, timer);
+  };
+
   return <div className="wd-ex-tabs" ref={stripRef} role="tablist" aria-label={fr ? "Onglets de l'Explorateur" : "Explorer tabs"}>
     {controller.tabs.map((tab) => {
       const name = getNodeById(controller.nodes, tab.folderId)?.name ?? (fr ? "Accueil" : "Home");
       const active = tab.id === controller.activeTabId;
-      return <div className="wd-ex-tab" key={tab.id} data-active={active}>
+      const closing = closingIds.includes(tab.id);
+      return <div className="wd-ex-tab" key={tab.id} data-active={active} data-closing={closing ? "true" : "false"} aria-hidden={closing || undefined} inert={closing || undefined}>
         <button type="button" className="wd-ex-tab-main" role="tab" aria-selected={active} title={name} onPointerDown={(event) => event.stopPropagation()} onClick={() => controller.selectTab(tab.id)}><Folder size={13} className="wd-ex-tab-ico" aria-hidden="true" /><span className="wd-ex-tab-label">{name}</span></button>
-        <button type="button" className="wd-ex-tab-close" aria-label={fr ? "Fermer l'onglet" : "Close tab"} onPointerDown={(event) => event.stopPropagation()} onClick={() => controller.closeTab(tab.id)}><X size={11} /></button>
+        <button type="button" className="wd-ex-tab-close" aria-label={fr ? "Fermer l'onglet" : "Close tab"} onPointerDown={(event) => event.stopPropagation()} onClick={() => handleCloseTab(tab.id)}><X size={11} /></button>
       </div>;
     })}
     <button type="button" className="wd-ex-tab-new" aria-label={fr ? "Nouvel onglet" : "New tab"} onPointerDown={(event) => event.stopPropagation()} onClick={controller.newTab}><Plus size={14} /></button>
@@ -75,11 +118,15 @@ export function WindowsExplorerApp({ controller, lang, onOpenUrl }: { controller
   const navRef = useRef<HTMLElement | null>(null);
   const deleteByIdRef = useRef(controller.deleteNodeById); deleteByIdRef.current = controller.deleteNodeById;
   const pendingDeleteRef = useRef<{ id: string; timer: number } | null>(null);
+  const popRoving = useRovingHighlight('[role="menuitem"]');
+  const { clear: clearPopRoving } = popRoving;
+  const segLens = useTravelLens(viewMode, String(previewOpen));
 
   const selected = selectedId ? getNodeById(nodes, selectedId) ?? null : null;
   const selectedVisible = selected && visible.some((node) => node.id === selected.id) ? selected : null;
   const previewNode = paneShown && selectedVisible?.kind === "file" ? selectedVisible : null;
   const paneOpen = paneShown && Boolean(previewNode);
+  const paneRendered = paneOpen || paneMounted;
   const shownNode = paneOpen ? previewNode : (paneMounted ? cachedPreview : null);
   const crumbs = getBreadcrumbs(nodes, currentFolderId), section = sectionFor(nodes, currentFolderId);
   const grouped = currentFolderId === "home" && !search.trim() && viewMode === "icons" && !previewOpen;
@@ -87,7 +134,12 @@ export function WindowsExplorerApp({ controller, lang, onOpenUrl }: { controller
   useEffect(() => { if (previewNode) setCachedPreview(previewNode); }, [previewNode]);
   useEffect(() => { setRenamingId(null); }, [currentFolderId, controller.activeTabId, controller.navSeq]);
   useEffect(() => { if (paneShown && selectedVisible?.kind !== "file") setPaneShown(false); }, [paneShown, selectedVisible, setPaneShown]);
-  useEffect(() => { if (paneOpen) { setPaneMounted(true); return; } const timer = window.setTimeout(() => setPaneMounted(false), 250); return () => window.clearTimeout(timer); }, [paneOpen]);
+  useEffect(() => {
+    if (paneOpen) { setPaneMounted(true); return; }
+    const timer = window.setTimeout(() => setPaneMounted(false), PANE_EXIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [paneOpen]);
+  useEffect(() => { if (!menuOpen) clearPopRoving(); }, [menuOpen, clearPopRoving]);
   useEffect(() => () => { if (pendingDeleteRef.current) { window.clearTimeout(pendingDeleteRef.current.timer); pendingDeleteRef.current = null; } }, []);
   useEffect(() => { navRef.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: "nearest", inline: "center" }); }, [section]);
   useEffect(() => {
@@ -129,19 +181,19 @@ export function WindowsExplorerApp({ controller, lang, onOpenUrl }: { controller
   const removable = Boolean(selected && selected.parentId && selected.parentId !== "thispc" && selected.id !== "trash");
   const copyable = Boolean(selectedId && selected?.parentId !== "thispc" && section !== "trash"), canPaste = controller.hasClipboard && section !== "trash";
   const tile = (node: DesktopFileNode, index: number) => (
-    <button type="button" key={node.id} className="wd-ex-tile" data-selected={selectedId === node.id} data-deleting={deletingId === node.id} style={varStyle(index)} title={node.name} {...tileProps(node)}>
+    <button type="button" key={node.id} className="wd-ex-tile" data-selected={selectedId === node.id} data-deleting={deletingId === node.id} data-renaming={renamingId === node.id ? "true" : undefined} style={varStyle(index)} title={node.name} {...tileProps(node)}>
       <span className="wd-ex-tile-glyph"><NodeGlyph node={node} size={46} /></span>
       {renamingId === node.id ? <RenameField initial={node.name} label={fr ? "Renommer" : "Rename"} onCommit={(v) => commitRename(node.id, v)} /> : <span className="wd-ex-tile-name">{node.name}</span>}
     </button>
   );
   const card = (node: DesktopFileNode, index: number) => (
-    <button type="button" key={node.id} className="wd-ex-card" data-selected={selectedId === node.id} data-deleting={deletingId === node.id} style={varStyle(index)} title={node.name} {...tileProps(node)}>
+    <button type="button" key={node.id} className="wd-ex-card" data-selected={selectedId === node.id} data-deleting={deletingId === node.id} data-renaming={renamingId === node.id ? "true" : undefined} style={varStyle(index)} title={node.name} {...tileProps(node)}>
       <span className="wd-ex-card-thumb">{node.kind === "folder" ? <span className="wd-ex-card-folder"><FolderGlyph size={62} /></span> : <ExplorerCardThumb node={node} />}</span>
       {renamingId === node.id ? <RenameField initial={node.name} label={fr ? "Renommer" : "Rename"} onCommit={(v) => commitRename(node.id, v)} /> : <span className="wd-ex-card-name">{node.name}</span>}
     </button>
   );
   const row = (node: DesktopFileNode, index: number) => (
-    <button type="button" key={node.id} className="wd-ex-drow" data-selected={selectedId === node.id} data-deleting={deletingId === node.id} style={varStyle(index)} title={node.name} {...tileProps(node)}>
+    <button type="button" key={node.id} className="wd-ex-drow" data-selected={selectedId === node.id} data-deleting={deletingId === node.id} data-renaming={renamingId === node.id ? "true" : undefined} style={varStyle(index)} title={node.name} {...tileProps(node)}>
       <span className="wd-ex-dname"><NodeGlyph node={node} size={17} />{renamingId === node.id ? <RenameField initial={node.name} label={fr ? "Renommer" : "Rename"} onCommit={(v) => commitRename(node.id, v)} /> : <span className="wd-ex-ellipsis">{node.name}</span>}</span>
       <span className="wd-ex-num">{node.modified}</span><span className="wd-ex-ellipsis wd-ex-dim">{fileTypeLabel(node, lang)}</span><span className="wd-ex-num">{node.sizeLabel ?? "—"}</span>
     </button>
@@ -161,7 +213,8 @@ export function WindowsExplorerApp({ controller, lang, onOpenUrl }: { controller
       <div className="wd-ex-cmd">
         <div className="wd-ex-new" ref={menuRef} onKeyDown={(event) => { if (event.key === "Escape" && menuOpen) { event.stopPropagation(); setMenuOpen(false); } }}>
           <button type="button" className="wd-ex-btn wd-ex-newbtn" disabled={section === "trash"} aria-expanded={menuOpen} aria-haspopup="menu" onClick={() => setMenuOpen((open) => !open)}><Plus size={15} /><span>{fr ? "Nouveau" : "New"}</span><ChevronDown size={11} className="wd-ex-chev" data-open={menuOpen} /></button>
-          <div className="wd-ex-pop" role="menu" data-open={menuOpen} inert={!menuOpen}>
+          <div ref={popRoving.containerRef} className="wd-ex-pop" role="menu" data-open={menuOpen} inert={!menuOpen} onPointerMove={popRoving.onPointerMove} onPointerLeave={popRoving.onPointerLeave} onFocusCapture={popRoving.onFocusCapture} onBlurCapture={popRoving.onBlurCapture}>
+            <RovingPill style={popRoving.pillStyle} className="wd-ex-pop-pill" />
             <button type="button" role="menuitem" onClick={() => { controller.createItem("folder"); setMenuOpen(false); }}><Folder size={15} />{fr ? "Dossier" : "Folder"}</button>
             <button type="button" role="menuitem" onClick={() => { controller.createItem("file", "txt"); setMenuOpen(false); }}><FileText size={15} />{fr ? "Document texte (.txt)" : "Text document (.txt)"}</button>
             <button type="button" role="menuitem" onClick={() => { controller.createItem("file", "md"); setMenuOpen(false); }}><FileText size={15} />{fr ? "Note Markdown (.md)" : "Markdown note (.md)"}</button>
@@ -175,14 +228,15 @@ export function WindowsExplorerApp({ controller, lang, onOpenUrl }: { controller
           <button type="button" className="wd-ex-btn" disabled={!removable} onClick={() => scheduleDelete(selectedId)} aria-label={fr ? "Supprimer" : "Delete"} title={fr ? "Supprimer" : "Delete"}><Trash2 size={14} /><span>{fr ? "Supprimer" : "Delete"}</span></button>
         </div>
         <div className="wd-ex-cmd-right">
-          <div className="wd-ex-seg" role="group" aria-label={fr ? "Mode d'affichage" : "View mode"}>
-            <button type="button" data-active={!previewOpen && viewMode === "icons"} aria-pressed={!previewOpen && viewMode === "icons"} aria-label={fr ? "Grandes icônes" : "Large icons"} title={fr ? "Grandes icônes" : "Large icons"} onClick={() => { controller.setViewMode("icons"); controller.setPreviewOpen(false); }}><LayoutGrid size={14} /></button>
-            <button type="button" data-active={!previewOpen && viewMode === "details"} aria-pressed={!previewOpen && viewMode === "details"} aria-label={fr ? "Détails" : "Details"} title={fr ? "Détails" : "Details"} onClick={() => { controller.setViewMode("details"); controller.setPreviewOpen(false); }}><List size={14} /></button>
+          <div ref={segLens.containerRef} className="wd-ex-seg forma-lens-group" data-lens={segLens.lensStyle ? "true" : "false"} role="group" aria-label={fr ? "Mode d'affichage" : "View mode"}>
+            {segLens.lensStyle && <span aria-hidden="true" className="wd-ex-seg-lens forma-travel-lens" data-hidden={previewOpen ? "true" : "false"} style={segLens.lensStyle} />}
+            <button ref={segLens.setItemRef("icons")} type="button" data-active={!previewOpen && viewMode === "icons"} aria-pressed={!previewOpen && viewMode === "icons"} aria-label={fr ? "Grandes icônes" : "Large icons"} title={fr ? "Grandes icônes" : "Large icons"} onClick={() => { controller.setViewMode("icons"); controller.setPreviewOpen(false); }}><LayoutGrid size={14} /></button>
+            <button ref={segLens.setItemRef("details")} type="button" data-active={!previewOpen && viewMode === "details"} aria-pressed={!previewOpen && viewMode === "details"} aria-label={fr ? "Détails" : "Details"} title={fr ? "Détails" : "Details"} onClick={() => { controller.setViewMode("details"); controller.setPreviewOpen(false); }}><List size={14} /></button>
           </div>
           <PreviewSwitch on={previewOpen} label={fr ? "Prévisualisation" : "Preview"} title={fr ? "Afficher les aperçus réels des fichiers" : "Show real file previews"} onToggle={() => controller.setPreviewOpen(!previewOpen)} />
         </div>
       </div>
-      <div className="wd-ex-workspace" data-preview={previewOpen ? "true" : "false"}>
+      <div className="wd-ex-workspace" data-preview={previewOpen ? "true" : "false"} data-pane={paneOpen ? "open" : "closed"}>
         <aside className="wd-ex-nav" ref={navRef} aria-label={fr ? "Volet de navigation" : "Navigation pane"}>
           {navIndex >= 0 && <span className="wd-ex-nav-pill" style={{ transform: `translate3d(0, ${18 + navOffset}px, 0)` }} aria-hidden="true" />}
           {NAV.map((entry) => entry.icon === null ? <span key="nav-sep" className="wd-ex-nav-sep" aria-hidden="true" /> : (() => { const Icon = entry.icon; return <button type="button" key={entry.id} className="wd-ex-nav-item" data-active={section === entry.id} aria-current={section === entry.id ? "page" : undefined} onClick={() => controller.navigateTo(entry.id, "in")}><Icon size={16} className={`wd-ex-nav-ico is-${entry.id}`} aria-hidden="true" /><span>{getNodeById(nodes, entry.id)?.name ?? entry.id}</span></button>; })())}
@@ -198,7 +252,7 @@ export function WindowsExplorerApp({ controller, lang, onOpenUrl }: { controller
           </div>
         </div>
         <div className="wd-ex-preview-slot" data-open={paneOpen ? "true" : "false"} aria-hidden={!paneOpen} inert={!paneOpen}>
-          {paneMounted && shownNode && <ExplorerPreviewPane node={shownNode} lang={lang} onClose={() => setPaneShown(false)} onOpenUrl={onOpenUrl} onUpdateContent={controller.updateContent} />}
+          {paneRendered && shownNode && <ExplorerPreviewPane node={shownNode} lang={lang} open={paneOpen} onClose={() => setPaneShown(false)} onOpenUrl={onOpenUrl} onUpdateContent={controller.updateContent} />}
         </div>
       </div>
       <div className="wd-ex-status"><span>{visible.length} {fr ? (visible.length > 1 ? "éléments" : "élément") : (visible.length === 1 ? "item" : "items")}</span>{selected && <span className="wd-ex-status-sel">{fr ? "1 élément sélectionné" : "1 item selected"}</span>}</div>

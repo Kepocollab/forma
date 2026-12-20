@@ -42,6 +42,8 @@
 }
 .fc-mention-contents { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
 .fc-mention-body { flex: 1; min-height: 0; padding: 4px 5px; overscroll-behavior: contain; overflow: auto; }
+.fc-mention-menu .forma-roving-pill { border-radius: 11px; z-index: 0; }
+.fc-mention-body > :not(.forma-roving-pill) { position: relative; z-index: 1; }
 .fc-mention-body > .fc-mention-row { min-height: 44px; font-weight: 570; }
 .fc-mention-date { flex: none; color: var(--fg-muted); font-size: 12px; }
 .fc-mention-fact {
@@ -70,6 +72,11 @@
 .fc-mention-fact-copy strong { justify-self: end; min-width: 0; white-space: pre-wrap; font-weight: 660; }
 .fc-mention-fact-copy small { grid-column: 1 / -1; color: var(--fg-muted); font-size: 12px; }
 .fc-mention-message { margin: 3px 7px 6px; padding-block: 5px; color: var(--fg-muted); font-size: 13px; line-height: 1.4; }
+.fc-mention-empty { animation: fc-mention-empty-in 220ms var(--ease-morph) backwards; }
+@keyframes fc-mention-empty-in {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
 .fc-mention-refresh { display: block; min-height: 44px; color: var(--fg); font-size: 13px; text-decoration: underline; text-underline-offset: .18em; }
 .fc-mention-foot { flex: none; display: flex; justify-content: flex-end; padding: 6px 8px; border-block-start: 1px solid var(--line); }
 .fc-mention-menu button:focus-visible {
@@ -86,7 +93,7 @@
   box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--focus-ring-edge);
 }
 @media (hover:hover) {
-  .fc-mention-icon:hover, .fc-mention-row:hover, .fc-mention-fact:hover { background: var(--surface-hover); }
+  .fc-mention-icon:hover { background: var(--surface-hover); }
 }
 
 .fc-source-chip.fc-workspace-fact-chip {
@@ -138,4 +145,10 @@
 .fc-mention-fact [data-testid="workspace-fact-problem"] {
   border-inline-start: 1px solid var(--line-strong);
   padding-inline-start: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fc-mention-menu, .fc-mention-empty, .fm-preview { animation: none !important; }
+  .fc-mention-menu, .fc-mention-icon, .fc-mention-row, .fc-mention-fact,
+  .fc-mention-refresh, .fc-mention-menu .forma-roving-pill { transition: none !important; }
+  .fc-mention-menu :active, .fc-mention-fact:active, .fc-mention-row:active { transform: none !important; }
 }

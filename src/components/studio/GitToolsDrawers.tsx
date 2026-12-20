@@ -1,13 +1,15 @@
 import { ExternalLink, FolderPlus, Loader2, Lock, RotateCw } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { LiquidTime } from "@/openui/components/outils/temps/LiquidTime";
 import { GitHubIcon } from "./GitBrandIcons";
+import { GridRevealRow } from "./GridRevealRow";
 import type { GitHubConnectionStatus, GitHubUserRepo } from "@/engine/gitBridgeClient";
 import type { LocalGitRepo } from "@/engine/gitDiscoveryClient";
 
 const SOFT = "forma-press forma-focus-glow inline-flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[12px] font-medium text-[var(--fg)] transition-colors duration-150 hover:bg-[var(--surface-hover)] disabled:opacity-40";
 const PRIMARY = "forma-press forma-focus-glow inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-[12px] font-medium text-[var(--accent-fg)] transition-opacity duration-150 disabled:cursor-not-allowed disabled:opacity-40";
-const PANEL = "gt-anim-panel mx-1.5 mt-2 mb-2.5 flex flex-col gap-2.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface-alt)] p-3";
+const PANEL = "gt-anim-panel mx-1.5 mt-2 mb-2.5 flex flex-col rounded-[12px] border border-[var(--line)] bg-[var(--surface-alt)] p-3";
 const ROW = "forma-field-flat flex h-8 min-w-0 flex-1 items-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 transition-colors duration-150";
 const INPUT = "w-full min-w-0 border-0 bg-transparent text-[12.5px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]";
 const NOTE = "min-w-0 text-[12px] leading-snug text-[var(--fg-muted)]";
@@ -36,27 +38,6 @@ function RovingGroup({
       {children}
     </div>
   );
-}
-
-const prefersReduced = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-
-/** Smoothly morphs container height via WAAPI whenever drawer view/list content changes. */
-function useSmoothHeight(ref: RefObject<HTMLDivElement | null>, depKey: string): void {
-  const prevH = useRef<number | null>(null);
-  const animRef = useRef<Animation | null>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const nextH = el.scrollHeight;
-    const fromH = prevH.current;
-    prevH.current = nextH;
-    if (fromH === null || Math.abs(fromH - nextH) < 2 || prefersReduced() || typeof el.animate !== "function") return;
-    animRef.current?.cancel();
-    animRef.current = el.animate(
-      [{ height: `${fromH}px` }, { height: `${nextH}px` }],
-      { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-    );
-  }, [ref, depKey]);
 }
 
 export interface DeviceFlowState { readonly userCode: string; readonly verificationUri: string; }
@@ -95,10 +76,10 @@ export function GitHubDrawer({
   onManualChange, onToggleManual, onOneClickConnect, onSwitchAccount, onManualSubmit, onDisconnect, onPickRepo,
   onTryDemo, onOpenDemoRepo, onExitDemo,
 }: GitHubDrawerProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const lastErrorRef = useRef<string | null>(null);
+  if (error) lastErrorRef.current = error;
   const viewKey = gh?.connected ? "connected" : demoActive ? "demo" : device ? "device" : "signin";
-  useSmoothHeight(panelRef, `${active}:${viewKey}:${repos.length}:${showManual}:${Boolean(error)}`);
   useEffect(() => {
     if (active && showManual && !gh?.connected) {
       const id = window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 120);
@@ -107,7 +88,7 @@ export function GitHubDrawer({
   }, [active, showManual, gh?.connected]);
 
   return (
-    <div ref={panelRef} className={PANEL} data-testid={active ? "git-tools-github-panel" : undefined}>
+    <div className={PANEL} data-testid={active ? "git-tools-github-panel" : undefined}>
       <div key={viewKey} className="gt-view-swap flex flex-col gap-2.5">
         {gh?.connected ? (
           <>
@@ -167,27 +148,29 @@ export function GitHubDrawer({
               {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <GitHubIcon size={15} />}
               <span>{busy ? (fr ? "Connexion…" : "Connecting…") : (fr ? "Se connecter avec GitHub" : "Sign in with GitHub")}</span>
             </button>
-            <div className="gt-sub-drawer" data-open={showManual ? "true" : "false"} aria-hidden={!showManual} inert={!showManual ? true : undefined}>
-              <div className="gt-sub-inner">
-                <form className="flex items-center gap-1.5 pt-0.5" onSubmit={(e) => { e.preventDefault(); onManualSubmit(); }}>
+            <div className="flex flex-col">
+              <GridRevealRow open={showManual} innerClassName="py-0.5">
+                <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); onManualSubmit(); }}>
                   <label className={ROW}>
                     <input ref={inputRef} value={manualName} disabled={!active || !showManual} onChange={(e) => onManualChange(e.target.value)} autoComplete="off" spellCheck={false}
                       placeholder={fr ? "Pseudo ou owner/repo…" : "Username or owner/repo…"} aria-label={fr ? "Pseudo GitHub ou dépôt" : "GitHub username or repo"} className={INPUT} />
                   </label>
                   <button type="submit" disabled={!active || busy || !manualName.trim()} className={PRIMARY}>{fr ? "Valider" : "Save"}</button>
                 </form>
-              </div>
+              </GridRevealRow>
+              <GridRevealRow open={!showManual} innerClassName="py-0.5">
+                <button type="button" disabled={!active || busy || showManual} onClick={onToggleManual}
+                  className="forma-press forma-focus-glow self-start rounded px-0.5 text-[12px] text-[var(--fg-muted)] transition-colors hover:text-[var(--fg)]">
+                  {fr ? "Autre compte / dépôt public" : "Other account / public repo"}
+                </button>
+              </GridRevealRow>
             </div>
-            {!showManual && (
-              <button type="button" disabled={!active || busy} onClick={onToggleManual}
-                className="forma-press forma-focus-glow self-start rounded px-0.5 text-[12px] text-[var(--fg-muted)] transition-colors hover:text-[var(--fg)]">
-                {fr ? "Autre compte / dépôt public" : "Other account / public repo"}
-              </button>
-            )}
           </>
         )}
       </div>
-      {error && <span role="alert" className={NOTE}>{error}</span>}
+      <GridRevealRow open={Boolean(error)} innerClassName="pt-2">
+        <span role={error ? "alert" : undefined} className={`block ${NOTE}`}>{error ?? lastErrorRef.current}</span>
+      </GridRevealRow>
     </div>
   );
 }
@@ -213,9 +196,9 @@ export function GitLocalDrawer({
 }: GitLocalDrawerProps) {
   const [adding, setAdding] = useState(false);
   const [customPath, setCustomPath] = useState("");
-  const panelRef = useRef<HTMLDivElement>(null);
   const pathRef = useRef<HTMLInputElement>(null);
-  useSmoothHeight(panelRef, `${active}:${unavailable}:${repos.length}:${connected}:${adding}:${Boolean(error)}`);
+  const lastErrorRef = useRef<string | null>(null);
+  if (error) lastErrorRef.current = error;
   useEffect(() => {
     if (active && adding) {
       const id = window.setTimeout(() => pathRef.current?.focus({ preventScroll: true }), 120);
@@ -224,10 +207,10 @@ export function GitLocalDrawer({
   }, [active, adding]);
 
   return (
-    <div ref={panelRef} className={PANEL} data-testid={active ? "git-tools-git-panel" : undefined}>
+    <div className={PANEL} data-testid={active ? "git-tools-git-panel" : undefined}>
       {unavailable ? (
         connected ? (
-          <>
+          <div className="flex flex-col gap-2.5">
             <button type="button" disabled={!active} onClick={(e) => onOpenDemoGit(e.currentTarget)} className={`${REPO_ROW} gt-repo-selected w-full font-medium`}>
               <span className="truncate">portfolio-site</span>
               <span className="gt-git-branch shrink-0">main · 2</span>
@@ -236,7 +219,7 @@ export function GitLocalDrawer({
               <button type="button" data-testid="git-demo-open" disabled={!active} onClick={(e) => onOpenDemoGit(e.currentTarget)} className="gt-action-btn forma-focus-glow">{fr ? "Ouvrir Commit Box" : "Open Commit Box"}</button>
               <button type="button" disabled={!active} onClick={onDisconnect} className="gt-action-btn forma-focus-glow">{fr ? "Quitter" : "Exit"}</button>
             </RovingGroup>
-          </>
+          </div>
         ) : (
           <button type="button" data-testid="git-demo-btn" disabled={!active} onClick={(e) => onTryDemo(e.currentTarget)} className={`${PRIMARY} w-full`}>
             <span>{fr ? "Essayer avec des données démo" : "Try with demo data"}</span>
@@ -244,45 +227,48 @@ export function GitLocalDrawer({
         )
       ) : (
         <>
-          <div className="gt-git-head">
-            <strong className="gt-git-repo">
-              {loading && repos.length === 0
-                ? (fr ? "Recherche…" : "Scanning…")
-                : fr ? `${repos.length} ${repos.length > 1 ? "dépôts" : "dépôt"}` : `${repos.length} ${repos.length === 1 ? "repo" : "repos"}`}
-            </strong>
-            {connected && (
-              <button type="button" disabled={!active} onClick={onDisconnect} className={SOFT}>{fr ? "Déconnecter" : "Disconnect"}</button>
-            )}
-          </div>
-          {repos.length > 0 ? (
-            <RovingGroup active={active} selector=".gt-repo-row:not(:disabled)" role="listbox" ariaLabel={fr ? "Dépôts Git du PC" : "Local Git repos"} className="flex max-h-[196px] flex-col gap-1 overflow-y-auto">
-              {repos.map((repo) => (
-                <button key={repo.path} type="button" role="option" aria-selected={repo.active && connected} disabled={!active}
-                  title={repo.displayPath} onClick={() => onSelectRepo(repo)}
-                  className={`${REPO_ROW}${repo.active && connected ? " gt-repo-selected font-medium" : ""}`}>
-                  <span className="min-w-0 truncate">{repo.name}</span>
-                  <span className="gt-git-branch shrink-0">
-                    {repo.branch}{repo.dirtyCount > 0 ? ` · ${repo.dirtyCount}` : ""}
-                  </span>
-                </button>
-              ))}
-            </RovingGroup>
-          ) : !loading ? (
-            <span className={NOTE}>{fr ? "Aucun dépôt Git détecté sur le PC." : "No local Git repository found."}</span>
-          ) : null}
-          <div className="gt-sub-drawer" data-open={adding ? "true" : "false"} aria-hidden={!adding} inert={!adding ? true : undefined}>
-            <div className="gt-sub-inner">
-              <form className="flex items-center gap-1.5 pb-1" onSubmit={(e) => { e.preventDefault(); if (customPath.trim()) { onSelectCustomPath(customPath.trim()); setCustomPath(""); setAdding(false); } }}>
-                <label className={ROW}>
-                  <input ref={pathRef} value={customPath} disabled={!active || !adding} onChange={(e) => setCustomPath(e.target.value)} autoComplete="off" spellCheck={false}
-                    placeholder={fr ? "~/mon-projet…" : "~/my-project…"} aria-label={fr ? "Chemin du dépôt Git" : "Git folder path"} className={INPUT} />
-                </label>
-                <button type="submit" disabled={!active || !customPath.trim()} className={PRIMARY}>{fr ? "OK" : "Add"}</button>
-              </form>
+          <div className="flex flex-col gap-2.5">
+            <div className="gt-git-head">
+              <strong className="gt-git-repo">
+                {loading && repos.length === 0 ? (fr ? "Recherche…" : "Scanning…") : (
+                  <><LiquidTime text={String(repos.length)} running={false} done={false} /> {fr ? (repos.length > 1 ? "dépôts" : "dépôt") : (repos.length === 1 ? "repo" : "repos")}</>
+                )}
+              </strong>
+              {connected && (
+                <button type="button" disabled={!active} onClick={onDisconnect} className={SOFT}>{fr ? "Déconnecter" : "Disconnect"}</button>
+              )}
             </div>
+            {repos.length > 0 ? (
+              <RovingGroup active={active} selector=".gt-repo-row:not(:disabled)" role="listbox" ariaLabel={fr ? "Dépôts Git du PC" : "Local Git repos"} className="flex max-h-[196px] flex-col gap-1 overflow-y-auto">
+                {repos.map((repo) => (
+                  <button key={repo.path} type="button" role="option" aria-selected={repo.active && connected} disabled={!active}
+                    title={repo.displayPath} onClick={() => onSelectRepo(repo)}
+                    className={`${REPO_ROW}${repo.active && connected ? " gt-repo-selected font-medium" : ""}`}>
+                    <span className="min-w-0 truncate">{repo.name}</span>
+                    <span className="gt-git-branch shrink-0">
+                      {repo.branch}{repo.dirtyCount > 0 ? ` · ${repo.dirtyCount}` : ""}
+                    </span>
+                  </button>
+                ))}
+              </RovingGroup>
+            ) : null}
           </div>
-          {error && <span role="alert" className={NOTE}>{error}</span>}
-          <RovingGroup active={active} selector=".gt-action-btn:not(:disabled)" className="gt-git-actions">
+          <GridRevealRow open={repos.length === 0 && !loading} innerClassName="pt-2.5">
+            <span className={`block ${NOTE}`}>{fr ? "Aucun dépôt Git détecté sur le PC." : "No local Git repository found."}</span>
+          </GridRevealRow>
+          <GridRevealRow open={adding} innerClassName="pt-2.5 pb-0.5">
+            <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); if (customPath.trim()) { onSelectCustomPath(customPath.trim()); setCustomPath(""); setAdding(false); } }}>
+              <label className={ROW}>
+                <input ref={pathRef} value={customPath} disabled={!active || !adding} onChange={(e) => setCustomPath(e.target.value)} autoComplete="off" spellCheck={false}
+                  placeholder={fr ? "~/mon-projet…" : "~/my-project…"} aria-label={fr ? "Chemin du dépôt Git" : "Git folder path"} className={INPUT} />
+              </label>
+              <button type="submit" disabled={!active || !customPath.trim()} className={PRIMARY}>{fr ? "OK" : "Add"}</button>
+            </form>
+          </GridRevealRow>
+          <GridRevealRow open={Boolean(error)} innerClassName="pt-2">
+            <span role={error ? "alert" : undefined} className={`block ${NOTE}`}>{error ?? lastErrorRef.current}</span>
+          </GridRevealRow>
+          <RovingGroup active={active} selector=".gt-action-btn:not(:disabled)" className="gt-git-actions mt-2.5">
             <button type="button" data-testid="git-add-folder" disabled={!active} onClick={() => setAdding((v) => !v)} className="gt-action-btn forma-focus-glow">
               <FolderPlus size={12.5} strokeWidth={2} aria-hidden="true" />
               <span>{adding ? (fr ? "Annuler" : "Cancel") : (fr ? "Autre dossier" : "Other folder")}</span>

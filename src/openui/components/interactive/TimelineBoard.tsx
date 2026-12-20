@@ -1,12 +1,14 @@
-import { useCallback, useLayoutEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { Plus, X } from "lucide-react";
 import { z } from "zod";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { useTravelLens } from "@/hooks/useTravelLens";
 import { useFormaHost } from "../../hostContext";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import { CheckGlyph } from "./CheckGlyph";
+import { LiquidValue, useListFlip } from "./interactiveMotion";
 import { parseTimelineStored, TimelineContext, useTimeline, type TimelineEntry, type TimelineState } from "./timelineContext";
 import { useImmediateInstrumentField } from "./useImmediateInstrumentField";
 
@@ -19,37 +21,35 @@ function useLang(): "fr" | "en" {
   return useFormaHost()?.lang ?? (typeof document !== "undefined" && /^fr(?:-|$)/i.test(document.documentElement.lang) ? "fr" : "en");
 }
 
-function TimelineRowView({ phase, title, windowLabel, note, done, readOnly, onToggle, bindAttrs }: {
-  phase: string; title: string; windowLabel: string; note?: string; done: boolean; readOnly: boolean;
-  onToggle: () => void; bindAttrs?: Record<string, string | undefined>;
+function TimelineRowView({ id, phase, title, windowLabel, note, done, readOnly, visible = true, isCustom = false, onToggle, bindAttrs }: {
+  id: string; phase: string; title: string; windowLabel: string; note?: string; done: boolean; readOnly: boolean;
+  visible?: boolean; isCustom?: boolean; onToggle: () => void; bindAttrs?: Record<string, string | undefined>;
 }) {
   const wave = useOpticalWave("positive");
   const noteText = shortNote(note);
   return (
-    <div {...(bindAttrs ?? {})} className="forma-wave-row forma-row-hover group flex w-full min-w-0 items-center gap-2 px-3.5 py-2.5 transition-colors duration-[180ms] motion-reduce:transition-none [@media(hover:hover)]:hover:bg-[var(--surface-hover)]">
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={done}
-        disabled={readOnly}
-        onPointerDown={wave.onPointerDown}
-        onClick={(event) => { wave.trigger(event, !done ? "positive" : "signal"); onToggle(); }}
-        className="forma-focus-glow flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-3 text-left disabled:cursor-default"
-      >
-        <CheckGlyph checked={done} shape="circle" className="mt-0.5" />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="flex flex-wrap items-center gap-2 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
-            <span>{phase}</span>
-            {windowLabel ? <span className="tabular-nums opacity-80">{windowLabel}</span> : null}
-          </span>
-          <span className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
-            <span className={`min-w-0 flex-1 text-[13px] leading-5 [overflow-wrap:anywhere] transition-colors duration-200 motion-reduce:transition-none ${done ? "text-[var(--fg-muted)]" : "text-[var(--fg)]"}`}>
-              <span data-done={done ? "true" : "false"} className="forma-strike-text w-fit max-w-full">{title}</span>
+    <div data-timeline-id={id} data-open={visible ? "true" : "false"} aria-hidden={!visible || undefined} inert={!visible || undefined} className="forma-liquid-expand">
+      <div className="forma-liquid-inner">
+        <div {...(bindAttrs ?? {})} className={`forma-wave-row forma-row-hover group flex w-full min-w-0 items-center gap-2 border-t border-[color:var(--line)] px-3.5 py-2.5 transition-colors duration-[180ms] motion-reduce:transition-none [@media(hover:hover)]:hover:bg-[var(--surface-hover)]${isCustom ? " forma-reveal" : ""}`}>
+          <button type="button" role="checkbox" aria-checked={done} tabIndex={visible ? 0 : -1} disabled={readOnly || !visible}
+            onPointerDown={wave.onPointerDown} onClick={(event) => { wave.trigger(event, !done ? "positive" : "signal"); onToggle(); }}
+            className="forma-focus-glow flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-3 text-left disabled:cursor-default">
+            <CheckGlyph checked={done} shape="circle" className="mt-0.5" />
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex flex-wrap items-center gap-2 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
+                <span>{phase}</span>
+                {windowLabel ? <span className="tabular-nums opacity-80">{windowLabel}</span> : null}
+              </span>
+              <span className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+                <span className={`min-w-0 flex-1 text-[13px] leading-5 [overflow-wrap:anywhere] transition-colors duration-200 motion-reduce:transition-none ${done ? "text-[var(--fg-muted)]" : "text-[var(--fg)]"}`}>
+                  <span data-done={done ? "true" : "false"} className="forma-strike-text w-fit max-w-full">{title}</span>
+                </span>
+                {noteText ? <span title={noteText} className="text-[12px] leading-4 text-[var(--fg-muted)] sm:max-w-[42%] sm:shrink-0 sm:truncate sm:text-right">{noteText}</span> : null}
+              </span>
             </span>
-            {noteText ? <span title={noteText} className="text-[12px] leading-4 text-[var(--fg-muted)] sm:max-w-[42%] sm:shrink-0 sm:truncate sm:text-right">{noteText}</span> : null}
-          </span>
-        </span>
-      </button>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -75,18 +75,11 @@ export const TimelineItem = defineComponent({
     const rem = ctx?.removeItem;
     useLayoutEffect(() => () => rem?.(props.id), [props.id, rem]);
     useLayoutEffect(() => { reg?.({ id: props.id, phase: props.phase, window: props.window, done }); }, [reg, props.id, props.phase, props.window, done]);
-    if (ctx && ctx.activeFilter !== "All" && ctx.activeFilter !== props.phase) return null;
+    const visible = !ctx || ctx.activeFilter === "All" || ctx.activeFilter === props.phase;
     return (
-      <TimelineRowView
-        phase={props.phase}
-        title={ctx?.renamed[props.id] ?? props.title}
-        windowLabel={props.window}
-        note={props.note}
-        done={done}
-        readOnly={readOnly}
-        onToggle={() => field.setValue(!done)}
-        bindAttrs={bindSource ? (bindSource() as Record<string, string | undefined>) : undefined}
-      />
+      <TimelineRowView id={props.id} phase={props.phase} title={ctx?.renamed[props.id] ?? props.title} windowLabel={props.window}
+        note={props.note} done={done} readOnly={readOnly} visible={visible} onToggle={() => field.setValue(!done)}
+        bindAttrs={bindSource ? (bindSource() as Record<string, string | undefined>) : undefined} />
     );
   },
 });
@@ -152,6 +145,12 @@ export const TimelineBoard = defineComponent({
     const options = useMemo(() => ["All", ...phases], [phases]);
     const activeFilter = typeof field.value === "string" && options.includes(field.value) ? field.value : "All";
     const lens = useTravelLens(activeFilter, options.join("|"));
+    const roving = useRovingHighlight('[role="radio"]');
+    const listRef = useRef<HTMLDivElement | null>(null);
+    const setFilterRef = useCallback((el: HTMLDivElement | null) => {
+      lens.containerRef.current = el;
+      roving.containerRef.current = el;
+    }, [lens.containerRef, roving.containerRef]);
 
     const filterKeys = (event: KeyboardEvent<HTMLDivElement>) => {
       if (options.length === 0) return;
@@ -183,7 +182,8 @@ export const TimelineBoard = defineComponent({
       setAdding(false);
     };
 
-    const visibleCustom = customItems.filter((item) => activeFilter === "All" || item.phase === activeFilter);
+    const flipKey = `${activeFilter}::${entries.map((item) => item.id).join("|")}::${customItems.map((item) => item.id).join("|")}`;
+    useListFlip(listRef, flipKey, "[data-timeline-id]", "timelineId", 260);
     const doneCount = entries.filter((item) => item.done).length + customItems.filter((item) => item.done).length;
     const totalCount = entries.length + customItems.length;
     const ratio = totalCount > 0 ? Math.min(1, Math.max(0, doneCount / totalCount)) : 0;
@@ -199,7 +199,9 @@ export const TimelineBoard = defineComponent({
           <div className="flex items-center justify-between gap-3 px-0.5">
             <div className="flex min-w-0 items-baseline gap-2.5">
               <h3 className="truncate font-[family-name:var(--font-display)] text-[14px] font-semibold tracking-[-0.015em] text-[var(--fg)]">{props.title}</h3>
-              <span className="shrink-0 text-[12px] font-medium tabular-nums text-[var(--fg-muted)]">{`${doneCount} / ${totalCount}`}</span>
+              <span className="shrink-0 text-[12px] font-medium tabular-nums text-[var(--fg-muted)]">
+                <LiquidValue text={`${doneCount} / ${totalCount}`} />
+              </span>
             </div>
             {!readOnly ? (
               <button type="button" aria-expanded={adding} aria-label={adding ? (fr ? "Fermer" : "Close") : (fr ? "Ajouter" : "Add")} onClick={() => setAdding((prev) => !prev)}
@@ -239,8 +241,10 @@ export const TimelineBoard = defineComponent({
             </div>
           </div>
           {phases.length > 0 ? (
-            <div ref={lens.containerRef} role="radiogroup" aria-label={fr ? "Filtrer par phase" : "Filter by phase"} onKeyDown={filterKeys}
-              className="forma-lens-group relative flex w-fit max-w-full flex-wrap gap-1 rounded-[18px] bg-[var(--surface-alt)] p-1">
+            <div ref={setFilterRef} role="radiogroup" aria-label={fr ? "Filtrer par phase" : "Filter by phase"} onKeyDown={filterKeys}
+              onPointerMove={roving.onPointerMove} onPointerLeave={roving.onPointerLeave} onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}
+              className="forma-lens-group forma-roving-host relative flex w-fit max-w-full flex-wrap gap-1 rounded-[18px] bg-[var(--surface-alt)] p-1">
+              <RovingPill style={roving.pillStyle} className="rounded-[14px]" />
               {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-[14px]" style={lens.lensStyle} /> : null}
               {options.map((option) => {
                 const active = option === activeFilter;
@@ -257,14 +261,16 @@ export const TimelineBoard = defineComponent({
             </div>
           ) : null}
         </div>
-        <div data-board-list="" className="divide-y divide-[color:var(--line)] overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
-          <TimelineContext.Provider value={value}>
-            {renderNode(props.items ?? [])}
-            {visibleCustom.map((item) => (
-              <TimelineRowView key={item.id} phase={item.phase} title={renamed[item.id] ?? item.title} windowLabel={item.window}
-                note={item.note} done={item.done} readOnly={readOnly} onToggle={() => toggleCustom(item.id)} />
-            ))}
-          </TimelineContext.Provider>
+        <div data-board-list="" className="overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
+          <div ref={listRef} className="-mt-px">
+            <TimelineContext.Provider value={value}>
+              {renderNode(props.items ?? [])}
+              {customItems.map((item) => (
+                <TimelineRowView key={item.id} id={item.id} phase={item.phase} title={renamed[item.id] ?? item.title} windowLabel={item.window}
+                  note={item.note} done={item.done} readOnly={readOnly} isCustom visible={activeFilter === "All" || item.phase === activeFilter} onToggle={() => toggleCustom(item.id)} />
+              ))}
+            </TimelineContext.Provider>
+          </div>
         </div>
       </section>
     );

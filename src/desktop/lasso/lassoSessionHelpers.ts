@@ -4,20 +4,28 @@
  */
 import { parseExpression, split, tokenize, type ASTNode } from "@openuidev/lang-core";
 import { mergeStatements } from "@openuidev/react-lang";
-import { formatLiveErrorFallback, toLiveErrorInfo } from "@/desktop/liveErrorNotice";
 import { captureNativeLassoRegion } from "@/desktop/native/lassoBridge";
 import { extractTitleFromOpenUi } from "@/engine/liveClient";
 import { sanitizeOpenUiOutput, validateOpenUiProgram } from "@/engine/liveRepair";
 import { parseFormaProgram } from "@/engine/openuiParser";
-import { containsSecretLeak, sanitizeOpenUiLiterals } from "@/engine/openuiSanitize";
-import { buildFallbackProgram } from "@/engine/outilsCatalog";
+import { sanitizeOpenUiLiterals } from "@/engine/openuiSanitize";
 import { formaLibrary } from "@/openui/library";
 import { captureLassoDomRegion } from "./lassoDomCapture";
+import { hasInteractiveOverlaySurfaceInRect } from "./lassoDomScope";
+import {
+  classifyFallback, guardLassoSecretLeak, hasUsableLassoCapture, hasUsableLassoTuple,
+  invalidOpenUiFallback, secretBlockMessage, toNativeCaptureReason, unreadableCaptureFallback,
+} from "./lassoFallbackState";
 import { computeLassoBounds, isValidLassoGesture } from "./lassoGeometry";
 import { dataUrlByteLength, sanitizeLassoBlocks } from "./lassoPrivacy";
 import type {
   LassoCropImage, LassoExtractedBlock, LassoPoint, LassoRect, LassoRegionCapture, LassoRegionTuple, LassoViewport,
 } from "./lassoTypes";
+
+export {
+  classifyFallback, guardLassoSecretLeak, hasUsableLassoCapture, hasUsableLassoTuple,
+  invalidOpenUiFallback, secretBlockMessage, unreadableCaptureFallback,
+};
 
 export const MAX_UNDO = 10;
 export const CIRCLEABLE_SEL =
@@ -42,6 +50,7 @@ export const stripImg = (r: LassoRegionCapture): LassoRegionCapture => ({
   maskedCount: r.maskedCount, privateHit: r.privateHit, sourceKind: r.sourceKind,
   ...(r.privateRects ? { privateRects: r.privateRects } : {}),
   ...(r.windowMeta ? { windowMeta: r.windowMeta } : {}),
+  ...(r.captureReason ? { captureReason: r.captureReason } : {}),
 });
 
 export const stripTuple = (t: LassoRegionTuple): LassoRegionTuple =>
@@ -59,46 +68,6 @@ export function deriveLabel(code: string, regions: LassoRegionTuple, lang: "fr" 
   return extractTitleFromOpenUi(code, fb).slice(0, 42) || fb;
 }
 
-export const secretBlockMessage = (lang: "fr" | "en"): string =>
-  (lang === "fr" ? "Sortie bloquée par sécurité." : "Output blocked for safety.");
-
-/** Guards generated OpenUI programs against accidental secret/token leaks (aligned with DesktopOpenUiOverlay). */
-export function guardLassoSecretLeak(
-  code: string,
-  lang: "fr" | "en",
-): { readonly code: string; readonly leaked: boolean } {
-  if (!containsSecretLeak(code)) return { code, leaked: false };
-  const fr = lang === "fr";
-  return {
-    code: buildFallbackProgram(fr ? "Contenu filtré" : "Filtered content", secretBlockMessage(lang), lang),
-    leaked: true,
-  };
-}
-
-export function classifyFallback(err: unknown, lang: "fr" | "en"): { code: string; msg: string } {
-  const fr = lang === "fr";
-  const info = toLiveErrorInfo(err);
-  if (info?.type === "vision_unsupported" || Boolean(info?.message && /vision_unsupported/i.test(info.message))) {
-    const msg = fr
-      ? "Le modèle actif ne lit pas les images — utilise le mode local ou un modèle Vision."
-      : "Active model does not support Vision — switch to local mode or a Vision model.";
-    return { code: buildFallbackProgram(fr ? "Vision non supportée" : "Vision unsupported", msg, lang), msg };
-  }
-  const formatted = formatLiveErrorFallback(err, lang);
-  if (formatted) {
-    const msg = info?.status === 429
-      ? (fr ? "Quota IA atteint (429)." : "AI quota reached (429).")
-      : info?.status === 401 || info?.status === 403
-        ? (fr ? "Clé IA refusée." : "AI key rejected.")
-        : (fr ? "Service IA indisponible." : "AI service unavailable.");
-    return { code: formatted, msg };
-  }
-  const msg = fr
-    ? "Génération IA interrompue — passe en mode local ou réessaie."
-    : "AI generation failed — switch to local mode or retry.";
-  return { code: buildFallbackProgram(fr ? "Génération impossible" : "Generation failed", msg, lang), msg };
-}
-
 /** Strict OpenUI validation requiring 0 parser errors, 0 unresolved references, and 0 orphaned statements (R032). */
 export function validateLassoOpenUi(rawCode: string): { readonly ok: boolean; readonly code: string; readonly errors: readonly string[] } {
   const code = sanitizeOpenUiLiterals(sanitizeOpenUiOutput(rawCode)).code;
@@ -109,14 +78,6 @@ export function validateLassoOpenUi(rawCode: string): { readonly ok: boolean; re
 export function mergeLassoPatch(baked: string, cleanPatch: string, mergedCode: string): string {
   if (mergedCode.trim()) return sanitizeOpenUiOutput(mergedCode);
   try { return mergeStatements(sanitizeOpenUiOutput(baked), cleanPatch, "root"); } catch { return ""; }
-}
-
-export function invalidOpenUiFallback(lang: "fr" | "en", destructive = false): { readonly code: string; readonly msg: string } {
-  const fr = lang === "fr";
-  const msg = destructive
-    ? (fr ? "Modification rejetée — la surface précédente a été conservée." : "Destructive edit rejected — previous surface kept.")
-    : (fr ? "Interface générée invalide — passe en mode local ou réessaie." : "Generated interface invalid — switch to local mode or retry.");
-  return { code: buildFallbackProgram(fr ? "Sortie invalide" : "Invalid output", msg, lang), msg };
 }
 
 let cachedLassoSchema: ReturnType<typeof formaLibrary.toJSONSchema> | null = null;
@@ -160,23 +121,27 @@ export async function captureRegion(
   const rect = computeLassoBounds(points);
   if (!rect) return null;
   await yieldBrowserFrame();
-  if (!isNative) return captureLassoDomRegion(rect, { regionId, points, includeImage });
+  if (!isNative || hasInteractiveOverlaySurfaceInRect(rect)) {
+    return captureLassoDomRegion(rect, { regionId, points, includeImage });
+  }
   const res = await captureNativeLassoRegion(rect);
   if (!res.ok && res.reason === "not_native") return captureLassoDomRegion(rect, { regionId, points, includeImage });
   const blocks: LassoExtractedBlock[] = res.blocks.map((b) => ({
     id: b.id, text: b.text, rect: b.rect, ...(b.role ? { role: b.role } : {}),
   }));
   const san = sanitizeLassoBlocks(blocks, res.window?.app ?? "Desktop", res.window?.title, regionId);
-  const bytes = !res.privateHit && res.imageDataUrl && res.mime && res.width > 0 && res.height > 0
+  const bytes = includeImage && !res.privateHit && res.imageDataUrl && res.mime && res.width > 0 && res.height > 0
     ? dataUrlByteLength(res.imageDataUrl) : 0;
   const image: LassoCropImage | undefined =
     bytes > 0 && Number.isFinite(bytes) && res.imageDataUrl && res.mime
       ? { dataUrl: res.imageDataUrl, mimeType: res.mime, width: res.width, height: res.height, byteLength: bytes }
       : undefined;
+  const captureReason = toNativeCaptureReason(res, san.blocks.length > 0, Boolean(image));
   return {
     id: regionId, rect, points, textBlocks: san.blocks, textSummary: san.summary,
     maskedCount: san.maskedCount, privateHit: res.privateHit,
     ...(image ? { image, imageDataUrl: image.dataUrl } : {}),
+    ...(captureReason ? { captureReason } : {}),
     sourceKind: san.blocks.length > 0 ? "native-ax" : "canvas-only",
     ...(res.window ? { windowMeta: res.window } : {}),
   };

@@ -1,6 +1,7 @@
 /* Resolves clicked OutilClarify choices to a catalog tool while preserving the user's original prompt data. */
 import { routeGitOutilPrompt } from "@/engine/gitOutilsIntent";
 import { routeOutilPrompt } from "@/engine/outilsIntent";
+import { routeSystemPrompt } from "@/engine/systemOutilsIntent";
 import { isDrawableToolId, TOOL_CATALOG, type DrawableToolId } from "@/engine/toolCatalog";
 import { routeWorkspacePrompt } from "@/engine/workspaceIntent";
 
@@ -27,9 +28,11 @@ export function resolveClarifyTargetTool(
   const wsId = ws.kind === "workspace" && ws.toolIds.length === 1 ? ws.toolIds[0] : undefined;
   const git = routeGitOutilPrompt(choice, lang);
   const gitId = git && git.toolIds.length === 1 ? git.toolIds[0] : undefined;
+  const sys = routeSystemPrompt(choice, lang);
+  const sysId = sys && sys.toolIds.length === 1 ? sys.toolIds[0] : undefined;
   const outil = routeOutilPrompt(choice, { lang, mode: "offline", connectedPlugins: ALL_CONNECTORS });
   const outilId = outil.kind === "tool" && outil.toolIds.length === 1 ? outil.toolIds[0] : undefined;
-  const hits = [outilId, wsId, gitId].filter((id): id is NonNullable<typeof id> => Boolean(id));
+  const hits = [outilId, wsId, gitId, sysId].filter((id): id is NonNullable<typeof id> => Boolean(id));
   if (hits.length === 1) {
     if (hits[0] !== "calendar" && /\b(?:agenda|calendar)\b/.test(clean)) return undefined;
     return hits[0];

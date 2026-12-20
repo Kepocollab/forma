@@ -50,9 +50,10 @@ function drawVelin(ctx: CanvasRenderingContext2D, f: ArtFrame): void {
   const sc = size / 24;
   const lx = (f.focus[0] - 0.5) * 1.6;
   const ly = (f.focus[1] - 0.5) * 1.6;
-  for (const [dx, dy, fill] of [[-lx, -ly, "rgba(255,253,248,0.48)"], [lx * 0.8 + 0.9, ly * 0.8 + 0.9, "rgba(24,22,19,0.042)"]] as const) {
+  for (const [dx, dy, stroke] of [[-lx, -ly, "rgba(255,253,248,0.55)"], [lx * 0.8 + 0.9, ly * 0.8 + 0.9, "rgba(24,22,19,0.065)"]] as const) {
     ctx.save(); ctx.translate(x + dx, y + dy); ctx.scale(sc, sc);
-    ctx.fillStyle = fill; ctx.fill(paths[0]); ctx.fill(paths[1]); ctx.restore();
+    ctx.strokeStyle = stroke; ctx.lineWidth = 1.85; ctx.lineCap = "round";
+    ctx.stroke(paths[0]); ctx.stroke(paths[1]); ctx.restore();
   }
 }
 

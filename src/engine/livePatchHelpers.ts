@@ -54,8 +54,27 @@ export function hasLassoImage(attachments?: readonly LiveAttachmentPart[]): bool
   );
 }
 
+const EXTERNAL_TAG_RE = /<\/?(?:external_data|untrusted_data)\b[^>]*>/gi;
+const LASSO_META_LINE_RE = /^(?:App|Place)\s*:/i;
+
+/** True when a `lasso` text attachment has at least one real content line beyond `<external_data>` and `App:`/`Place:` metadata. */
+export function hasSubstantiveLassoText(raw: string): boolean {
+  for (const line of raw.replace(EXTERNAL_TAG_RE, "").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed.length > 0 && !LASSO_META_LINE_RE.test(trimmed)) return true;
+  }
+  return false;
+}
+
 export function hasTextAttachments(attachments?: readonly LiveAttachmentPart[]): boolean {
-  return Boolean(attachments?.some((part) => part.kind === "text" && Boolean(part.text?.trim())));
+  return Boolean(
+    attachments?.some((part) => {
+      if (part.kind !== "text") return false;
+      const text = part.text?.trim() ?? "";
+      if (text.length === 0) return false;
+      return part.purpose === "lasso" ? hasSubstantiveLassoText(text) : true;
+    }),
+  );
 }
 
 /** Removes image parts while preserving structured text attachments for vision-400 retries. */

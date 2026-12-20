@@ -2,25 +2,28 @@
  * Trait-drawn guided 5-step Google setup tutorial (progressive disclosure, 1-click deep links,
  * inline Step 5 paste & connect). Strictly singleton & strictly non-saveable (allowSave={false}).
  */
-import { ArrowRight, Check, ClipboardPaste, Copy, ExternalLink, Loader2, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type JSX } from "react";
 import { createPortal } from "react-dom";
 import type { ContextLang } from "@/context/types";
 import { openExternalUrl } from "@/engine/externalUrl";
 import { ALL_GOOGLE_SERVICES, announceGoogleStatus, startNativeGoogleAuth } from "@/engine/googleBridgeClient";
 import { getSavedGoogleClientId, isValidGoogleClientId, saveGoogleClientId, startBrowserGoogleAuth } from "@/engine/googleBrowserAuth";
-import { isNativeWebview } from "@/utils/nativeFetch";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { OutilFrame } from "@/openui/components/outils/cadre/OutilFrame";
 import { playOutilExit } from "@/openui/components/outils/cadre/outilExitMotion";
 import { clearOutilDragPosition } from "@/openui/components/outils/cadre/useOutilDrag";
-import { GmailIcon, GoogleCalendarIcon, GoogleDriveIcon } from "./GoogleBrandIcons";
+import { LiquidTime } from "@/openui/components/outils/temps/LiquidTime";
+import { isNativeWebview } from "@/utils/nativeFetch";
 import { GOOGLE_API_LINKS, GOOGLE_GUIDED_STEPS, type GoogleApiKey, type GuidedStepCopy } from "./googleChecklistData";
 import { closeGoogleChecklist, useGoogleChecklistState } from "./googleChecklistStore";
+import { GoogleChecklistStep } from "./GoogleChecklistStep";
+import { usePanelPresence } from "./Popup";
 import "@/styles/googleChecklist.css";
 
 export const GOOGLE_CHECKLIST_TOOL_ID = "google-cloud-checklist";
 
-function GoogleMark() {
+function GoogleMark(): JSX.Element {
   return (
     <svg width={15} height={15} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.45a5.51 5.51 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z" />
@@ -29,12 +32,6 @@ function GoogleMark() {
       <path fill="#EA4335" d="M12 4.76c1.76 0 3.35.61 4.6 1.8l3.44-3.44C17.95 1.19 15.23 0 12 0A12 12 0 0 0 1.25 6.63l4 3.1C6.2 6.88 8.86 4.76 12 4.76z" />
     </svg>
   );
-}
-
-function ApiIcon({ id }: { readonly id: GoogleApiKey }) {
-  if (id === "gmail") return <GmailIcon size={14} />;
-  if (id === "drive") return <GoogleDriveIcon size={14} />;
-  return <GoogleCalendarIcon size={14} />;
 }
 
 interface GoogleChecklistBodyProps {
@@ -57,8 +54,16 @@ function GoogleChecklistBody({ lang, redirectUri, focusPulse, onClose }: GoogleC
   const [pulsing, setPulsing] = useState(false);
   const closingRef = useRef(false);
   const authAbortRef = useRef<AbortController | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const dismissTimerRef = useRef<number | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => () => { authAbortRef.current?.abort(); }, []);
+  const listRoving = useRovingHighlight(".gcl-step-row");
+
+  useEffect(() => () => {
+    authAbortRef.current?.abort();
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    if (dismissTimerRef.current !== null) window.clearTimeout(dismissTimerRef.current);
+  }, []);
 
   const doneCount = doneIds.size;
   const allDone = doneCount === steps.length;
@@ -97,7 +102,12 @@ function GoogleChecklistBody({ lang, redirectUri, focusPulse, onClose }: GoogleC
   }, [steps]);
 
   const toggleDone = useCallback((step: GuidedStepCopy, idx: number) => {
-    setDoneIds((prev) => { const n = new Set(prev); if (n.has(step.id)) n.delete(step.id); else { n.add(step.id); advanceFrom(idx, n); } return n; });
+    setDoneIds((prev) => {
+      const n = new Set(prev);
+      if (n.has(step.id)) n.delete(step.id);
+      else { n.add(step.id); advanceFrom(idx, n); }
+      return n;
+    });
   }, [advanceFrom]);
 
   const markDoneAndNext = useCallback((step: GuidedStepCopy, idx: number) => {
@@ -114,13 +124,20 @@ function GoogleChecklistBody({ lang, redirectUri, focusPulse, onClose }: GoogleC
   }, [advanceFrom]);
 
   const copyUri = useCallback(() => {
-    void navigator.clipboard?.writeText(redirectUri).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1800); }).catch(() => {});
+    void navigator.clipboard?.writeText(redirectUri).then(() => {
+      setCopied(true);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => { copyTimerRef.current = null; setCopied(false); }, 1800);
+    }).catch(() => {});
   }, [redirectUri]);
 
   const pasteClientId = useCallback(async () => {
     setConnectError(null);
     try { const raw = (await navigator.clipboard?.readText())?.trim() ?? ""; if (raw) setClientId(raw); } catch { /* Cmd+V fallback */ }
   }, []);
+
+  const handleOpenExternal = useCallback((url: string) => { void openExternalUrl(url); }, []);
+  const handleClientIdChange = useCallback((value: string) => { setClientId(value); setConnectError(null); }, []);
 
   const handleConnect = useCallback(async (e: FormEvent) => {
     e.preventDefault();
@@ -136,7 +153,13 @@ function GoogleChecklistBody({ lang, redirectUri, focusPulse, onClose }: GoogleC
         ? await startNativeGoogleAuth(clean, ALL_GOOGLE_SERVICES, ac.signal)
         : await startBrowserGoogleAuth(clean, ALL_GOOGLE_SERVICES);
       if (ac.signal.aborted) return;
-      if (res.ok && res.status) { announceGoogleStatus(res.status); setDoneIds((p) => new Set([...p, "connect"])); window.setTimeout(dismiss, 420); return; }
+      if (res.ok && res.status) {
+        announceGoogleStatus(res.status);
+        setDoneIds((p) => new Set([...p, "connect"]));
+        if (dismissTimerRef.current !== null) window.clearTimeout(dismissTimerRef.current);
+        dismissTimerRef.current = window.setTimeout(() => { dismissTimerRef.current = null; dismiss(); }, 420);
+        return;
+      }
       setConnectError(res.error === "popup_blocked" ? (fr ? "Impossible d’ouvrir le navigateur." : "Could not open browser.") : (fr ? "Connexion annulée." : "Sign-in cancelled."));
     } finally { if (authAbortRef.current === ac) authAbortRef.current = null; setBusy(false); }
   }, [busy, clientId, dismiss, fr]);
@@ -158,12 +181,11 @@ function GoogleChecklistBody({ lang, redirectUri, focusPulse, onClose }: GoogleC
       >
         <div className="obj gcl-card" data-sk="" data-testid="google-cloud-checklist" role="region" aria-label={fr ? "Guide Google Cloud" : "Google Cloud Guide"}>
           <div className="gcl-head">
-            <div className="gcl-head-title" data-ink="">
-              <GoogleMark />
-              <h3>{fr ? "Connecter Google" : "Connect Google"}</h3>
-            </div>
+            <div className="gcl-head-title" data-ink=""><GoogleMark /><h3>{fr ? "Connecter Google" : "Connect Google"}</h3></div>
             <div className="gcl-head-right">
-              <span className="gcl-count" data-done={allDone ? "true" : undefined}>{doneCount} / {steps.length}</span>
+              <span className="gcl-count" data-done={allDone ? "true" : undefined}>
+                <LiquidTime text={`${doneCount} / ${steps.length}`} running={false} done={false} />
+              </span>
               <button type="button" className="gcl-close forma-press" data-no-drag="" data-testid="google-cloud-checklist-close"
                 aria-label={fr ? "Fermer le guide" : "Close guide"} onClick={dismiss}>
                 <X size={13} strokeWidth={2} aria-hidden="true" />
@@ -175,92 +197,39 @@ function GoogleChecklistBody({ lang, redirectUri, focusPulse, onClose }: GoogleC
             <span className="gcl-rule-fill" style={{ transform: `scaleX(${progress.toFixed(4)})` }} />
           </div>
 
-          <div className="gcl-list">
-            {steps.map((step, idx) => {
-              const checked = doneIds.has(step.id);
-              const expanded = activeIdx === idx;
-              return (
-                <div key={step.id} className="gcl-step" data-active={expanded ? "true" : "false"} data-checked={checked ? "true" : "false"}>
-                  <div className="gcl-step-bar" data-no-drag="" onClick={() => setActiveIdx(idx)}>
-                    <button type="button" role="checkbox" aria-checked={checked} data-no-drag="" data-testid={`gcl-step-${step.id}`}
-                      className="gcl-box forma-press" aria-label={step.title}
-                      onClick={(e) => { e.stopPropagation(); toggleDone(step, idx); }}>
-                      {checked ? <Check size={12} strokeWidth={2.5} /> : <span className="gcl-num">{idx + 1}</span>}
-                    </button>
-                    <span className="gcl-step-title" data-ink="">{step.title}</span>
-                  </div>
-
-                  <div className="gcl-body-wrap" data-open={expanded ? "true" : "false"} aria-hidden={!expanded} inert={!expanded ? true : undefined}>
-                    <div className="gcl-body-inner">
-                      <div className="gcl-body" data-no-drag="">
-                        {step.id === "consent" || step.id === "client" ? <p className="gcl-hint">{step.hint}</p> : null}
-
-                        {step.id === "apis" ? (
-                          <div className="gcl-api-row">
-                            {GOOGLE_API_LINKS.map((api) => {
-                              const hit = openedApis.has(api.id);
-                              return (
-                                <button key={api.id} type="button" className="gcl-btn gcl-api-pill forma-press"
-                                  data-hit={hit ? "true" : undefined} onClick={() => clickApi(api.id, api.url)}>
-                                  <ApiIcon id={api.id} />
-                                  <span>{api.label}</span>
-                                  {hit ? <Check size={11} strokeWidth={2.4} aria-hidden="true" /> : <ExternalLink size={10} strokeWidth={2} aria-hidden="true" />}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ) : step.id === "client" ? (
-                          <div className="gcl-actions">
-                            <button type="button" className="gcl-btn forma-press" data-testid="gcl-copy-uri" onClick={copyUri}>
-                              {copied ? <Check size={12} strokeWidth={2.4} aria-hidden="true" /> : <Copy size={12} strokeWidth={2} aria-hidden="true" />}
-                              <span>{copied ? (fr ? "Adresse copiée" : "Address copied") : (fr ? "Copier l’adresse" : "Copy address")}</span>
-                            </button>
-                            <button type="button" className="gcl-btn gcl-btn-primary forma-press"
-                              onClick={() => { copyUri(); void openExternalUrl(step.url!); }}>
-                              <span>{step.cta}</span><ExternalLink size={11} strokeWidth={2} aria-hidden="true" />
-                            </button>
-                            <button type="button" className="gcl-next forma-press" onClick={() => markDoneAndNext(step, idx)}>
-                              <span>{fr ? "Fait" : "Done"}</span><ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
-                            </button>
-                          </div>
-                        ) : step.id === "connect" ? (
-                          <form className="gcl-connect-form" onSubmit={(e) => void handleConnect(e)}>
-                            <div className="gcl-input-row">
-                              <input type="text" autoComplete="off" spellCheck={false} value={clientId}
-                                onChange={(e) => { setClientId(e.target.value); setConnectError(null); }}
-                                placeholder={fr ? "Colle ton ID Google ici…" : "Paste your Google ID here…"}
-                                aria-label={fr ? "ID client Google" : "Google Client ID"}
-                                data-testid="gcl-client-id-input" className="gcl-input" />
-                              <button type="button" className="gcl-btn forma-press" data-testid="gcl-paste-btn" onClick={() => void pasteClientId()}>
-                                <ClipboardPaste size={12} strokeWidth={2} aria-hidden="true" />
-                                <span>{fr ? "Coller" : "Paste"}</span>
-                              </button>
-                            </div>
-                            <button type="submit" disabled={busy || !clientId.trim()} data-testid="gcl-connect-btn" className="gcl-btn gcl-btn-primary gcl-connect-go forma-press">
-                              {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : null}
-                              <span>{busy ? (fr ? "Connexion…" : "Connecting…") : (fr ? "Connecter Google" : "Connect Google")}</span>
-                            </button>
-                            {connectError ? <span role="alert" className="gcl-err">{connectError}</span> : null}
-                          </form>
-                        ) : (
-                          <div className="gcl-actions">
-                            <button type="button" className="gcl-btn gcl-btn-primary forma-press"
-                              onClick={() => { if (step.url) void openExternalUrl(step.url); }}>
-                              <span>{step.cta}</span>
-                              <ExternalLink size={11} strokeWidth={2} aria-hidden="true" />
-                            </button>
-                            <button type="button" className="gcl-next forma-press" onClick={() => markDoneAndNext(step, idx)}>
-                              <span>{fr ? "Fait" : "Done"}</span>
-                              <ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+          <div
+            ref={listRoving.containerRef}
+            className="gcl-list forma-roving-host"
+            onPointerMove={listRoving.onPointerMove}
+            onPointerLeave={listRoving.onPointerLeave}
+            onFocusCapture={listRoving.onFocusCapture}
+            onBlurCapture={listRoving.onBlurCapture}
+          >
+            <RovingPill style={listRoving.pillStyle} className="gcl-roving-pill" />
+            {steps.map((step, idx) => (
+              <GoogleChecklistStep
+                key={step.id}
+                step={step}
+                idx={idx}
+                fr={fr}
+                checked={doneIds.has(step.id)}
+                expanded={activeIdx === idx}
+                openedApis={openedApis}
+                copied={copied}
+                clientId={clientId}
+                busy={busy}
+                connectError={connectError}
+                onExpand={setActiveIdx}
+                onToggleDone={toggleDone}
+                onMarkDoneAndNext={markDoneAndNext}
+                onClickApi={clickApi}
+                onCopyUri={copyUri}
+                onOpenExternal={handleOpenExternal}
+                onClientIdChange={handleClientIdChange}
+                onPasteClientId={() => void pasteClientId()}
+                onConnectSubmit={(e) => void handleConnect(e)}
+              />
+            ))}
           </div>
         </div>
       </OutilFrame>
@@ -270,9 +239,15 @@ function GoogleChecklistBody({ lang, redirectUri, focusPulse, onClose }: GoogleC
 
 export function GoogleCloudChecklistHost({ lang = "fr" }: { readonly lang?: ContextLang }): JSX.Element | null {
   const state = useGoogleChecklistState();
-  if (!state.open || typeof document === "undefined") return null;
+  const present = usePanelPresence(state.open, 220);
+  if (!present || typeof document === "undefined") return null;
   return createPortal(
-    <div className="gcl-host" data-testid="google-cloud-checklist-host">
+    <div
+      className="gcl-host"
+      data-closing={!state.open ? "true" : undefined}
+      inert={!state.open || undefined}
+      data-testid="google-cloud-checklist-host"
+    >
       <GoogleChecklistBody
         key={state.seq}
         lang={lang === "en" ? "en" : "fr"}

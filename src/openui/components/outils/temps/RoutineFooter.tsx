@@ -14,6 +14,7 @@ export function RoutineFooter({ fr, onAdd, onReset }: RoutineFooterProps) {
   const [name, setName] = useState("");
   const [minutes, setMinutes] = useState("10");
   const nameRef = useRef<HTMLInputElement | null>(null);
+  const minutesBeforeEditRef = useRef("10");
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -24,6 +25,7 @@ export function RoutineFooter({ fr, onAdd, onReset }: RoutineFooterProps) {
     onAdd(cleanName, dur);
     setName("");
     setMinutes("10");
+    minutesBeforeEditRef.current = "10";
     nameRef.current?.focus();
   };
 
@@ -39,7 +41,7 @@ export function RoutineFooter({ fr, onAdd, onReset }: RoutineFooterProps) {
           placeholder={fr ? "Ajouter une étape…" : "Add step…"}
           aria-label={fr ? "Nom de l'étape" : "Step name"}
           onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Escape") { setName(""); e.currentTarget.blur(); } }}
+          onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setName(""); e.currentTarget.blur(); } }}
         />
         <input
           type="text"
@@ -48,8 +50,9 @@ export function RoutineFooter({ fr, onAdd, onReset }: RoutineFooterProps) {
           value={minutes}
           maxLength={2}
           aria-label={fr ? "Durée en minutes" : "Duration in minutes"}
+          onFocus={() => { minutesBeforeEditRef.current = minutes; }}
           onChange={(e) => setMinutes(e.target.value.replace(/[^\d]/g, ""))}
-          onKeyDown={(e) => { if (e.key === "Escape") { setName(""); e.currentTarget.blur(); } }}
+          onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setMinutes(minutesBeforeEditRef.current); e.currentTarget.blur(); } }}
         />
         <span className="rt-inline-unit" aria-hidden="true">min</span>
         <button type="submit" className="outil-inline-btn" aria-label={fr ? "Ajouter" : "Add"}>+</button>

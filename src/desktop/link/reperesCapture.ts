@@ -1,17 +1,23 @@
 /**
  * Snapshot capture, AX role annotation/propagation, multi-patch binding, and streaming
- * helpers for linked-window repères. Extracted from `useReperes.ts` for cohesion & <=270L cap.
+ * helpers for linked-window repères. Pure formatting/excerpt helpers live in `reperesCaptureHelpers.ts`.
  */
 import { sanitizeUntrustedData } from "@/engine/openuiSanitize";
 import { checkPatch, parsePatches, type DiffLine, type PatchProposal } from "./aiPatch";
 import type { WinBox } from "./linkTypes";
 import { providerOf, type LinkFiles, type LinkProvider } from "./linkProviders";
-import type { Repere, ReperesReply, Verdict } from "./repereProtocol";
+import type { Repere, ReperesReply } from "./repereProtocol";
+import {
+  formatBlocksForPrompt, hashSnapshot, markSignature, mergeStreamingMarks,
+  readProviderDrawExcerpt, realWindowExcerptOf, recordRealWindowExcerpt, verdictFallbackMark,
+} from "./reperesCaptureHelpers";
 import { anchorRatioOf, anchorRatioXOf } from "./reperesScroll";
 import { readRealWindow } from "../native/realWindows";
 import { collectBlocks } from "./windowBlocks";
 import { isPrivateLinkPath, neutralizeInlineDelimiters, normalizePlace, redactSecretsCount } from "./windowPrivacy";
 import { linkWindowById, type LinkWindow } from "./windowTargets";
+
+export { formatBlocksForPrompt, hashSnapshot, markSignature, mergeStreamingMarks, verdictFallbackMark };
 
 export type MarkStatus = "open" | "done";
 export interface LiveMark extends Repere {
@@ -45,6 +51,7 @@ export interface SnapBlock {
 
 export interface Snapshot {
   readonly win: LinkWindow;
+  readonly title?: string;
   readonly blocks: readonly SnapBlock[];
   readonly byId: ReadonlyMap<string, Element>;
   readonly known: (id: string) => boolean;
@@ -56,43 +63,17 @@ export interface Snapshot {
   readonly readReason: string;
 }
 
-/** Fast deterministic 32-bit FNV-1a hash of a window snapshot or file buffer. */
-export function hashSnapshot(s: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  return (h >>> 0).toString(16).padStart(8, "0");
-}
-
-const AX_LABELS: Record<string, readonly [string, string]> = {
-  AXHeading: ["Titre", "Heading"],
-  AXButton: ["Bouton", "Button"],
-  AXLink: ["Lien", "Link"],
-  AXTextField: ["Champ", "Field"],
-  AXComboBox: ["Champ", "Field"],
-  AXSearchField: ["Recherche", "Search"],
-  AXCheckBox: ["Case", "Checkbox"],
-  AXRadioButton: ["Choix", "Radio"],
-  AXPopUpButton: ["Menu", "Menu"],
-  AXMenuButton: ["Menu", "Menu"],
-  AXImage: ["Image", "Image"],
-};
-
-/** Formats captured blocks for `/api/live`, annotating interactive AX roles for accurate pinning. */
-export function formatBlocksForPrompt(blocks: readonly SnapBlock[], lang: "fr" | "en"): string {
-  const idx = lang === "fr" ? 0 : 1;
-  return blocks.map((b) => {
-    const tag = b.role ? AX_LABELS[b.role]?.[idx] : undefined;
-    return tag ? `[${b.id}] [${tag}] ${b.text}` : `[${b.id}] ${b.text}`;
-  }).join("\n");
-}
-
-/** Builds a compact, redacted context payload for a `MarkCard` `draw` dispatch. */
+/** Builds a bounded, redacted context payload for a `MarkCard` `draw:` dispatch (incl. provider/real-window content). */
 export function drawContext(windowId: string, title: string, mark: LiveMark): string {
   const provider = providerOf(windowId), win = linkWindowById(windowId);
-  const safeTitle = normalizePlace(title) || "Fenêtre";
+  const cachedReal = win?.kind === "real" || windowId.startsWith("real-") ? realWindowExcerptOf(windowId) : undefined;
+  const safeTitle = normalizePlace(cachedReal?.title || title || win?.title) || "Fenêtre";
   const parts: string[] = [safeTitle];
   const place = normalizePlace(provider?.place ?? win?.app);
   if (place && place.toLowerCase() !== safeTitle.toLowerCase()) parts.push(place);
+  const providerExcerpt = readProviderDrawExcerpt(provider);
+  if (providerExcerpt) parts.push(providerExcerpt);
+  else if (cachedReal?.text) parts.push(cachedReal.text);
   if (mark.anchorText) {
     parts.push(neutralizeInlineDelimiters(redactSecretsCount(mark.anchorText).text));
   } else if (win?.el) {
@@ -104,7 +85,7 @@ export function drawContext(windowId: string, title: string, mark: LiveMark): st
   const head = [mark.big, mark.title, mark.body].filter(Boolean).join(" — ");
   if (head) parts.push(head);
   if (mark.facts?.length) parts.push(mark.facts.map(([v, l]) => `${v} ${l}`.trim()).join(" · "));
-  return sanitizeUntrustedData(parts.join("\n"), safeTitle, 1200).text;
+  return sanitizeUntrustedData(parts.join("\n"), safeTitle, 2800).text;
 }
 
 export const READ_REAL_WINDOW_TIMEOUT_MS = 5000;
@@ -114,7 +95,7 @@ async function readRealWindowWithTimeout(pid: number, windowId: number) {
   try {
     return await Promise.race([
       readRealWindow(pid, windowId),
-      new Promise<{ trusted: boolean; reason: string; blocks: [] }>((resolve) => {
+      new Promise<{ trusted: boolean; reason: string; title?: string; blocks: [] }>((resolve) => {
         timer = window.setTimeout(() => resolve({ trusted: true, reason: "read_timeout", blocks: [] }), READ_REAL_WINDOW_TIMEOUT_MS);
       }),
     ]);
@@ -152,11 +133,14 @@ export async function captureWindowSnapshot(windowId: string, title: string, lan
       });
     }
     const safeApp = normalizePlace(win.app) || (lang === "fr" ? "application" : "app");
-    const safeTitle = normalizePlace(win.title || title);
+    const freshTitle = normalizePlace(res.title);
+    const safeTitle = freshTitle || normalizePlace(win.title || title);
+    const resolvedWin: LinkWindow = freshTitle ? { ...win, title: freshTitle } : win;
+    recordRealWindowExcerpt(windowId, safeTitle, blocks);
     const fr = lang === "fr";
     const meta = [fr ? `Fenêtre réelle : ${safeApp} — ${safeTitle}` : `Real window: ${safeApp} — ${safeTitle}`];
     if (!res.trusted && res.reason === "accessibility_not_trusted") {
-      meta.push(fr ? "Contenu non lisible : autorisation Accessibilité non accordée à Forma." : "Content unreadable: Accessibility permission not granted to Forma.");
+      meta.push(fr ? "Contenu non lisible : autorisation Accessibilité non accordée à TRAIT." : "Content unreadable: Accessibility permission not granted to TRAIT.");
     } else if (res.reason === "window_offscreen") {
       meta.push(fr ? "Fenêtre masquée ou hors de l'écran." : "Window is hidden or off-screen.");
     } else if (res.reason === "ax_window_mismatch") {
@@ -176,7 +160,7 @@ export async function captureWindowSnapshot(windowId: string, title: string, lan
     }));
     const readReason = res.reason || (res.trusted ? "ok" : "read_failed");
     return {
-      win, blocks, byId: new Map(), known: (id) => blocks.some((b) => b.id === id),
+      win: resolvedWin, title: safeTitle, blocks, byId: new Map(), known: (id) => blocks.some((b) => b.id === id),
       provider: provider ?? { place: safeApp }, extra, files: undefined, hash,
       untrusted: !res.trusted && res.reason === "accessibility_not_trusted",
       readReason,
@@ -185,11 +169,12 @@ export async function captureWindowSnapshot(windowId: string, title: string, lan
   const read = collectBlocks(win.el), byId = new Map(read.blocks.map((b) => [b.id, b.el]));
   const blocks: SnapBlock[] = read.blocks.map((b) => ({ id: b.id, text: b.text, el: b.el }));
   const extra = provider?.read?.() || undefined;
-  const hash = hashSnapshot(JSON.stringify([windowId, lang, title, provider?.place ?? "", read.text, extra ?? ""]));
+  const safeDomTitle = normalizePlace(title || win.title);
+  const hash = hashSnapshot(JSON.stringify([windowId, lang, safeDomTitle, provider?.place ?? "", read.text, extra ?? ""]));
   window.dispatchEvent(new CustomEvent("forma:link-read", {
     detail: { windowId, kind: "dom", blocks: blocks.length, trusted: true, masked: read.masked, reason: "dom" },
   }));
-  return { win, blocks, byId, known: (id) => byId.has(id), provider, extra, files: provider?.files, hash, readReason: "dom" };
+  return { win, title: safeDomTitle, blocks, byId, known: (id) => byId.has(id), provider, extra, files: provider?.files, hash, readReason: "dom" };
 }
 
 /** Projects parsed protocol marks onto snapshot blocks; keeps `win` and hides `fix` while streaming. */
@@ -242,39 +227,12 @@ export function patchMarks(snap: Snapshot, r: ReperesReply, full: string, seq: n
           used.add(i);
           const changed = check.diff.filter((d) => d.kind !== "ctx");
           const diff = (changed.length <= 2 ? check.diff : changed).slice(0, 4);
-          return {
-            ...m,
-            patch: {
-              proposal,
-              diff,
-              baseHash: hashSnapshot(content),
-            },
-          };
+          return { ...m, patch: { proposal, diff, baseHash: hashSnapshot(content) } };
         }
       }
     }
     const { action: _dropped, ...rest } = m;
     void _dropped;
     return rest;
-  });
-}
-
-export function verdictFallbackMark(verdict: Verdict, el: Element | null, seq: number): LiveMark {
-  return { anchor: "win", form: "reponse", tone: verdict.tone, title: verdict.label, body: "", el, status: "open", uid: `${seq}-0` };
-}
-
-export function markSignature(r: ReperesReply): string {
-  const v = r.verdict ? `${r.verdict.tone}:${r.verdict.label}` : "";
-  const ms = r.marks.map((m) => `${m.anchor}|${m.form}|${m.tone}|${m.title}|${m.body}|${m.big ?? ""}|${m.action?.kind ?? ""}:${m.action?.label ?? ""}|${(m.facts ?? []).map(([a, b]) => `${a}=${b}`).join(",")}`).join(";");
-  return `${v}#${ms}`;
-}
-
-export function mergeStreamingMarks(prev: readonly LiveMark[], next: LiveMark[]): LiveMark[] {
-  const done = new Map<string, LiveMark>();
-  for (const m of prev) if (!m.stale && m.status === "done") done.set(`${m.anchor}::${m.form}::${m.title}`, m);
-  if (!done.size) return next;
-  return next.map((m) => {
-    const old = done.get(`${m.anchor}::${m.form}::${m.title}`);
-    return old ? { ...m, status: "done", ...(old.note ? { note: old.note } : {}) } : m;
   });
 }

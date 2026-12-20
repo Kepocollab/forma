@@ -1,13 +1,14 @@
 /* G06 · GitHubPrGate — Guichet de Pull Request réel (lecture seule + liste de relecture locale). */
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { useFormaHost } from "@/openui/hostContext";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import "@/styles/outils-git.css";
 import "@/styles/outils-github.css";
-import { OutilFrame, SmoothHeight, anim, clamp, EASE } from "../cadre";
-import { LiquidTime } from "../temps/LiquidTime";
+import { OutilFrame, anim, clamp, EASE } from "../cadre";
+import { GitErrorNotice, PresenceBlock, PresenceSlotX, rovingHostProps } from "../git/gitMotionParts";
 import { useGitToolState } from "../git/gitShared";
 import {
   buildDefaultPrNotes,
@@ -49,12 +50,15 @@ export const GitHubPrGate = defineComponent({
     const seedKey = `${demoTitle}|${demoRoute}|${lang}`;
 
     const repoHint = extractOwnerRepoHint(props.route, props.title);
-    const { data, repo, loading, refresh } = useLiveGitHubOverview(repoHint);
+    const { data, repo, loading, error, refresh } = useLiveGitHubOverview(repoHint);
 
     const fallback = useCallback((): PrState => ({ selectedIdx: 0, notes: buildDefaultPrNotes(lang) }), [lang]);
     const [model, commit] = useGitToolState("gh-pr", seedKey, field, readOnly, isPrState, fallback, true);
     const rootRef = useRef<HTMLDivElement | null>(null);
     const prRoving = useRovingHighlight(".gt-tab");
+    const notesRoving = useRovingHighlight(".gpr-note");
+    const [lastUrl, setLastUrl] = useState<string | null>(null);
+    const [lastDemo, setLastDemo] = useState("");
 
     const isLive = Boolean(data);
     const pulls = data?.pulls ?? [];
@@ -100,7 +104,12 @@ export const GitHubPrGate = defineComponent({
         : `${data?.defaultBranch ?? "main"}`
       : demoRoute;
     const prUrl = activePr ? safeGhUrl(activePr.url) : safeGhUrl(data?.htmlUrl);
+    if (prUrl && prUrl !== lastUrl) setLastUrl(prUrl);
+    const demoLabel = loading ? (fr ? "Chargement GitHub…" : "Loading GitHub…") : (fr ? "Démo" : "Demo");
+    if (!isLive && demoLabel !== lastDemo) setLastDemo(demoLabel);
     const updatedStr = activePr ? fmtGhDate(activePr.updatedAt, lang) : "";
+    const showPrTabs = isLive && pulls.length > 1;
+    const isEmptyLive = isLive && pulls.length === 0;
 
     return (
       <OutilFrame
@@ -119,53 +128,49 @@ export const GitHubPrGate = defineComponent({
               </h3>
             </div>
             <div className="flex items-center justify-between gap-2 min-w-0">
-              {!isLive ? (
-                <span className="gtm-sub truncate">
-                  {loading ? (fr ? "Chargement GitHub…" : "Loading GitHub…") : (fr ? "Démo" : "Demo")}
-                </span>
-              ) : activePr ? (
-                <span className="text-[12px] text-[var(--fg-muted)] truncate">
-                  @{activePr.author}{updatedStr ? ` · ${updatedStr}` : ""}{repo ? ` · ${repo}` : ""}
-                </span>
-              ) : <span />}
+              <div className="flex items-center min-w-0 flex-1">
+                <PresenceSlotX open={!isLive}>
+                  <span className="gtm-sub truncate">{!isLive ? demoLabel : lastDemo}</span>
+                </PresenceSlotX>
+                <PresenceSlotX open={isLive && Boolean(activePr)}>
+                  <span className="text-[12px] text-[var(--fg-muted)] truncate">
+                    {activePr ? `@${activePr.author}${updatedStr ? ` · ${updatedStr}` : ""}${repo ? ` · ${repo}` : ""}` : ""}
+                  </span>
+                </PresenceSlotX>
+              </div>
               <span className="gt-badge is-ink num max-w-[54%] truncate" title={routeBadge}>{routeBadge}</span>
             </div>
+            <PresenceBlock open={showPrTabs} innerClassName="pt-2.5">
+              <div className="gt-tabs forma-roving-host" {...rovingHostProps(prRoving)}>
+                <RovingPill style={prRoving.pillStyle} />
+                {pulls.slice(0, 6).map((p, i) => (
+                  <button
+                    key={p.number}
+                    type="button"
+                    className="gt-tab num"
+                    aria-pressed={i === activeIdx}
+                    onClick={() => commit({ ...model, selectedIdx: i })}
+                  >
+                    #{p.number}
+                  </button>
+                ))}
+              </div>
+            </PresenceBlock>
           </div>
 
-          {isLive && pulls.length > 1 ? (
-            <div
-              className="gt-tabs forma-roving-host"
-              ref={prRoving.containerRef}
-              onPointerMove={prRoving.onPointerMove}
-              onPointerLeave={prRoving.onPointerLeave}
-              onFocusCapture={prRoving.onFocusCapture}
-              onBlurCapture={prRoving.onBlurCapture}
-            >
-              <RovingPill style={prRoving.pillStyle} />
-              {pulls.slice(0, 6).map((p, i) => (
-                <button
-                  key={p.number}
-                  type="button"
-                  className="gt-tab num"
-                  aria-pressed={i === activeIdx}
-                  onClick={() => commit({ ...model, selectedIdx: i })}
-                >
-                  #{p.number}
-                </button>
-              ))}
-            </div>
-          ) : null}
-
-          <SmoothHeight swapKey={isLive && pulls.length === 0 ? "empty" : `gates-${activePr?.number ?? "demo"}`}>
-            {isLive && pulls.length === 0 ? (
+          <div>
+            <PresenceBlock open={isEmptyLive}>
               <div className="gcm-empty" data-sk="struct">
                 {fr ? `Aucune PR ouverte sur ${repo || "ce dépôt"}` : `No open PRs on ${repo || "this repository"}`}
               </div>
-            ) : (
+            </PresenceBlock>
+            <PresenceBlock open={!isEmptyLive}>
               <div className="gpr-gates">
                 <div className="gpr-gate" data-sk="struct">
                   <span className="sec">{fr ? "Tests auto" : "Checks"}</span>
-                  <span className={`gpr-val${failCount > 0 ? " is-wait" : ""}`}>{checksText}</span>
+                  <span className={`gpr-val num${failCount > 0 ? " is-wait" : ""}`}>
+                    <LiquidValue text={checksText} />
+                  </span>
                 </div>
                 <div className="gpr-gate" data-sk="struct">
                   <span className="sec">{fr ? "Statut" : "Status"}</span>
@@ -176,16 +181,17 @@ export const GitHubPrGate = defineComponent({
                 <div className="gpr-gate" data-sk="struct">
                   <span className="sec">{fr ? "Relecture locale" : "Local prep"}</span>
                   <span className={`gpr-val num${ready ? "" : " is-wait"}`} data-role="reviewVal">
-                    <LiquidTime text={reviewTxt} running={false} done={false} />
+                    <LiquidValue text={reviewTxt} />
                   </span>
                 </div>
               </div>
-            )}
-          </SmoothHeight>
+            </PresenceBlock>
+          </div>
 
-          <SmoothHeight swapKey={!isLive ? "notes" : checks.length > 0 ? `checks-${activePr?.number ?? "repo"}` : "empty"}>
-            {!isLive ? (
-              <div className="gpr-notes" data-ink="">
+          <div>
+            <PresenceBlock open={!isLive}>
+              <div className="gpr-notes forma-roving-host" data-ink="" {...rovingHostProps(notesRoving)}>
+                <RovingPill style={notesRoving.pillStyle} />
                 {model.notes.map((n) => (
                   <div key={n.id} className={`gpr-note${n.done ? " is-done" : ""}`}>
                     <div className="gpr-note-txt">
@@ -198,7 +204,8 @@ export const GitHubPrGate = defineComponent({
                   </div>
                 ))}
               </div>
-            ) : checks.length > 0 ? (
+            </PresenceBlock>
+            <PresenceBlock open={isLive && checks.length > 0}>
               <div className="gpr-notes" data-ink="">
                 {checks.slice(0, 3).map((chk, idx) => (
                   <div key={`${chk.name}-${idx}`} className="gpr-note">
@@ -209,20 +216,19 @@ export const GitHubPrGate = defineComponent({
                   </div>
                 ))}
               </div>
-            ) : <div />}
-          </SmoothHeight>
+            </PresenceBlock>
+            <GitErrorNotice error={error} />
+          </div>
 
           <div className="gpr-foot">
-            <button type="button" className="chip" disabled={loading} onClick={refresh}>
+            <button type="button" className="chip" disabled={loading} aria-busy={loading} onClick={refresh}>
               {loading ? (fr ? "Actualisation…" : "Refreshing…") : (fr ? "Actualiser" : "Refresh")}
             </button>
-            {prUrl ? (
-              <a href={prUrl} target="_blank" rel="noopener noreferrer" className="btn-primary no-underline">
+            <PresenceSlotX open={Boolean(prUrl)}>
+              <a href={prUrl ?? lastUrl ?? "#"} target="_blank" rel="noopener noreferrer" className="btn-primary no-underline">
                 {fr ? "Ouvrir sur GitHub ↗" : "Open on GitHub ↗"}
               </a>
-            ) : (
-              <span className="gh-ro-text">{fr ? "Lecture seule" : "Read-only"}</span>
-            )}
+            </PresenceSlotX>
           </div>
         </div>
       </OutilFrame>

@@ -114,7 +114,7 @@ export const GitBranchSwitch = defineComponent({
           </div>
 
           <div className="gbr-box" data-no-drag="">
-            <svg className="gbr-svg" viewBox="0 0 436 140" aria-label={fr ? "Schéma des branches" : "Branch graph"}>
+            <svg className="gbr-svg" viewBox="0 0 436 140" data-has-sel={selectedIdx < 3 ? "true" : undefined} aria-label={fr ? "Schéma des branches" : "Branch graph"}>
               <defs>
                 {slots.map((s, i) => (
                   <clipPath key={i} id={`${clipPrefix}-br-${i}`}>
@@ -122,12 +122,12 @@ export const GitBranchSwitch = defineComponent({
                   </clipPath>
                 ))}
               </defs>
-              <path className={`gbr-track ${branches[0]?.current ? "is-active" : "is-main"}`} d="M 24 32 H 316" data-sk="struct" />
+              <path className={`gbr-track ${branches[0]?.current ? "is-active" : "is-main"}${branches[0]?.name === selected.name ? " is-selected" : ""}`} d="M 24 32 H 316" data-sk="struct" />
               {branches[1] ? (
-                <path className={`gbr-track ${branches[1].current ? "is-active" : ""}`} d="M 54 32 C 80 32, 82 76, 108 76 H 340" data-sk="struct" />
+                <path className={`gbr-track ${branches[1].current ? "is-active" : ""}${branches[1].name === selected.name ? " is-selected" : ""}`} d="M 54 32 C 80 32, 82 76, 108 76 H 340" data-sk="struct" />
               ) : null}
               {branches[2] ? (
-                <path className={`gbr-track ${branches[2].current ? "is-active" : "is-paused"}`} d="M 36 32 C 56 32, 60 118, 84 118 H 286" data-sk="struct" />
+                <path className={`gbr-track ${branches[2].current ? "is-active" : "is-paused"}${branches[2].name === selected.name ? " is-selected" : ""}`} d="M 36 32 C 56 32, 60 118, 84 118 H 286" data-sk="struct" />
               ) : null}
 
               {branches.slice(0, 3).map((b, i) => {
@@ -135,15 +135,15 @@ export const GitBranchSwitch = defineComponent({
                 const active = b.name === selected.name;
                 const label = b.name.length > pos.maxChars ? `${b.name.slice(0, pos.maxChars - 1)}…` : b.name;
                 return (
-                  <g key={b.name} onClick={() => selectBranch(b.name)}>
+                  <g key={b.name} className="gbr-node" onClick={() => selectBranch(b.name)}>
                     <circle cx={pos.x} cy={pos.y} r="16" fill="transparent" aria-hidden="true" style={{ cursor: "pointer" }} />
-                    <circle className={`gbr-dot${active || b.current ? " is-active" : ""}`} cx={pos.x} cy={pos.y} r={active ? 6 : 5} />
+                    <circle className={`gbr-dot${active || b.current ? " is-active" : ""}${active ? " is-sel" : ""}`} cx={pos.x} cy={pos.y} r="5" />
                     <g clipPath={`url(#${clipPrefix}-br-${i})`}>
                       <text
-                        className={b.current ? "gbr-name" : "gbr-sub"}
+                        className={active || b.current ? "gbr-name" : "gbr-sub"}
                         x={pos.labelX}
                         y={pos.y - 13}
-                        fill={b.current ? "var(--prussian)" : undefined}
+                        fill={active || b.current ? "var(--prussian)" : undefined}
                       >
                         {label}{b.current && !active ? " *" : ""}
                       </text>

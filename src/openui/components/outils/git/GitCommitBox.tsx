@@ -5,9 +5,12 @@ import { defineComponent, reactive, useStateField } from "@openuidev/react-lang"
 import { z } from "zod";
 import { fetchGitStatus } from "@/engine/gitBridgeClient";
 import { useFormaHost } from "@/openui/hostContext";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import "@/styles/outils-git.css";
 import { OutilFrame, anim, EASE, flip } from "../cadre";
-import { LiquidTime } from "../temps/LiquidTime";
+import { CopyMorphIcon, useCopyFeedback } from "../maison/maisonCopyMorph";
+import { GitErrorNotice, PresenceBlock, PresenceSlotX, rovingHostProps } from "./gitMotionParts";
 import {
   buildDefaultCommitFiles, copyGitCommand, quoteGitMsg, quoteGitPath, useGitToolState, useLiveGit,
   type CommitBoxState, type CommitFileItem,
@@ -45,7 +48,7 @@ export const GitCommitBox = defineComponent({
     const branch = props.branch.trim() || "etude-lumen";
     const seedKey = `${repo}|${branch}|${rawFiles.join("|")}|${lang}`;
 
-    const { live, loading, refresh } = useLiveGit(fetchGitStatus);
+    const { live, loading, error, refresh } = useLiveGit(fetchGitStatus);
     const fallback = useCallback((): CommitBoxState => ({
       commits: 0,
       files: buildDefaultCommitFiles(rawFiles, lang),
@@ -57,6 +60,9 @@ export const GitCommitBox = defineComponent({
     const [openId, setOpenId] = useState<string | null>(null);
     const [msg, setMsg] = useState(fr ? "Mise à jour" : "Update");
     const rootRef = useRef<HTMLDivElement | null>(null);
+    const copyFb = useCopyFeedback(1200);
+    const workRoving = useRovingHighlight(".gcm-file");
+    const stagedRoving = useRovingHighlight(".gcm-file");
 
     const activeRepo = live?.repoName || repo;
     const activeBranch = live?.branch || branch;
@@ -167,40 +173,58 @@ export const GitCommitBox = defineComponent({
         <div ref={rootRef} {...(bindSource ? bindSource() : {})} className="obj paper gt-card" data-testid="outil-git-commit">
           <div className="gt-top">
             <h3 className="ttl" data-ink="">{activeRepo} · {activeBranch}</h3>
-            {isLive ? null : <span className="gt-badge" data-role="savedCount">{fr ? "Démo" : "Demo"}</span>}
+            <PresenceSlotX open={!isLive}>
+              <span className="gt-badge" data-role="savedCount">{fr ? "Démo" : "Demo"}</span>
+            </PresenceSlotX>
           </div>
 
-          {isLiveClean ? (
-            <div className="gcm-tray" data-sk="struct">
-              <div className="gcm-empty">
-                {fr ? "Arbre propre · aucune modification" : "Clean working tree · no changes"}
-              </div>
-            </div>
-          ) : (
-            <div className="gcm-trays">
+          <div>
+            <PresenceBlock open={isLiveClean}>
               <div className="gcm-tray" data-sk="struct">
-                <div className="gcm-head">
-                  <span className="sec">{fr ? "Modifiés" : "Modified"}</span>
-                  <span className="gt-badge num"><LiquidTime text={String(work.length + hiddenCount)} running={false} done={false} /></span>
-                </div>
-                <div className="gcm-list">
-                  {work.length ? work.map(renderFile) : <div className="gcm-empty">{fr ? "Tout est sélectionné" : "All selected"}</div>}
-                  {hiddenCount > 0 ? <div className="gcm-more">{fr ? `+${hiddenCount} autres…` : `+${hiddenCount} more…`}</div> : null}
+                <div className="gcm-empty">
+                  {fr ? "Arbre propre · aucune modification" : "Clean working tree · no changes"}
                 </div>
               </div>
-              <div className="gcm-tray is-staged" data-sk="struct">
-                <div className="gcm-head">
-                  <span className="sec">{fr ? "Sélection" : "Staged"}</span>
-                  <span className="gt-badge is-ink num"><LiquidTime text={String(staged.length)} running={false} done={false} /></span>
+            </PresenceBlock>
+            <PresenceBlock open={!isLiveClean}>
+              <div className="gcm-trays">
+                <div className="gcm-tray" data-sk="struct">
+                  <div className="gcm-head">
+                    <span className="sec">{fr ? "Modifiés" : "Modified"}</span>
+                    <span className="gt-badge num"><LiquidValue text={String(work.length + hiddenCount)} /></span>
+                  </div>
+                  <div className="gcm-list forma-roving-host" {...rovingHostProps(workRoving)}>
+                    <RovingPill style={workRoving.pillStyle} />
+                    {work.map(renderFile)}
+                    <PresenceBlock open={work.length === 0} className="gcm-empty-wrap">
+                      <div className="gcm-empty">{fr ? "Tout est sélectionné" : "All selected"}</div>
+                    </PresenceBlock>
+                    <PresenceBlock open={hiddenCount > 0}>
+                      <div className="gcm-more">{fr ? `+${hiddenCount} autres…` : `+${hiddenCount} more…`}</div>
+                    </PresenceBlock>
+                  </div>
                 </div>
-                <div className="gcm-list">
-                  {staged.length ? staged.map(renderFile) : <div className="gcm-empty">{fr ? "Clique → pour inclure" : "Click → to include"}</div>}
+                <div className="gcm-tray is-staged" data-sk="struct">
+                  <div className="gcm-head">
+                    <span className="sec">{fr ? "Sélection" : "Staged"}</span>
+                    <span className="gt-badge is-ink num"><LiquidValue text={String(staged.length)} /></span>
+                  </div>
+                  <div className="gcm-list forma-roving-host" {...rovingHostProps(stagedRoving)}>
+                    <RovingPill style={stagedRoving.pillStyle} />
+                    {staged.map(renderFile)}
+                    <PresenceBlock open={staged.length === 0} className="gcm-empty-wrap">
+                      <div className="gcm-empty">{fr ? "Clique → pour inclure" : "Click → to include"}</div>
+                    </PresenceBlock>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            </PresenceBlock>
+          </div>
 
-          <div className="gcm-cmd gt-mono" title={command}>{command}</div>
+          <div>
+            <div className="gcm-cmd gt-mono" title={command}>{command}</div>
+            <GitErrorNotice error={error} />
+          </div>
 
           <div className="gcm-foot" data-ink="">
             <div className="gt-line-wrap">
@@ -216,20 +240,24 @@ export const GitCommitBox = defineComponent({
               />
             </div>
             <div className="gt-actions">
-              <button type="button" className="chip" disabled={loading} onClick={refresh}>
-                {fr ? "Actualiser" : "Refresh"}
+              <button type="button" className="chip" disabled={loading} aria-busy={loading} onClick={refresh}>
+                {loading ? (fr ? "Actualisation…" : "Refreshing…") : (fr ? "Actualiser" : "Refresh")}
               </button>
               <button
                 type="button"
                 className="btn-primary"
                 disabled={!isLiveClean && staged.length === 0}
-                onClick={() => copyGitCommand(command, fr)}
+                data-copied={copyFb.copied ? "true" : undefined}
+                onClick={() => { copyGitCommand(command, fr); copyFb.triggerCopy(); }}
               >
-                {isLiveClean
-                  ? (fr ? "Copier git status" : "Copy git status")
-                  : staged.length > 0
-                    ? (fr ? `Copier (${staged.length})` : `Copy (${staged.length})`)
-                    : (fr ? "Choisir 1 fichier" : "Pick 1 file")}
+                {isLiveClean || staged.length > 0 ? <CopyMorphIcon /> : null}
+                <span>
+                  {isLiveClean
+                    ? (fr ? "Copier git status" : "Copy git status")
+                    : staged.length > 0
+                      ? <>{fr ? "Copier (" : "Copy ("}<LiquidValue text={String(staged.length)} />{")"}</>
+                      : (fr ? "Choisir 1 fichier" : "Pick 1 file")}
+                </span>
               </button>
             </div>
           </div>

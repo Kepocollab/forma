@@ -1,26 +1,30 @@
 /* Outil 07 · Addition partagée (ticket dentelé, édition directe, ajout/retrait, copie résumé). */
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { z } from "zod";
 import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-argent.css";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { OutilFrame } from "../cadre/OutilFrame";
 import { writeClipboardSafe } from "../cadre/outilFrameHelpers";
-import { clamp, emitOutilToast, detectCurrency, formatMoney, pop } from "../cadre/outilKit";
+import { clamp, emitOutilToast, detectCurrency, flip, formatMoney, pop } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
 import { LiquidTime } from "../temps/LiquidTime";
 import { BillAddItemRow, BillItemRow, BillPeopleBar, BillUtilityFooter, pickNextPersonName } from "./BillSplitControls";
+import { exitBillElThenFlip } from "./billSplitMotion";
 import { formatBillSummary, formatOweClause, parseBillData, parseBillPaste, splitBill, type BillSplitState } from "./argentLogic";
 import { useArgentToolState } from "./argentShared";
 import { validateBillState } from "./argentState";
 
 const TOOL_ID = "addition";
+const BASE_TIPS = [0, 5, 10] as const;
+const normalizeTip = (raw: unknown): number => (typeof raw === "number" && Number.isFinite(raw) ? clamp(Math.round(raw), 0, 25) : 0);
 
 export const BillSplit = defineComponent({
   name: "BillSplit",
   description:
-    'Receipt bill splitter ("Pizza margherita:13:1,0,0"). Edit place, names, dishes, prices inline; toggle initials per dish, pick tip 0/5/10%, click a person as payer.',
+    'Receipt bill splitter ("Pizza margherita:13:1,0,0"). Edit place, names, dishes, prices inline; toggle initials per dish, pick tip 0-25%, click a person as payer.',
   props: z.object({
     place: z.string().default(""),
     people: z.array(z.string()).default([]),
@@ -37,7 +41,7 @@ export const BillSplit = defineComponent({
     const field = useStateField("state", props.state);
     const rawPeople = Array.isArray(props.people) ? props.people : [];
     const rawItems = Array.isArray(props.items) ? props.items : [];
-    const initialTip = [0, 5, 10].includes(props.tip) ? props.tip : 0;
+    const initialTip = normalizeTip(props.tip);
     const rawPlace = props.place.trim();
     const initialPlace = fr ? (rawPlace || "Chez Paulette") : (!rawPlace || rawPlace === "Chez Paulette" || /^addition$/i.test(rawPlace) ? "Bill" : rawPlace);
     const currency = host?.currency ?? detectCurrency([props.place, ...rawItems].join(" "), lang);
@@ -46,22 +50,32 @@ export const BillSplit = defineComponent({
     const parsedInitial = useMemo(() => parseBillData(rawPeople, rawItems, lang), [propsSig, lang]);
 
     const validate = useCallback((raw: unknown) => validateBillState(raw, parsedInitial.people.length), [parsedInitial.people.length]);
-    const fallback = useCallback(
-      (): BillSplitState => ({ place: initialPlace, people: parsedInitial.people, items: parsedInitial.items, tip: initialTip, payer: 0 }),
-      [initialPlace, parsedInitial, initialTip],
-    );
+    const fallback = useCallback((): BillSplitState => ({ place: initialPlace, people: parsedInitial.people, items: parsedInitial.items, tip: initialTip, payer: 0 }), [initialPlace, parsedInitial, initialTip]);
     const [model, commit] = useArgentToolState(TOOL_ID, propsSig, field, readOnly, validate, fallback);
 
     const place = model.place ?? initialPlace;
     const people = model.people && model.people.length > 0 ? model.people : parsedInitial.people;
+    const activeTip = normalizeTip(model.tip);
+    const tipOptions = useMemo(() => {
+      const opts = new Set<number>(BASE_TIPS);
+      if (initialTip > 0) opts.add(initialTip);
+      if (activeTip > 0) opts.add(activeTip);
+      return Array.from(opts).sort((a, b) => a - b);
+    }, [initialTip, activeTip]);
     const [placeDraft, setPlaceDraft] = useState(place);
     const editingPlace = useRef(false);
+    const cancelPlaceRef = useRef(false);
+    const origPlaceRef = useRef(place);
+    const itemsRef = useRef<HTMLUListElement | null>(null);
+    const exitAnimsRef = useRef(new Set<Animation>());
+    const exitingKeysRef = useRef(new Set<string>());
     useEffect(() => { if (!editingPlace.current) setPlaceDraft(place); }, [place]);
+    useEffect(() => () => {
+      exitAnimsRef.current.forEach((a) => a.cancel());
+      exitAnimsRef.current.clear();
+    }, []);
 
-    const { share, total } = useMemo(
-      () => splitBill(model.items, model.tip, model.payer, people.length),
-      [model.items, model.tip, model.payer, people.length],
-    );
+    const { share, total } = useMemo(() => splitBill(model.items, activeTip, model.payer, people.length), [model.items, activeTip, model.payer, people.length]);
 
     const orderedIds = useMemo(
       () => [...model.items.map((it) => `item:${it.id}`), ...people.map((_, i) => `person:${i}`)],
@@ -71,6 +85,9 @@ export const BillSplit = defineComponent({
     const tipRoving = useRovingHighlight('[role="radio"]');
     const personRoving = useRovingHighlight(".rc-person");
     const clearSelection = selection.clearSelection;
+    const getItemRows = useCallback(() => Array.from(itemsRef.current?.querySelectorAll<HTMLElement>("li") ?? []), []);
+    const getPersonCards = useCallback(() => Array.from(personRoving.containerRef.current?.querySelectorAll<HTMLElement>(".rc-person") ?? []), [personRoving.containerRef]);
+
     useEffect(() => {
       if (typeof window === "undefined") return;
       const onDown = (e: PointerEvent) => {
@@ -103,120 +120,130 @@ export const BillSplit = defineComponent({
     const onPasteText = useCallback((text: string) => {
       const added = parseBillPaste(text, people.length);
       if (readOnly || added.length === 0) return;
-      commit({ ...model, place, people, items: [...model.items, ...added] });
-    }, [readOnly, people, place, model, commit]);
+      flip(getItemRows, () => flushSync(() => commit({ ...model, place, people, items: [...model.items, ...added] })));
+    }, [readOnly, people, place, model, commit, getItemRows]);
 
     const payerName = people[model.payer] ?? people[0] ?? "";
     const payerClause = `${payerName} ${fr ? "a payé" : "paid"}`;
     const debtClauses = useMemo(
-      () => people.flatMap((p, i) => (i === model.payer ? [] : [formatOweClause(p, payerName, fmt(share[i] ?? 0), lang)])),
+      () => people.flatMap((p, i) => {
+        if (i === model.payer) return [];
+        const amount = fmt(share[i] ?? 0);
+        const label = formatOweClause(p, payerName, amount, lang);
+        const idx = label.indexOf(amount);
+        return [{ key: `${p}-${i}`, label, before: idx >= 0 ? label.slice(0, idx) : label, amount: idx >= 0 ? amount : "", after: idx >= 0 ? label.slice(idx + amount.length) : "" }];
+      }),
       [people, model.payer, payerName, share, lang, fmt],
     );
+    const itemsWord = fr ? (model.items.length > 1 ? "plats" : "plat") : (model.items.length > 1 ? "items" : "item");
+    const peopleWord = fr ? (people.length > 1 ? "personnes" : "personne") : (people.length > 1 ? "people" : "person");
+    const subLabel = `${model.items.length} ${itemsWord} · ${people.length} ${peopleWord}`;
 
     const handleAddItem = (name: string, price: number) => {
       const id = `item-${Date.now().toString(36)}-${model.items.length}`;
-      commit({ ...model, place, people, items: [...model.items, { id, name, price, who: people.map(() => true) }] });
+      flip(getItemRows, () => flushSync(() => commit({ ...model, place, people, items: [...model.items, { id, name, price, who: people.map(() => true) }] })));
     };
 
     const handleRemoveItem = (id: string) => {
-      if (model.items.length <= 1) return;
-      commit({ ...model, place, people, items: model.items.filter((it) => it.id !== id) });
+      const key = `item:${id}`;
+      if (model.items.length <= 1 || exitingKeysRef.current.has(key)) return;
+      exitingKeysRef.current.add(key);
+      const rowEl = itemsRef.current?.querySelector<HTMLElement>(`li[data-item-id="${CSS.escape(id)}"]`) ?? null;
+      exitBillElThenFlip(
+        getItemRows, rowEl,
+        [{ opacity: 1, transform: "translate3d(0, 0, 0)" }, { opacity: 0, transform: "translate3d(-10px, 0, 0)" }],
+        () => flushSync(() => {
+          exitingKeysRef.current.delete(key);
+          commit({ ...model, place, people, items: model.items.filter((it) => it.id !== id) });
+        }),
+        (a) => exitAnimsRef.current.add(a),
+        (a) => exitAnimsRef.current.delete(a),
+      );
     };
 
     const handleRenamePerson = (idx: number, nextName: string) => {
-      const nextPeople = people.map((p, i) => (i === idx ? nextName : p));
-      commit({ ...model, place, people: nextPeople });
+      commit({ ...model, place, people: people.map((p, i) => (i === idx ? nextName : p)) });
     };
 
     const handleAddPerson = () => {
       if (people.length >= 6) return;
       const nextPeople = [...people, pickNextPersonName(people, fr)];
       const nextItems = model.items.map((it) => ({ ...it, who: [...it.who, true] }));
-      commit({ ...model, place, people: nextPeople, items: nextItems });
+      flip(getPersonCards, () => flushSync(() => commit({ ...model, place, people: nextPeople, items: nextItems })));
     };
 
     const handleRemovePerson = (removeIdx: number) => {
-      if (people.length <= 2) return;
-      const nextPeople = people.filter((_, idx) => idx !== removeIdx);
-      const nextItems = model.items.map((it) => {
-        const who = it.who.filter((_, idx) => idx !== removeIdx);
-        if (!who.some(Boolean)) who[0] = true;
-        return { ...it, who };
-      });
-      const nextPayer = model.payer === removeIdx ? 0 : model.payer > removeIdx ? model.payer - 1 : model.payer;
-      commit({ ...model, place, people: nextPeople, items: nextItems, payer: clamp(nextPayer, 0, nextPeople.length - 1) });
+      const key = `person:${removeIdx}`;
+      if (people.length <= 2 || Array.from(exitingKeysRef.current).some((k) => k.startsWith("person:"))) return;
+      exitingKeysRef.current.add(key);
+      const cardEl = personRoving.containerRef.current?.querySelector<HTMLElement>(`.rc-person[data-person-idx="${removeIdx}"]`) ?? null;
+      exitBillElThenFlip(
+        getPersonCards, cardEl,
+        [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.9)" }],
+        () => flushSync(() => {
+          exitingKeysRef.current.delete(key);
+          const nextPeople = people.filter((_, idx) => idx !== removeIdx);
+          const nextItems = model.items.map((it) => {
+            const who = it.who.filter((_, idx) => idx !== removeIdx);
+            if (!who.some(Boolean)) who[0] = true;
+            return { ...it, who };
+          });
+          const nextPayer = model.payer === removeIdx ? 0 : model.payer > removeIdx ? model.payer - 1 : model.payer;
+          commit({ ...model, place, people: nextPeople, items: nextItems, payer: clamp(nextPayer, 0, nextPeople.length - 1) });
+        }),
+        (a) => exitAnimsRef.current.add(a),
+        (a) => exitAnimsRef.current.delete(a),
+      );
     };
 
     const handleCopySummary = () => {
-      const summary = formatBillSummary({ place, people, items: model.items, tip: model.tip, payer: model.payer, share, total, lang, currency });
-      void writeClipboardSafe(summary);
+      void writeClipboardSafe(formatBillSummary({ place, people, items: model.items, tip: activeTip, payer: model.payer, share, total, lang, currency }));
       emitOutilToast(fr ? "Résumé copié" : "Summary copied");
     };
 
-    const handleReset = () => {
-      const resetState = fallback();
-      setPlaceDraft(resetState.place ?? initialPlace);
-      commit(resetState);
-    };
+    const handleReset = () => { const resetState = fallback(); setPlaceDraft(resetState.place ?? initialPlace); commit(resetState); };
 
     return (
-      <OutilFrame
-        toolId={TOOL_ID}
-        title={fr ? "Addition partagée" : "Bill split"}
-        ink="prussian"
-        collapsedLabel={fmt(total)}
-        selectedText={selectedText}
-        canPaste={canPaste}
-        onPasteText={onPasteText}
-      >
+      <OutilFrame toolId={TOOL_ID} title={fr ? "Addition partagée" : "Bill split"} ink="prussian" collapsedLabel={fmt(total)} selectedText={selectedText} canPaste={canPaste} onPasteText={onPasteText}>
         <div className="obj rc" data-sk-nocontour="">
           <span className="rc-slot" data-sk="" aria-hidden="true" />
           <div className="rc-paper" data-sk="">
             <div className="rc-top">
               <span className="rc-title-wrap" data-no-drag="">
                 <input
-                  type="text"
-                  className="ttl rc-title rc-title-in"
-                  data-ink=""
-                  value={placeDraft}
-                  maxLength={48}
-                  disabled={readOnly}
-                  aria-label={fr ? "Lieu" : "Place"}
-                  onFocus={() => { editingPlace.current = true; }}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setPlaceDraft(v);
-                    if (v.trim()) commit({ ...model, place: v.trim(), people });
-                  }}
+                  type="text" className="ttl rc-title rc-title-in" data-ink="" value={placeDraft} maxLength={48} disabled={readOnly} aria-label={fr ? "Lieu" : "Place"}
+                  onFocus={() => { editingPlace.current = true; cancelPlaceRef.current = false; origPlaceRef.current = place; }}
+                  onChange={(e) => { const v = e.target.value; setPlaceDraft(v); if (v.trim()) commit({ ...model, place: v.trim(), people }); }}
                   onBlur={() => {
                     editingPlace.current = false;
-                    const t = placeDraft.trim();
-                    if (t) { setPlaceDraft(t); commit({ ...model, place: t, people }); }
-                    else setPlaceDraft(place);
+                    if (cancelPlaceRef.current) { cancelPlaceRef.current = false; setPlaceDraft(origPlaceRef.current); return; }
+                    const t = placeDraft.trim(); if (t) { setPlaceDraft(t); commit({ ...model, place: t, people }); } else setPlaceDraft(place);
                   }}
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+                    else if (e.key === "Escape") {
+                      e.preventDefault(); e.stopPropagation();
+                      cancelPlaceRef.current = true;
+                      setPlaceDraft(origPlaceRef.current);
+                      commit({ ...model, place: origPlaceRef.current, people });
+                      e.currentTarget.blur();
+                    }
+                  }}
                 />
               </span>
-              <span className="rc-sub">
-                {model.items.length} {fr ? (model.items.length > 1 ? "plats" : "plat") : (model.items.length > 1 ? "items" : "item")} · {people.length} {fr ? (people.length > 1 ? "personnes" : "personne") : (people.length > 1 ? "people" : "person")}
+              <span className="rc-sub" aria-label={subLabel}>
+                <LiquidTime text={String(model.items.length)} running={false} done={false} /> {itemsWord} · <LiquidTime text={String(people.length)} running={false} done={false} /> {peopleWord}
               </span>
             </div>
 
-            <ul className="rc-items" data-no-drag="">
+            <ul ref={itemsRef} className="rc-items" data-no-drag="">
               {model.items.map((it) => (
                 <BillItemRow
                   key={it.id}
                   item={!fr && /^addition$/i.test(it.name.trim()) ? { ...it, name: "Bill" } : it}
-                  people={people}
-                  fr={fr}
-                  readOnly={readOnly}
-                  selected={selection.isSelected(`item:${it.id}`)}
-                  canRemove={model.items.length > 1}
+                  people={people} fr={fr} readOnly={readOnly} selected={selection.isSelected(`item:${it.id}`)} canRemove={model.items.length > 1}
                   onToggleSelect={(e) => selection.toggleSelect(`item:${it.id}`, { ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey })}
-                  onTogglePerson={(i) => {
-                    const nextWho = it.who.map((v, idx) => (idx === i ? !v : v));
-                    commit({ ...model, place, people, items: model.items.map((row) => (row.id === it.id ? { ...row, who: nextWho } : row)) });
-                  }}
+                  onTogglePerson={(i) => { const nextWho = it.who.map((v, idx) => (idx === i ? !v : v)); commit({ ...model, place, people, items: model.items.map((row) => (row.id === it.id ? { ...row, who: nextWho } : row)) }); }}
                   onEditItem={(patch) => commit({ ...model, place, people, items: model.items.map((row) => (row.id === it.id ? { ...row, ...patch } : row)) })}
                   onRemoveItem={() => handleRemoveItem(it.id)}
                 />
@@ -225,26 +252,13 @@ export const BillSplit = defineComponent({
 
             <BillAddItemRow fr={fr} readOnly={readOnly} onAddItem={handleAddItem} />
 
-            <div
-              ref={tipRoving.containerRef}
-              className="forma-roving-host rc-tip"
-              onPointerMove={tipRoving.onPointerMove}
-              onPointerLeave={tipRoving.onPointerLeave}
-              onFocusCapture={tipRoving.onFocusCapture}
-              onBlurCapture={tipRoving.onBlurCapture}
-            >
+            <div ref={tipRoving.containerRef} className="forma-roving-host rc-tip" role="radiogroup" aria-label={fr ? "Pourboire" : "Tip"}
+              onPointerMove={tipRoving.onPointerMove} onPointerLeave={tipRoving.onPointerLeave} onFocusCapture={tipRoving.onFocusCapture} onBlurCapture={tipRoving.onBlurCapture}>
               <RovingPill style={tipRoving.pillStyle} className="rc-tip-pill" />
               <span className="rc-tip-l">{fr ? "Pourboire" : "Tip"}</span>
-              {[0, 5, 10].map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  className="chip"
-                  role="radio"
-                  disabled={readOnly}
-                  aria-checked={model.tip === t}
-                  onClick={(e) => { pop(e.currentTarget, 0.93); commit({ ...model, place, people, tip: t }); }}
-                >
+              {tipOptions.map((t) => (
+                <button key={t} type="button" className="chip num" role="radio" disabled={readOnly} aria-checked={activeTip === t}
+                  onClick={(e) => { pop(e.currentTarget, 0.93); commit({ ...model, place, people, tip: t }); }}>
                   {fr ? `${t} %` : `${t}%`}
                 </button>
               ))}
@@ -252,27 +266,17 @@ export const BillSplit = defineComponent({
             </div>
 
             <BillPeopleBar
-              people={people}
-              share={share}
-              payer={model.payer}
-              fr={fr}
-              currency={currency}
-              readOnly={readOnly}
-              roving={personRoving}
-              isSelected={selection.isSelected}
-              onSelectPayer={(i, e) => {
-                selection.toggleSelect(`person:${i}`, { ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey });
-                if (!e.ctrlKey && !e.metaKey && !e.shiftKey) commit({ ...model, place, people, payer: i });
-              }}
-              onRenamePerson={handleRenamePerson}
-              onAddPerson={handleAddPerson}
-              onRemovePerson={handleRemovePerson}
+              people={people} share={share} payer={model.payer} fr={fr} currency={currency} readOnly={readOnly} roving={personRoving} isSelected={selection.isSelected}
+              onSelectPayer={(i, e) => { selection.toggleSelect(`person:${i}`, { ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey }); if (!e.ctrlKey && !e.metaKey && !e.shiftKey) commit({ ...model, place, people, payer: i }); }}
+              onRenamePerson={handleRenamePerson} onAddPerson={handleAddPerson} onRemovePerson={handleRemovePerson}
             />
 
             <div className="rc-owe" data-ink="">
               <span className="rc-owe-payer">{payerClause}</span>
-              {debtClauses.map((clause, i) => (
-                <span key={i} className="rc-owe-item">{clause}</span>
+              {debtClauses.map((d) => (
+                <span key={d.key} className="rc-owe-item" aria-label={d.label}>
+                  {d.before}{d.amount ? <LiquidTime text={d.amount} running={false} done={false} /> : null}{d.after}
+                </span>
               ))}
             </div>
             <BillUtilityFooter fr={fr} readOnly={readOnly} onCopy={handleCopySummary} onReset={handleReset} />

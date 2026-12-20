@@ -5,6 +5,7 @@ import { clamp, formatNumber } from "../../format";
 import { useFormaHost } from "../../hostContext";
 import { FormaRange } from "./FormaRange";
 import { beginRangeTransaction } from "./formaRangeTransaction";
+import { LiquidValue, useRangeDragActive } from "./interactiveMotion";
 
 function formatBoundValue(
   raw: number,
@@ -57,6 +58,7 @@ export const SliderControl = defineComponent({
 
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState("");
+    const rangeDrag = useRangeDragActive();
     const cancelRef = useRef(false);
     const doneRef = useRef(false);
     const restoreFocusRef = useRef(false);
@@ -132,34 +134,36 @@ export const SliderControl = defineComponent({
               disabled={readOnly}
               onClick={beginEdit}
               aria-label={`${props.label}: ${valueText}`}
-              className="forma-focus-glow inline-flex h-7 shrink-0 cursor-text items-center justify-center self-center rounded-[8px] border border-[color:var(--line)] bg-[var(--surface)] px-2.5 text-[13px] font-semibold leading-none tabular-nums text-[var(--fg)] transition-colors duration-150 disabled:cursor-default motion-reduce:transition-none [@media(hover:hover)]:hover:border-[color:var(--line-strong)] [@media(hover:hover)]:hover:bg-[var(--surface-hover)] [@media(pointer:coarse)]:h-11"
+              className="forma-press forma-focus-glow inline-flex h-7 shrink-0 cursor-text items-center justify-center self-center rounded-[8px] border border-[color:var(--line)] bg-[var(--surface)] px-2.5 text-[13px] font-semibold leading-none tabular-nums text-[var(--fg)] transition-colors duration-150 disabled:cursor-default motion-reduce:transition-none [@media(hover:hover)]:hover:border-[color:var(--line-strong)] [@media(hover:hover)]:hover:bg-[var(--surface-hover)] [@media(pointer:coarse)]:h-11"
             >
               <span className={`inline-flex items-baseline leading-none ${currentFmt.tightUnit ? "gap-0" : "gap-1"}`}>
-                <span>{currentFmt.num}</span>
+                <span><LiquidValue text={currentFmt.num} active={!rangeDrag.dragging} /></span>
                 {currentFmt.unitText ? <span className="text-[12px] font-medium text-[var(--fg-muted)]">{currentFmt.unitText}</span> : null}
               </span>
             </button>
           )}
         </div>
-        <FormaRange
-          key={direct && host ? `${host.workspaceId}:${direct}` : props.name}
-          beginGesture={direct && host && Number.isFinite(field.value) ? (invalidate) => beginRangeTransaction({
-            owner: host.workspaceId,
-            key: direct,
-            startValue: field.value,
-            write: field.setValue,
-            invalidate,
-          }) : undefined}
-          min={min}
-          max={max}
-          step={step}
-          value={current}
-          defaultValue={originRef.current ?? undefined}
-          disabled={readOnly}
-          ariaLabel={props.label}
-          ariaValuetext={valueText}
-          onChange={writeValue}
-        />
+        <div onPointerDownCapture={rangeDrag.onPointerDownCapture}>
+          <FormaRange
+            key={direct && host ? `${host.workspaceId}:${direct}` : props.name}
+            beginGesture={direct && host && Number.isFinite(field.value) ? (invalidate) => beginRangeTransaction({
+              owner: host.workspaceId,
+              key: direct,
+              startValue: field.value,
+              write: field.setValue,
+              invalidate,
+            }) : undefined}
+            min={min}
+            max={max}
+            step={step}
+            value={current}
+            defaultValue={originRef.current ?? undefined}
+            disabled={readOnly}
+            ariaLabel={props.label}
+            ariaValuetext={valueText}
+            onChange={writeValue}
+          />
+        </div>
         <div aria-hidden="true" className="-mt-1.5 flex items-center justify-between px-[9px] text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
           <span>{minFmt.full}</span>
           <span>{maxFmt.full}</span>

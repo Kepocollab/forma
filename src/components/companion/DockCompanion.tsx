@@ -46,8 +46,8 @@ export function DockCompanion({ workspaceId, isStreaming, streamPhase, lang, sub
   const base = dockBase({ isStreaming, repairing: /repair|répar/i.test(streamPhase ?? ""), received });
   const fr = lang === "fr";
   const label = isStreaming
-    ? (fr ? "Forma construit ton outil" : "Forma is building your tool")
-    : (fr ? "Forma, ton compagnon. Ouvrir la commande" : "Forma, your companion. Open the command");
+    ? (fr ? "TRAIT construit ton outil" : "TRAIT is building your tool")
+    : (fr ? "TRAIT, ton compagnon. Ouvrir la commande" : "TRAIT, your companion. Open the command");
 
   return (
     <span className="forma-dock-companion">

@@ -185,8 +185,35 @@
   height: 28px; padding: 0 10px; border-radius: 999px;
   border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg);
   font-size: 12px; font-weight: 540; cursor: pointer;
-  transition: background-color 150ms var(--ease-tactile), transform 140ms var(--ease-tactile);
+  transition: background-color 150ms var(--ease-tactile), color 180ms var(--ease-morph),
+    border-color 180ms var(--ease-morph), transform 140ms var(--ease-tactile);
 }
+.gw-copy-btn[data-copied="true"] {
+  color: var(--positive);
+  border-color: color-mix(in srgb, var(--positive) 38%, var(--line-strong));
+}
+.gw-copy-icon {
+  position: relative; display: inline-grid; place-items: center;
+  width: 12px; height: 12px; flex: none;
+}
+.gw-copy-glyph,
+.gw-check-glyph {
+  grid-area: 1 / 1;
+  transition: transform 200ms var(--ease-morph), opacity 160ms var(--ease-morph);
+}
+.gw-copy-glyph { opacity: 1; transform: scale(1); }
+.gw-check-glyph { opacity: 0; transform: scale(0.55); }
+.gw-copy-btn[data-copied="true"] .gw-copy-glyph { opacity: 0; transform: scale(0.55); }
+.gw-copy-btn[data-copied="true"] .gw-check-glyph { opacity: 1; transform: scale(1); }
+.gw-copy-labels { display: inline-grid; place-items: center start; }
+.gw-copy-label-idle, .gw-copy-label-done {
+  grid-area: 1 / 1; white-space: nowrap;
+  transition: opacity 160ms var(--ease-morph), transform 200ms var(--ease-morph);
+}
+.gw-copy-label-idle { opacity: 1; transform: translate3d(0, 0, 0); }
+.gw-copy-label-done { opacity: 0; transform: translate3d(0, 4px, 0); pointer-events: none; }
+.gw-copy-btn[data-copied="true"] .gw-copy-label-idle { opacity: 0; transform: translate3d(0, -4px, 0); pointer-events: none; }
+.gw-copy-btn[data-copied="true"] .gw-copy-label-done { opacity: 1; transform: translate3d(0, 0, 0); }
 .gw-copy-btn:disabled { opacity: 0.45; cursor: default; }
 @media (hover: hover) {
   .gw-copy-btn:hover:not(:disabled) { background: var(--surface-hover); }
@@ -217,7 +244,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .gw-trigger, .gw-icon-drive, .gw-icon-gmail, .gw-icon-calendar,
-  .gw-primary-btn, .gw-secondary-btn, .gw-soft-btn, .gw-copy-btn { animation: none; transition: none; }
+  .gw-primary-btn, .gw-secondary-btn, .gw-soft-btn, .gw-copy-btn,
+  .gw-copy-glyph, .gw-check-glyph, .gw-copy-label-idle, .gw-copy-label-done { animation: none; transition: none; }
   .gw-trigger:enabled:not([aria-expanded="true"]):hover,
   .gw-trigger:enabled:active,
   .gw-trigger:enabled:not([aria-expanded="true"]):hover :is(.gw-icon-drive, .gw-icon-gmail, .gw-icon-calendar),

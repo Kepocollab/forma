@@ -205,6 +205,9 @@ export function sanitizeLassoBlocks(
       ...(!useJoinedProbe && seg.start === seg.end && srcBlk?.role ? { role: srcBlk.role } : {}),
     });
   }
+  if (finalBlocks.length === 0) {
+    return { blocks: [], summary: "", maskedCount, injectionDetected, truncated };
+  }
   const rawBody = [`App: ${safeApp}`, ...(safePlace ? [`Place: ${safePlace}`] : []), ...finalBlocks.map((b) => `[${b.id}] ${b.text}`)].join("\n");
   const wrapped = sanitizeBodyFixedPoint(rawBody, `lasso-${safeId}`, LASSO_MAX_TEXT_CHARS, true);
   let summary = wrapped.text;

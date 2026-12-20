@@ -62,4 +62,36 @@ describe("NotebookBoard intent routing (direct & ambiguous)", () => {
       expect(built.code).toContain("NotebookBoard(");
     }
   });
+
+  it("allows explicit notebook/notes prompts mentioning MacBook or currency in FR and EN", () => {
+    for (const p of [
+      "carnet de notes sur mon MacBook M3",
+      "Bloc-notes pour mes specs MacBook 1800€",
+      "Prise de notes sur les tarifs €1500",
+      "notebook about MacBook prices €1500",
+      "Scratchpad for MacBook M3 $1999 comparison notes",
+      "Take notes about laptop budgets $1200",
+    ]) {
+      expect(isNotebookIntent(p), p).toBe(true);
+    }
+    for (const prompt of ["carnet de notes sur mon MacBook M3", "notebook about MacBook prices €1500"]) {
+      const built = buildNotebookProgram(prompt);
+      const parsed = parseFormaProgram(built.code);
+      expect(parsed.meta.errors, prompt).toEqual([]);
+      expect(built.code, prompt).toContain("NotebookBoard(");
+    }
+  });
+
+  it("never forces checklist prompts into NotebookBoard so ChecklistBoard can handle them (FR & EN)", () => {
+    for (const p of [
+      "fais une checklist",
+      "Checklist de déploiement production",
+      "Crée une checklist de voyage",
+      "make a checklist",
+      "Build a launch checklist for release",
+      "Pre-flight checklist for onboarding",
+    ]) {
+      expect(isNotebookIntent(p), p).toBe(false);
+    }
+  });
 });

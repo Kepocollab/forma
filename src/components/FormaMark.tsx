@@ -1,17 +1,15 @@
 /**
- * FormaMark — bespoke Swiss architectural F monogram (Option A, LOT 27).
- * Continuous curved `var(--fg)` upper ribbon paired with a nested
- * `var(--fg-muted)` leaf counter-plane on a 5-unit modular grid.
- * Borderless, static at rest; while streaming ONLY, a calm 2.8s
- * opacity/translate breath, fully disabled under reduced motion.
- * Geometry mirrors `public/favicon.svg` exactly.
+ * FormaMark — static inline Trait brand mark.
+ * Pure static geometric SVG (zero streaming animation, zero SVG filters,
+ * zero `.trait-*` classes so live companion & Lasso hooks never target it).
+ * Geometry mirrors `public/favicon.svg` cleanly.
  */
 export interface FormaMarkProps {
   isStreaming?: boolean;
   size?: number;
 }
 
-export function FormaMark({ isStreaming = false, size = 24 }: FormaMarkProps) {
+export function FormaMark({ size = 24 }: FormaMarkProps) {
   return (
     <svg
       width={size}
@@ -20,10 +18,10 @@ export function FormaMark({ isStreaming = false, size = 24 }: FormaMarkProps) {
       fill="none"
       aria-hidden="true"
       focusable="false"
-      className={`shrink-0${isStreaming ? " forma-mark--streaming" : ""}`}
+      className="shrink-0"
     >
-      <path d="M2 22V8.5A6.5 6.5 0 0 1 8.5 2H22V4A3 3 0 0 1 19 7H8.8A1.8 1.8 0 0 0 7 8.8V22H2Z" fill="var(--fg)" />
-      <path d="M9.2 14.5V12.6A3.1 3.1 0 0 1 12.3 9.5H19.5V11.4A3.1 3.1 0 0 1 16.4 14.5H9.2Z" fill="var(--fg-muted)" />
+      <circle cx="12" cy="12" r="9.5" fill="var(--surface)" stroke="var(--fg)" strokeWidth="1.8" />
+      <path d="M10 9.6v2.9M14 9.6v2.9" stroke="var(--fg)" strokeWidth="1.9" strokeLinecap="round" />
     </svg>
   );
 }

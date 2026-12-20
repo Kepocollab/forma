@@ -7,6 +7,7 @@ import { contributionParts, tiedIds } from "./matrixTipping";
 import { focusNextFrame, MATRIX_FIELD_CLS, MatrixErrorAlert } from "./WeightedCriterionControls";
 import { validateOptionInput } from "./WeightedAddForm";
 import { CandidateRowBody, computeLeadDelta, isGenericMeta, isLeaderTag, rankLabel } from "./MatrixRows";
+import { useDeferredRemove } from "./interactiveMotion";
 
 /** User-added option row: identical layout to MatrixCandidate, with smooth inline edit and remove. */
 export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate }) {
@@ -20,6 +21,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const editBtnRef = useRef<HTMLButtonElement | null>(null);
   const restoreEditFocus = useRef(false);
+  const removeAnim = useDeferredRemove(() => ctx?.removeCustomCandidate(candidate.id), 220);
 
   const closeEdit = useCallback(() => {
     restoreEditFocus.current = true;
@@ -65,8 +67,11 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
   };
 
   return (
-    <div data-candidate-id={candidate.id} style={{ order }}
-      className={`forma-row-hover relative flex w-full min-w-0 flex-col transition-colors duration-[180ms] ${selected || editing ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
+    <div data-candidate-id={candidate.id} data-open={!removeAnim.closing ? "true" : "false"} data-closing={removeAnim.closing ? "true" : undefined}
+      aria-hidden={removeAnim.closing || undefined} inert={removeAnim.closing || undefined} style={{ order }}
+      className="forma-liquid-expand matrix-custom-enter">
+      <div className="forma-liquid-inner">
+        <div className={`forma-row-hover relative flex w-full min-w-0 flex-col transition-colors duration-[180ms] ${selected || editing ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
       <div className="forma-liquid-expand" data-open={!editing ? "true" : "false"} aria-hidden={editing} inert={editing}>
         <div className="forma-liquid-inner">
           <div className="flex w-full min-w-0 items-center">
@@ -83,7 +88,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
                 className="forma-press forma-focus-glow flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]">
                 <Pencil aria-hidden="true" className="size-3.5" strokeWidth={2} />
               </button>
-              <button type="button" aria-label={labels.remove(candidate.name)} onClick={e => { e.stopPropagation(); ctx.removeCustomCandidate(candidate.id); }}
+              <button type="button" disabled={removeAnim.closing} aria-label={labels.remove(candidate.name)} onClick={e => { e.stopPropagation(); removeAnim.trigger(); }}
                 className="forma-press forma-focus-glow flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]">
                 <X aria-hidden="true" className="size-4" strokeWidth={2} />
               </button>
@@ -117,11 +122,13 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
             <div className="flex flex-col">
               <MatrixErrorAlert error={error} />
               <div className="flex justify-end gap-2">
-                <button type="button" onClick={closeEdit} className="forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
+                <button type="button" onClick={closeEdit} className="forma-press forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
                 <button type="submit" className="forma-press forma-focus-glow min-h-11 rounded-xl bg-[var(--accent)] px-3.5 text-sm font-medium text-[var(--accent-fg)]">{fr ? "Enregistrer" : "Save"}</button>
               </div>
             </div>
           </form>
+        </div>
+      </div>
         </div>
       </div>
     </div>

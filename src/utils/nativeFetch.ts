@@ -14,7 +14,10 @@ function nativeWindow(): NativeWindow | null {
 }
 
 function hasNativeShellParam(): boolean {
-  if (typeof location !== "undefined" && location.protocol === "tauri:") return true;
+  if (typeof location !== "undefined") {
+    if (location.protocol === "tauri:") return true;
+    if (typeof location.hostname === "string" && /(?:^|\.)tauri\.localhost$/i.test(location.hostname)) return true;
+  }
   const win = nativeWindow();
   const raw = typeof location !== "undefined" ? location.search : win?.location?.search;
   if (typeof raw !== "string" || raw.length === 0) return false;

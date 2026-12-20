@@ -161,7 +161,7 @@ describe("streamLiveOpenUi", () => {
     stubFetch((input) => String(input) === "/api/live" ? Promise.resolve(new Response("not found", { status: 404 })) : Promise.reject(new TypeError("Failed to fetch")));
     const failure = await stream({}).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(LiveStreamError);
-    expect((failure as LiveStreamError).info).toEqual({ type: "network_error", message: "Blocked by provider CORS in browser-only mode. Run Forma locally (npm start) or deploy with /api/live proxy." });
+    expect((failure as LiveStreamError).info).toEqual({ type: "network_error", message: "Blocked by provider CORS in browser-only mode. Run TRAIT locally (npm start) or deploy with /api/live proxy." });
   });
 
   it("preserves an HTTP 429 limit_exceeded error verbatim", async () => {

@@ -11,7 +11,7 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
-import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import type { ContextLang, LocalSource, SourceExcerpt, SourceKind } from "@/context/types";
 import { revokeTrackedObjectUrl, simplifyAttachmentName } from "@/context/sources/mediaUtils";
 import { getSourceCopy } from "./contextLabels";
@@ -181,7 +181,14 @@ export function SourceThumbChip({
   const chipRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const returningFromReader = useRef(false);
+  const removeTimerRef = useRef<number | null>(null);
   const [removing, setRemoving] = useState(false);
+  useEffect(() => () => {
+    if (removeTimerRef.current !== null) {
+      window.clearTimeout(removeTimerRef.current);
+      removeTimerRef.current = null;
+    }
+  }, []);
   const primaryExcerpt = excerpts.find((e) => e.sourceId === source.id && e.selected);
   const meta = attachmentMeta(source, excerpts, lang);
   const displayName = simplifyAttachmentName(source.title, 20);
@@ -201,7 +208,8 @@ export function SourceThumbChip({
       return;
     }
     setRemoving(true);
-    window.setTimeout(() => {
+    removeTimerRef.current = window.setTimeout(() => {
+      removeTimerRef.current = null;
       revokeTrackedObjectUrl(source.objectUrl);
       onRemove(source.id);
     }, 200);

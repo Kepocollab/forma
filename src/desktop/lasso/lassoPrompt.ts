@@ -3,6 +3,7 @@
  * instructions, and RAM-only `LiveAttachmentPart[]` builder for "Tracé" (Ink Lasso).
  */
 import type { LiveAttachmentPart } from "@/engine/types";
+import { hasSubstantiveLassoText } from "@/engine/livePatchHelpers";
 import { dataUrlByteLength, sanitizeLassoMetaText } from "./lassoPrivacy";
 import {
   LASSO_MAX_IMAGE_BYTES,
@@ -33,7 +34,8 @@ export function buildLassoSystemPrompt(lang: "fr" | "en", isDouble: boolean): st
     `- ${languageRule}`,
     "",
     "STRICT ANTI-HALLUCINATION & REAL-INSTRUMENT LAWS:",
-    "- NEVER invent values, numbers, dates, names, or rows that are absent from the captured region(s).",
+    "- GROUNDING LAW: Every value, error message, command, URL, title, number, date, name, and row MUST come verbatim or directly computed from the attached `<external_data>` blocks or cropped image. NEVER fabricate generic summaries, filler advice, or unrelated demo data.",
+    "- NEVER invent values, numbers, dates, names, or rows that are absent from the captured region(s). If data is missing, unreadable, or insufficient, emit ONLY `root = Surface([fb])` + `fb = OutilFallback(title, note, lang)` honestly stating what could not be read.",
     '- NEVER use generic placeholders ("Option 1", "Item 1", "Friend 1", "Sample", "Lorem ipsum").',
     "- NEVER emit nonexistent components (`ProjectionChart`, `ClauseDecoder`, `CrossSynthesis`, `BarChart`, `Card`, `Text`).",
     "- NO DEAD SLIDERS: `builtinFunctions` is disabled and `MetricTile.value` is a static string. NEVER wire a `SliderControl` next to a static `MetricTile` pretending it recalculates. ALWAYS pick a real self-computing component from `formaLibrary`.",
@@ -136,7 +138,8 @@ export function buildLassoCrossInstruction(
   ].join(" ");
 }
 
-function isSafeCropForWire(region: LassoRegionCapture): boolean {
+/** True when `region.image` is present, properly redacted on private hits, valid MIME, and `<= 350 KiB`. */
+export function isSafeCropForWire(region: LassoRegionCapture): boolean {
   if (!region.image) return false;
   if (region.privateHit && region.image.redacted !== true) return false;
   if (!ACCEPTED_IMAGE_RE.test(region.image.dataUrl)) return false;
@@ -157,7 +160,7 @@ export function buildLassoAttachments(regions: readonly LassoRegionCapture[]): L
     const app = sanitizeLassoMetaText(region.windowMeta?.app, 48);
     const baseLabel = app ? `Region ${i + 1} (${app})` : `Region ${i + 1}`;
     const text = region.textSummary.trim();
-    if (text.length > 0) {
+    if (region.textBlocks.length > 0 && hasSubstantiveLassoText(text)) {
       parts.push({
         kind: "text",
         purpose: "lasso",

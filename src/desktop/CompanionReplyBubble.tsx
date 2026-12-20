@@ -4,7 +4,7 @@
  * mounted through its reverse exit via usePanelPresence, and dismisses on
  * Escape, outside click, or its quiet close button.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { usePanelPresence } from "@/components/studio/Popup";
 import "@/styles/companionSpeech.css";
@@ -30,7 +30,15 @@ export function CompanionReplyBubble({ open, state, tone, text, above, lang, onD
   const present = usePanelPresence(open, EXIT_MS);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const dismissRef = useRef(onDismiss);
+  const prevStateRef = useRef<CompanionSpeechState>(state);
+  const [morphed, setMorphed] = useState(false);
   dismissRef.current = onDismiss;
+
+  useEffect(() => {
+    if (!open || state === "thinking") setMorphed(false);
+    else if (prevStateRef.current === "thinking") setMorphed(true);
+    prevStateRef.current = state;
+  }, [open, state]);
 
   useEffect(() => {
     if (!open) return;
@@ -56,7 +64,7 @@ export function CompanionReplyBubble({ open, state, tone, text, above, lang, onD
   if (!present) return null;
 
   const thinking = state === "thinking";
-  const thinkingLabel = fr ? "Forma réfléchit…" : "Forma is thinking…";
+  const thinkingLabel = fr ? "TRAIT réfléchit…" : "TRAIT is thinking…";
   const dismissLabel = fr ? "Fermer la réponse" : "Dismiss reply";
 
   return (
@@ -65,6 +73,7 @@ export function CompanionReplyBubble({ open, state, tone, text, above, lang, onD
       className="wd-sp"
       data-testid="desktop-companion-reply"
       data-state={state}
+      data-morphed={morphed ? "true" : undefined}
       data-tone={thinking ? undefined : tone}
       data-side={above ? "above" : "below"}
       data-closing={open ? undefined : "true"}

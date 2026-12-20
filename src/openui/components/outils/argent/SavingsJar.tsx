@@ -1,22 +1,21 @@
 /* Outil 09 · Tirelire objectif (bocal SVG, clipPath strictement sur <g> parent non transformé — Erreur #4). */
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-argent.css";
 import { jarFillY, parseSavingsPaste, savingsEta } from "./argentLogic";
-import { isDefaultArgentProps } from "./argentParsers";
-import { useAnimatedRoll, useArgentToolState } from "./argentShared";
+import { useArgentToolState } from "./argentShared";
 import { validateSavingsState } from "./argentState";
+import { JAR_PATH, JarCoinDef, dropJarCoin, readStoredTargetOverride, useJarFillRaf } from "./SavingsJarSvg";
+import { FormaRange } from "../../interactive/FormaRange";
 import { OutilFrame } from "../cadre/OutilFrame";
-import { loadLastToolState } from "../cadre/outilBudgetStore";
 import { SkyNumberInput } from "../cadre/SkyNumberInput";
 import { CURRENCY_SYMBOL, EASE, addDays, anim, clamp, detectCurrency, emitOutilToast, fmtDate, formatMoney, pop, prefersReduced, shake, today } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
 import { LiquidTime } from "../temps/LiquidTime";
 
 const TOOL_ID = "tirelire";
-const JAR_PATH = "M50 30V40C50 47 26 50 22 64V170Q22 190 42 190H108Q128 190 128 170V64C124 50 100 47 100 40V30";
 
 export const SavingsJar = defineComponent({
   name: "SavingsJar",
@@ -46,16 +45,9 @@ export const SavingsJar = defineComponent({
     const leadingSym = currency === "USD" || currency === "GBP" || lang === "en";
     const fmt = useCallback((n: number) => formatMoney(n, currency, lang), [currency, lang]);
     const propsSig = JSON.stringify({ goal: initialGoal, target: rawTarget, saved: initialSaved, weekly: initialWeekly, lang });
-    const [targetOverride, setTargetOverride] = useState<number | null>(() => {
-      if (typeof field.value === "string" && field.value.trim().startsWith("{")) return null;
-      if (!isDefaultArgentProps(TOOL_ID, propsSig)) return null;
-      const stored = loadLastToolState<{ readonly sig?: string }>(TOOL_ID);
-      if (!stored?.sig) return null;
-      try {
-        const parsed = JSON.parse(stored.sig) as { target?: unknown };
-        return typeof parsed.target === "number" && parsed.target >= 10 ? parsed.target : null;
-      } catch { return null; }
-    });
+    const [targetOverride, setTargetOverride] = useState<number | null>(() =>
+      readStoredTargetOverride(TOOL_ID, field.value, propsSig),
+    );
     const lastRawSigRef = useRef(propsSig);
     useEffect(() => {
       if (propsSig === lastRawSigRef.current) return;
@@ -77,12 +69,12 @@ export const SavingsJar = defineComponent({
     const svgRef = useRef<SVGSVGElement | null>(null);
     const lidRef = useRef<SVGRectElement | null>(null);
     const coinsDropRef = useRef<SVGGElement | null>(null);
-    const dateRef = useRef<HTMLSpanElement | null>(null);
     const inputRef = useRef<HTMLInputElement | null>(null);
     const [draft, setDraft] = useState("");
     useEffect(() => () => { coinsDropRef.current?.replaceChildren(); }, []);
 
     const fillY = jarFillY(model.saved, target);
+    const jarFill = useJarFillRaf(fillRef, fillY);
     const done = model.saved >= target;
     const weeks = savingsEta(model.saved, target, model.weekly);
     const etaText = useMemo(() => {
@@ -91,32 +83,14 @@ export const SavingsJar = defineComponent({
       if (fr) return `atteint le ${fmtDate(arrival, { day: "numeric", month: "long" })}`;
       return `by ${arrival.toLocaleDateString("en-US", { day: "numeric", month: "long" })}`;
     }, [done, weeks, fr]);
-
     const savedText = fmt(model.saved);
-    useAnimatedRoll(dateRef, etaText, done ? 0 : -weeks);
 
     const liftLid = useCallback(() => {
       anim(lidRef.current, [{ transform: "none" }, { transform: "translateY(-10px) rotate(-10deg)", offset: 0.36 }, { transform: "none" }], { duration: 460, easing: EASE.settle });
     }, []);
 
     const dropCoin = useCallback((targetSaved: number, delay = 0) => {
-      if (prefersReduced() || !svgRef.current || !coinsDropRef.current || typeof document === "undefined") return;
-      const src = svgRef.current.querySelector<SVGGElement>(`#jr-coin-${uid}`);
-      if (!src) return;
-      const coin = src.cloneNode(true) as SVGGElement;
-      coin.removeAttribute("id"); coin.setAttribute("class", "jr-coin-fall");
-      coinsDropRef.current.append(coin);
-      const n = coinsDropRef.current.childElementCount;
-      const lx = 75 + Math.sin(n * 2.3) * 6.5, ly = jarFillY(targetSaved, target) - 6.4, spin = ((n % 3) - 1) * 14;
-      const a = anim(coin, [
-        { transform: "translate(75px,31px) rotate(-14deg) scale(.9)", opacity: 0, easing: EASE.fall },
-        { transform: "translate(75px,39px) rotate(8deg) scale(1)", opacity: 1, offset: 0.12, easing: EASE.fall },
-        { transform: `translate(${lx.toFixed(1)}px,${ly.toFixed(1)}px) rotate(${spin}deg) scale(1,.93)`, opacity: 1, offset: 0.68, easing: EASE.settle },
-        { transform: `translate(${lx.toFixed(1)}px,${(ly - 4.2).toFixed(1)}px) rotate(${spin - 4}deg) scale(1.03,1)`, opacity: 1, offset: 0.8, easing: EASE.fall },
-        { transform: `translate(${lx.toFixed(1)}px,${ly.toFixed(1)}px) rotate(${spin}deg) scale(1,.95)`, opacity: 1, offset: 0.9, easing: EASE.settle },
-        { transform: `translate(${lx.toFixed(1)}px,${(ly + 1).toFixed(1)}px) rotate(${spin}deg) scale(.92,.86)`, opacity: 0 },
-      ], { duration: 620, delay, fill: "both" });
-      if (a) a.onfinish = () => coin.remove(); else coin.remove();
+      dropJarCoin(svgRef.current, coinsDropRef.current, uid, targetSaved, target, delay);
     }, [target, uid]);
 
     const addSavings = useCallback((amount: number) => {
@@ -146,25 +120,24 @@ export const SavingsJar = defineComponent({
     }, [draft, addSavings]);
 
     const onSignature = useCallback(() => {
-      if (prefersReduced() || !fillRef.current) return;
-      const fill = fillRef.current;
-      fill.style.transition = "none";
-      fill.style.transform = `translateY(${jarFillY(0, target).toFixed(1)}px)`;
-      fill.getBoundingClientRect();
-      fill.style.transition = "";
+      if (prefersReduced()) return;
+      jarFill.snapTo(jarFillY(0, target));
       liftLid();
       [0, 140, 280].forEach((d) => dropCoin(modelRef.current.saved, d));
-      const id = window.setTimeout(() => { timersRef.current.delete(id); fill.style.transform = `translateY(${jarFillY(modelRef.current.saved, target).toFixed(1)}px)`; }, 420);
+      const id = window.setTimeout(() => {
+        timersRef.current.delete(id);
+        jarFill.animateTo(jarFillY(modelRef.current.saved, target));
+      }, 420);
       timersRef.current.add(id);
-    }, [target, dropCoin, liftLid]);
+    }, [target, dropCoin, liftLid, jarFill]);
 
     const selection = useOutilSelection(["goal"]);
     const clearSelection = selection.clearSelection;
     useEffect(() => {
       if (typeof window === "undefined") return;
       const onDown = (e: PointerEvent) => {
-        const target = e.target instanceof Element ? e.target : null;
-        if (!target?.closest(".jr-amt, .outil-ctx-menu")) clearSelection();
+        const t = e.target instanceof Element ? e.target : null;
+        if (!t?.closest(".jr-amt, .outil-ctx-menu")) clearSelection();
       };
       window.addEventListener("pointerdown", onDown, true);
       return () => window.removeEventListener("pointerdown", onDown, true);
@@ -194,15 +167,7 @@ export const SavingsJar = defineComponent({
                 <linearGradient id={`jr-ge-${uid}`} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0" stopColor="#A66E14" /><stop offset=".5" stopColor="#E5B952" /><stop offset="1" stopColor="#8C5B0E" />
                 </linearGradient>
-                <g id={`jr-coin-${uid}`}>
-                  <ellipse cx="0" cy="5.2" rx="11.2" ry="3.4" fill="#4E3204" opacity=".28" />
-                  <ellipse cx="0" cy="3.2" rx="11.2" ry="3.9" fill={`url(#jr-ge-${uid})`} />
-                  <ellipse cx="0" cy="1.7" rx="11.2" ry="3.9" fill={`url(#jr-ge-${uid})`} stroke="#8C5B0E" strokeWidth=".5" />
-                  <ellipse cx="0" cy="0" rx="11.2" ry="3.9" fill={`url(#jr-gf-${uid})`} stroke="#B57C1E" strokeWidth=".45" />
-                  <ellipse cx="0" cy="0" rx="8.1" ry="2.55" fill="none" stroke="#8C5B0E" strokeWidth=".65" opacity=".55" />
-                  <ellipse cx="0" cy="0" rx="5.7" ry="1.55" fill="none" stroke="#FFF7D6" strokeWidth=".55" opacity=".65" />
-                  <path d="M-7.6-1.5Q-2-3.8 6.6-1.8" fill="none" stroke="#FFF7D6" strokeWidth="1.05" strokeLinecap="round" opacity=".85" />
-                </g>
+                <JarCoinDef uid={uid} />
                 <linearGradient id={`jr-bg-${uid}`} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0" stopColor="#C9932C" stopOpacity=".36" /><stop offset="1" stopColor="#7A5110" stopOpacity=".58" />
                 </linearGradient>
@@ -214,7 +179,7 @@ export const SavingsJar = defineComponent({
               </defs>
               {/* Erreur #4 : clipPath uniquement sur le <g> parent fixe non transformé. */}
               <g clipPath={`url(#jr-c-${uid})`}>
-                <g ref={fillRef} className="jr-fill" style={{ transform: `translateY(${fillY.toFixed(1)}px)` }}>
+                <g ref={fillRef} className="jr-fill" style={jarFill.initialStyle}>
                   <rect x="0" y="7" width="150" height="213" fill={`url(#jr-bg-${uid})`} />
                   <rect x="0" y="6" width="150" height="214" fill={`url(#jr-p-${uid})`} />
                   <use href={`#jr-coin-${uid}`} x="31" y="6.2" />
@@ -244,16 +209,18 @@ export const SavingsJar = defineComponent({
             </div>
             <div className="jr-eta">
               <span className="sec">{fr ? "À ce rythme" : "At this pace"}</span>
-              <span ref={dateRef} className="jr-date" data-ink="">{etaText}</span>
+              <span className="jr-date" data-ink=""><LiquidTime text={etaText} running={false} done={false} /></span>
             </div>
-            <label className="jr-rate" data-no-drag="">
+            <div className="jr-rate" data-no-drag="">
               <span>{fr ? "Par semaine" : "Per week"}</span>
               <b className="num"><LiquidTime text={fmt(model.weekly)} running={false} done={false} /></b>
-              <input className="range" type="range" min={5} max={100} step={5} disabled={readOnly} value={model.weekly}
-                style={{ "--p": `${((model.weekly - 5) / 95) * 100}%` } as CSSProperties}
-                aria-label={fr ? "Épargne par semaine" : "Weekly savings"}
-                onChange={(e) => commit({ ...model, weekly: Number(e.target.value) })} />
-            </label>
+              <FormaRange
+                min={5} max={100} step={5} value={model.weekly} defaultValue={initialWeekly} disabled={readOnly}
+                ariaLabel={fr ? "Épargne par semaine" : "Weekly savings"}
+                ariaValuetext={`${fmt(model.weekly)} ${fr ? "par semaine" : "per week"}`}
+                onChange={(weekly) => commit({ ...model, weekly })}
+              />
+            </div>
             <form className="jr-add" style={{ width: "100%", gap: 8 }} inert={readOnly ? true : undefined} onSubmit={(e) => { e.preventDefault(); submitAdd(); }}>
               {leadingSym ? (
                 <span className="sky-in-wrap" data-no-drag="" style={{ flex: 1, minWidth: 0, width: "100%" }}>

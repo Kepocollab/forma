@@ -21,7 +21,7 @@ export interface DesktopContextMenuProps {
 const MENU_W = 248;
 
 export function DesktopContextMenu({ at, items, label, onClose }: DesktopContextMenuProps) {
-  const present = usePanelPresence(at !== null, 150);
+  const present = usePanelPresence(at !== null, 200);
   const [pos, setPos] = useState(at);
   if (at && at !== pos) setPos(at);
   const roving = useRovingHighlight(".wd-menu-item");
@@ -52,7 +52,7 @@ export function DesktopContextMenu({ at, items, label, onClose }: DesktopContext
   } as CSSProperties;
 
   return (
-    <div className="wd-menu" role="menu" aria-label={label} data-closing={at ? "false" : "true"} style={style}>
+    <div className="wd-menu" role="menu" aria-label={label} data-closing={at ? "false" : "true"} inert={!at || undefined} style={style}>
       <div
         ref={roving.containerRef}
         className="wd-menu-list forma-roving-host"

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEventHandler, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEventHandler, type ReactNode, type RefObject } from "react";
 import { cancelOutilDraw, enqueueOutilDraw, type DrawState } from "@/openui/components/outils/cadre/traitDrawEngine";
 import { prefersReduced } from "@/openui/components/outils/cadre/outilKit";
 import { WidgetActionBar } from "@/openui/components/outils/cadre/WidgetActionBar";
@@ -11,6 +11,7 @@ export interface RichSurfaceFrameProps {
   readonly cardRef: RefObject<HTMLDivElement | null>;
   readonly onContextMenu?: MouseEventHandler<HTMLDivElement>;
   readonly onInspectCode?: () => void;
+  readonly codeOpen?: boolean;
   readonly onSave?: () => void;
   readonly expanded?: boolean;
   readonly onToggleExpand?: () => void;
@@ -23,14 +24,46 @@ export interface RichSurfaceFrameProps {
 
 export function RichSurfaceFrame({
   drawKey, restored, streaming, className, cardRef, onContextMenu,
-  onInspectCode, onSave, expanded = false, onToggleExpand, onClose, closing = false, closeLabel, lang = "en", children,
+  onInspectCode, codeOpen: codeOpenProp, onSave, expanded = false, onToggleExpand, onClose, closing = false, closeLabel, lang = "en", children,
 }: RichSurfaceFrameProps) {
   const reactId = useId();
   const toolId = `rich-surface-${reactId}`;
   const [drawState, setDrawState] = useState<DrawState>(() => (restored || prefersReduced() ? "drawn" : "pending"));
+  const [observedCodeOpen, setObservedCodeOpen] = useState<boolean>(
+    () => typeof document !== "undefined" && document.documentElement.dataset.openuiCode === "true",
+  );
+  const codeOpen = codeOpenProp ?? observedCodeOpen;
   const frameRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const drawnKeyRef = useRef<string>(restored || prefersReduced() ? drawKey : "");
+
+  useEffect(() => {
+    if (typeof document === "undefined" || codeOpenProp !== undefined) return;
+    const read = () => document.documentElement.dataset.openuiCode === "true";
+    const sync = () => setObservedCodeOpen(read());
+    sync();
+    const mo = typeof MutationObserver === "function" ? new MutationObserver(sync) : null;
+    mo?.observe(document.documentElement, { attributes: true, attributeFilter: ["data-openui-code"] });
+    const onCodeEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ open?: boolean; toggle?: boolean } | undefined>).detail;
+      if (typeof detail?.open === "boolean") setObservedCodeOpen(detail.open);
+      else if (detail?.toggle) setObservedCodeOpen((v) => !v);
+      else sync();
+    };
+    window.addEventListener("forma:openui-code", onCodeEvent);
+    return () => {
+      mo?.disconnect();
+      window.removeEventListener("forma:openui-code", onCodeEvent);
+    };
+  }, [codeOpenProp]);
+
+  useLayoutEffect(() => {
+    const btn = cardRef.current?.querySelector<HTMLButtonElement>('[data-testid="widget-action-code"]');
+    if (!btn) return;
+    btn.setAttribute("aria-pressed", codeOpen ? "true" : "false");
+    if (codeOpen) btn.setAttribute("data-active", "true");
+    else btn.removeAttribute("data-active");
+  }, [cardRef, codeOpen, drawKey, onInspectCode]);
 
   useEffect(() => {
     if (restored || prefersReduced()) { setDrawState("drawn"); drawnKeyRef.current = drawKey; return; }

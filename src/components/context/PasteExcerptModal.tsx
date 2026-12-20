@@ -83,8 +83,8 @@ export function PasteExcerptModal({
         aria-hidden="true"
         tabIndex={-1}
         onClick={onClose}
+        data-closing={!open || undefined}
         className="forma-scrim forma-backdrop-scrim absolute inset-0 cursor-default"
-        style={{ opacity: open ? 1 : 0, transition: "opacity 180ms ease-out" }}
       />
       <form
         onSubmit={handleSubmit}
@@ -104,7 +104,7 @@ export function PasteExcerptModal({
             type="button"
             onClick={onClose}
             aria-label={copy.close}
-            className="forma-press forma-ghost inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--fg-muted)] sm:h-9 sm:w-9"
+            className="forma-close-x forma-press forma-ghost inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--fg-muted)] sm:h-9 sm:w-9"
           >
             <X size={15} strokeWidth={1.8} aria-hidden="true" />
           </button>
@@ -119,7 +119,7 @@ export function PasteExcerptModal({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={copy.pasteTitlePlaceholder}
-            className="fc-input"
+            className="fc-input forma-field-flat"
           />
         </div>
 
@@ -136,7 +136,7 @@ export function PasteExcerptModal({
             onChange={(e) => setBody(e.target.value)}
             onKeyDown={handleBodyKeyDown}
             placeholder={copy.pasteBodyPlaceholder}
-            className="fc-textarea"
+            className="fc-textarea forma-field-flat"
           />
         </div>
 

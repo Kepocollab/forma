@@ -4,11 +4,12 @@ import { flushSync } from "react-dom";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { useFormaHost } from "@/openui/hostContext";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import "@/styles/outils-git.css";
 import "@/styles/outils-github.css";
 import { OutilFrame, SmoothHeight, anim, EASE, flip } from "../cadre";
-import { LiquidTime } from "../temps/LiquidTime";
+import { GitErrorNotice, PresenceBlock, PresenceSlotX, rovingHostProps } from "../git/gitMotionParts";
 import { useGitToolState } from "../git/gitShared";
 import {
   buildDefaultIssues,
@@ -70,14 +71,17 @@ export const GitHubIssuesBoard = defineComponent({
     const seedKey = `${title}|${rawItems.join("|")}|${lang}`;
 
     const repoHint = extractOwnerRepoHint(props.title, ...rawItems);
-    const { data, repo, loading, refresh } = useLiveGitHubOverview(repoHint);
+    const { data, repo, loading, error, refresh } = useLiveGitHubOverview(repoHint);
 
     const fallback = useCallback((): IssuesState => ({ filter: "all" }), []);
     const [model, commit] = useGitToolState("gh-issues", seedKey, field, readOnly, isIssuesState, fallback, rawItems.length === 0);
     const [openId, setOpenId] = useState<string | null>(null);
     const [search, setSearch] = useState("");
-    const listRef = useRef<HTMLDivElement | null>(null);
+    const [lastDemo, setLastDemo] = useState("");
+    const [lastRepoUrl, setLastRepoUrl] = useState<string | null>(null);
+    const composingRef = useRef(false);
     const roving = useRovingHighlight(".gt-tab");
+    const rowsRoving = useRovingHighlight(".gis-row");
 
     const isLive = Boolean(data);
     const issues: readonly ViewIssue[] = data
@@ -108,8 +112,8 @@ export const GitHubIssuesBoard = defineComponent({
         });
 
     const getRows = useCallback(
-      () => Array.from(listRef.current?.querySelectorAll<HTMLElement>(".gis-row[data-flip-id]") ?? []),
-      [],
+      () => Array.from(rowsRoving.containerRef.current?.querySelectorAll<HTMLElement>(".gis-row[data-flip-id]") ?? []),
+      [rowsRoving.containerRef],
     );
 
     const setFilter = (f: IssuesState["filter"]) => {
@@ -138,6 +142,14 @@ export const GitHubIssuesBoard = defineComponent({
     const totalOpen = data ? data.openIssues : issues.length;
     const badgeTxt = fr ? `${totalOpen} ouverts` : `${totalOpen} open`;
     const repoUrl = safeGhUrl(data?.htmlUrl ? `${data.htmlUrl}/issues` : undefined);
+    if (repoUrl && repoUrl !== lastRepoUrl) setLastRepoUrl(repoUrl);
+    const demoLabel = loading ? (fr ? "Chargement GitHub…" : "Loading GitHub…") : (fr ? "Démo" : "Demo");
+    if (!isLive && demoLabel !== lastDemo) setLastDemo(demoLabel);
+
+    const onSearchChange = (next: string) => {
+      if (composingRef.current) { setSearch(next); return; }
+      flip(getRows, () => flushSync(() => setSearch(next)));
+    };
 
     return (
       <OutilFrame
@@ -150,28 +162,19 @@ export const GitHubIssuesBoard = defineComponent({
       >
         <div {...(bindSource ? bindSource() : {})} className="obj paper gt-card" data-testid="outil-gh-issues">
           <div className="gt-top">
-            <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+            <div className="flex flex-col min-w-0 flex-1">
               <h3 className="ttl truncate" data-ink="">{isLive && repo ? `${title} · ${repo}` : title}</h3>
-              {!isLive ? (
-                <span className="gtm-sub">
-                  {loading ? (fr ? "Chargement GitHub…" : "Loading GitHub…") : (fr ? "Démo" : "Demo")}
-                </span>
-              ) : null}
+              <PresenceBlock open={!isLive} innerClassName="pt-0.5">
+                <span className="gtm-sub">{!isLive ? demoLabel : lastDemo}</span>
+              </PresenceBlock>
             </div>
             <span className="gt-badge is-ink num" data-role="openBadge">
-              <LiquidTime text={badgeTxt} running={false} done={false} />
+              <LiquidValue text={badgeTxt} />
             </span>
           </div>
 
           <div className="gdf-bar" data-sk="struct">
-            <div
-              className="gt-tabs forma-roving-host"
-              ref={roving.containerRef}
-              onPointerMove={roving.onPointerMove}
-              onPointerLeave={roving.onPointerLeave}
-              onFocusCapture={roving.onFocusCapture}
-              onBlurCapture={roving.onBlurCapture}
-            >
+            <div className="gt-tabs forma-roving-host" {...rovingHostProps(roving)}>
               <RovingPill style={roving.pillStyle} />
               {(["all", "urgent"] as const).map((f) => (
                 <button key={f} type="button" className="gt-tab" aria-pressed={model.filter === f} onClick={() => setFilter(f)}>
@@ -184,7 +187,9 @@ export const GitHubIssuesBoard = defineComponent({
                 type="text"
                 className="gt-line-in gis-search-in"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onCompositionStart={() => { composingRef.current = true; }}
+                onCompositionEnd={(e) => { composingRef.current = false; onSearchChange(e.currentTarget.value); }}
+                onChange={(e) => onSearchChange(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
                 placeholder={fr ? "Filtrer par label ou mot-clé…" : "Filter by label or keyword…"}
                 aria-label={fr ? "Filtrer les issues" : "Filter issues"}
@@ -192,63 +197,65 @@ export const GitHubIssuesBoard = defineComponent({
             </div>
           </div>
 
-          <SmoothHeight swapKey={`${model.filter}-${visible.length === 0 ? "empty" : "list"}`}>
-            <div ref={listRef} className="gis-list max-h-[240px] overflow-y-auto" data-ink="">
-              {visible.length === 0 ? (
-                <div className="gcm-empty">
-                  {isLive && issues.length === 0
-                    ? (fr ? `Aucune issue ouverte sur ${repo || "ce dépôt"}.` : `No open issues on ${repo || "this repository"}.`)
-                    : (fr ? "Aucun ticket dans cette vue." : "No issues in this view.")}
-                </div>
-              ) : null}
-              {visible.slice(0, 12).map((it) => (
-                <div key={it.id} className="gis-row" data-flip-id={it.id} data-open={openId === it.id ? "true" : undefined}>
-                  <div className="gis-main">
-                    <button type="button" className="gis-btn" onClick={() => setOpenId((cur) => (cur === it.id ? null : it.id))}>
-                      <span className="num text-[var(--fg-muted)] mr-1.5 shrink-0">#{it.number}</span>
-                      <span className="truncate">{it.title}</span>
-                    </button>
-                    <div className="flex items-center gap-1.5">
-                      {it.labels[0] ? (
-                        <span className={`gt-badge gis-tag${it.urgent ? " is-err" : ""}`}>{it.labels[0]}</span>
-                      ) : null}
-                      {it.url ? (
-                        <a
-                          href={it.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="icon-btn no-underline"
-                          aria-label={fr ? `Ouvrir #${it.number} sur GitHub` : `Open #${it.number} on GitHub`}
-                          title={fr ? "Ouvrir sur GitHub ↗" : "Open on GitHub ↗"}
-                        >
-                          ↗
-                        </a>
-                      ) : null}
-                    </div>
+          <div>
+            <SmoothHeight swapKey={`${model.filter}-${visible.length === 0 ? "empty" : "list"}`}>
+              <div className="gis-list forma-roving-host max-h-[240px] overflow-y-auto" data-ink="" {...rovingHostProps(rowsRoving)}>
+                <RovingPill style={rowsRoving.pillStyle} />
+                <PresenceBlock open={visible.length === 0}>
+                  <div className="gcm-empty">
+                    {isLive && issues.length === 0
+                      ? (fr ? `Aucune issue ouverte sur ${repo || "ce dépôt"}.` : `No open issues on ${repo || "this repository"}.`)
+                      : (fr ? "Aucun ticket dans cette vue." : "No issues in this view.")}
                   </div>
-                  <div className="gis-det">
-                    <div>
-                      <div className="gis-det-txt">
-                        {it.note}{it.updatedAt ? ` · ${it.updatedAt}` : ""}
+                </PresenceBlock>
+                {visible.slice(0, 12).map((it) => (
+                  <div key={it.id} className="gis-row" data-flip-id={it.id} data-open={openId === it.id ? "true" : undefined}>
+                    <div className="gis-main">
+                      <button type="button" className="gis-btn" onClick={() => setOpenId((cur) => (cur === it.id ? null : it.id))}>
+                        <span className="num text-[var(--fg-muted)] mr-1.5 shrink-0">#{it.number}</span>
+                        <span className="truncate">{it.title}</span>
+                      </button>
+                      <div className="flex items-center gap-1.5">
+                        {it.labels[0] ? (
+                          <span className={`gt-badge gis-tag${it.urgent ? " is-err" : ""}`}>{it.labels[0]}</span>
+                        ) : null}
+                        {it.url ? (
+                          <a
+                            href={it.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="icon-btn no-underline"
+                            aria-label={fr ? `Ouvrir #${it.number} sur GitHub` : `Open #${it.number} on GitHub`}
+                            title={fr ? "Ouvrir sur GitHub ↗" : "Open on GitHub ↗"}
+                          >
+                            ↗
+                          </a>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div className="gis-det">
+                      <div>
+                        <div className="gis-det-txt">
+                          {it.note}{it.updatedAt ? ` · ${it.updatedAt}` : ""}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          </SmoothHeight>
+                ))}
+              </div>
+            </SmoothHeight>
+            <GitErrorNotice error={error} />
+          </div>
 
           <div className="gpr-foot">
-            <button type="button" className="chip" disabled={loading} onClick={refresh}>
+            <button type="button" className="chip" disabled={loading} aria-busy={loading} onClick={refresh}>
               {loading ? (fr ? "Actualisation…" : "Refreshing…") : (fr ? "Actualiser" : "Refresh")}
             </button>
-            {repoUrl ? (
-              <a href={repoUrl} target="_blank" rel="noopener noreferrer" className="chip no-underline">
+            <PresenceSlotX open={Boolean(repoUrl)}>
+              <a href={repoUrl ?? lastRepoUrl ?? "#"} target="_blank" rel="noopener noreferrer" className="chip no-underline">
                 {fr ? "Issues sur GitHub ↗" : "Issues on GitHub ↗"}
               </a>
-            ) : (
-              <span className="gh-ro-text">{fr ? "Lecture seule" : "Read-only"}</span>
-            )}
+            </PresenceSlotX>
           </div>
         </div>
       </OutilFrame>

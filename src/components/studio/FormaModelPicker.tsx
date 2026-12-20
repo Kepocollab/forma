@@ -113,7 +113,11 @@ export function FormaModelPicker({
   useLayoutEffect(() => {
     const trigger = triggerRef.current, list = listRef.current;
     if (!open || !trigger || !list) return;
+    let frame = 0;
+    let active = true;
     const place = () => {
+      frame = 0;
+      if (!active) return;
       const bounds = trigger.getBoundingClientRect();
       list.style.width = `${Math.min(window.innerWidth - 20, Math.max(220, bounds.width))}px`;
       const pos = popupPosition(bounds, { width: list.offsetWidth, height: Math.min(MAX_MENU_HEIGHT, list.scrollHeight) }, { width: window.innerWidth, height: window.innerHeight }, "end");
@@ -123,12 +127,22 @@ export function FormaModelPicker({
       list.style.top = pos.up ? "auto" : `${pos.edge}px`;
       list.style.bottom = pos.up ? `${pos.edge}px` : "auto";
     };
+    const requestPlace = (event?: Event) => {
+      if (!active || frame || (event?.target instanceof Node && list.contains(event.target))) return;
+      frame = window.requestAnimationFrame(place);
+    };
     place();
-    const observer = new ResizeObserver(place);
+    const observer = new ResizeObserver(() => requestPlace());
     observer.observe(trigger);
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => { observer.disconnect(); window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+    window.addEventListener("resize", requestPlace);
+    window.addEventListener("scroll", requestPlace, true);
+    return () => {
+      active = false;
+      observer.disconnect();
+      window.removeEventListener("resize", requestPlace);
+      window.removeEventListener("scroll", requestPlace, true);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
   }, [open, normalized.length]);
 
   useLayoutEffect(() => {
@@ -205,7 +219,7 @@ export function FormaModelPicker({
           aria-label={ariaLabel} data-testid={testId ? `${testId}-menu` : "forma-model-menu"} style={{ backgroundColor: "var(--glass-modal)" }}
           className="forma-select-menu forma-glass-modal fixed z-[280] max-h-[min(360px,60dvh)] overflow-y-auto overscroll-contain rounded-[16px] border border-[var(--line-strong)] p-1.5 shadow-[var(--shadow-z3)]">
           <div ref={roving.containerRef} className="relative forma-roving-host"
-            onPointerMove={roving.onPointerMove} onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}>
+            onPointerMove={roving.onPointerMove} onPointerLeave={roving.onPointerLeave} onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}>
             <RovingPill style={roving.pillStyle} />
             {normalized.map((modelId, index) => {
               const selected = modelId === activeValue;
@@ -213,7 +227,7 @@ export function FormaModelPicker({
                 <div key={modelId} ref={(el) => { optionRefs.current[index] = el; }} id={optionId(index)} role="option"
                   data-value={modelId} aria-selected={selected} data-highlighted={index === highlighted ? "true" : "false"}
                   onPointerEnter={() => setHighlighted(index)} onClick={() => selectAt(index)}
-                  className={`forma-row-hover relative z-10 flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] px-3 py-2 text-[13px] leading-4 text-[var(--fg)] ${selected ? "font-semibold" : "font-medium"}`}>
+                  className={`forma-row-hover forma-press relative z-10 flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] px-3 py-2 text-[13px] leading-4 text-[var(--fg)] ${selected ? "font-semibold" : "font-medium"}`}>
                   <ModelBrandIcon modelId={modelId} size={15} />
                   <span className="min-w-0 flex-1 truncate tabular-nums">{formatModelOption(modelId, lang)}</span>
                   {selected ? <Check size={14} strokeWidth={2.1} aria-hidden="true" className="shrink-0 text-[var(--fg)]" /> : <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}

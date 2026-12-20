@@ -174,12 +174,12 @@ function drawPlanBleu(ctx: CanvasRenderingContext2D, f: ArtFrame): void {
     ctx.save();
     ctx.strokeStyle = rgbCss(bp, (0.09 + 0.04 * f.wWork + 0.14 * f.donePulse) * (1 - 0.25 * f.wLinked));
     ctx.lineWidth = 0.7; ctx.setLineDash([3, 5]);
-    for (const [cx, cy, cr] of [[8.5, 8.5, 6.5], [12.3, 12.6, 3.1], [16.4, 11.4, 3.1]] as const) {
+    for (const [cx, cy, cr] of [[12, 12, 9.5], [12, 12, 6.2]] as const) {
       ctx.beginPath(); ctx.arc(x + cx * sc, y + cy * sc, cr * sc, 0, Math.PI * 2); ctx.stroke();
     }
     ctx.setLineDash([]); ctx.translate(x, y); ctx.scale(sc, sc);
     ctx.strokeStyle = rgbCss(bp, (0.14 + 0.09 * f.wWork + 0.20 * f.donePulse) * (1 - 0.22 * f.wLinked));
-    ctx.lineWidth = 0.85 / sc; ctx.stroke(paths[0]); ctx.stroke(paths[1]);
+    ctx.lineWidth = 1.4 / sc; ctx.lineCap = "round"; ctx.stroke(paths[0]); ctx.stroke(paths[1]);
     ctx.restore();
   }
   if (f.wThink > 0.02) {

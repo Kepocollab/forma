@@ -10,6 +10,7 @@ import {
   buildOutilCall, buildOutilProgram, buildPluginProgram, extractOutilArgs,
   type OutilCustomArgs, type OutilId, type OutilLang, type OutilMeta,
 } from "./outilsCatalog";
+import { isOutilMatchAllowed } from "./outilsIntentGuards";
 import { hasRenderableSurface } from "./transport";
 
 export { ALL_OUTIL_IDS, OUTIL_META, buildOutilProgram, buildMultiOutilProgram };
@@ -51,7 +52,7 @@ const REFINE_RE = /\b(?:ajoute|rajoute|passe(?:\s+\S+){0,3}\s+a|mets|coupe|retir
 /** Offline-fallback keyword patterns (`mode: "offline"` only; never used as a live-mode router). */
 const OUTIL_PATTERNS: ReadonlyArray<readonly [OutilId, RegExp]> = [
   ["minuteur", /\b(?:minut(?:eur|uer|er)|pomodoro|t(?:i)?mer|chrono(?:metre)?|stopwatch|sablier|cuisson\s+\d+|sonnerie dans \d+|previens[- ]?moi dans \d+\s*min|brule(?:r|nt)?\s+dans\s+\d+\s*min|au four\b.*\d+\s*min|oeufs?\s+\d+\s*min|pates?\b[^.!?]{0,20}\d+\s*min)\b/],
-  ["routine", /\b(?:routin(?:e)?|rutin(?:e)?|morning routine|reveil.*matin|heure de lever|wake up time|preparer (?:le matin|demain matin|demain entre \d{1,2}h)|douche\b.*\b(?:petit[- ]?dej|partir))\b/],
+  ["routine", /\b(?:(?:routin(?:e)?|rutin(?:e)?)\s+(?:du\s+matin|matin(?:ale?)?|du\s+reveil|reveil|avant\s+de\s+partir|depart)|(?:morning|wake[- ]?up)\s+routin(?:e)?|(?:mon\s+|un\s+)?reveil(?:\s+(?:a\s+)?\d{1,2}\s*[:h](?:\s*[0-5]\d)?|\b[^.!?]{0,24}\b(?:matin|routine|depart|partir|douche|cafe|petit[- ]?dej))|heure de lever|wake up time|preparer (?:le matin|demain matin|demain entre \d{1,2}h)|douche\b.*\b(?:petit[- ]?dej|partir))\b/],
   ["partir", /\b(?:quand partir|heure de depart|leave when|when (?:to|should i) leave|partir pour|partir\s+a\s+kel\s+heur|decoll(?:e|er)\s+a\s+quelle\s+heure|pars\s+a\s+quelle\s+heure|depart\s+(?:pour|gare|train|aero(?:port)?|rdv|medecin)\b|trajet\b.*\b(?:rdv|rendez[- ]?vous|medecin|dentiste|gare|train)|train\s+a\s+\d{1,2}h|marge trajet)\b/],
   ["sommeil", /\b(?:sommeil|cycles? de sommeil|sleep cycles?|heure de coucher|quand (?:me )?coucher|quand dormir|me couche maintenant|aller au lit\b|bien dormir\b|me lever frais\b|bedtime|dodo|endormissement)\b/],
   ["rebours", /\b(?:(?:compte|cpte)\s*a\s*rebours|decompte|ephemeride|countdown|combien de jours|combien de temps avant|dans longtemps\b|j-\d+|c'est quand les vacs|vacances dans|dans combien de jours|jours restants|jusqu'au\s+\d{1,2}\s+[a-z]+\s+20\d{2}|until\s+(?:20\d{2}-\d{2}-\d{2}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}))\b/],
@@ -61,14 +62,14 @@ const OUTIL_PATTERNS: ReadonlyArray<readonly [OutilId, RegExp]> = [
   ["tirelire", /\b(?:tirelire|savings jar|epargner? pour|economiz(?:er|e)|economis(?:er|e)\s+(?:pour|pr|mon|ma|mes|un|une|\d)|mettre\b[^.!?]{0,16}de cote|objectif d'epargne|cagnotte)\b/],
   ["kilo", /\b(?:(?:prix|pri)\s+(?:au|o)\s+(?:kilo|litre)|au kilo|au litre|compare(?:r)?\s+les\s+prix|unit price|balance prix|moins cher entre|lequel est moins cher|\d+\s*(?:g|kg|ml|cl|l)\b[^.!?]{0,24}\d+(?:[.,]\d+)?\s*(?:€|eur|euros?)[^.!?]{0,24}\d+\s*(?:g|kg|ml|cl|l))\b/],
   ["courses", /(?<!(?:\d|[$€£]|eur|euros?|usd|dollars?|gbp)\s*)\b(?:liste de courses|liste d'achats|mes courses|faire les courses|courses(?!\s*[:\-]?\s*(?:[$€£]\s*\d|\d+\s*(?:[$€£]|eur|euros?)))|shopping list|grocer(?:y|ies)(?!\s*[:\-]?\s*(?:[$€£]\s*\d|\d+\s*(?:[$€£]|eur|euros?)))|supermarche|il me manque\b[^.!?]{0,30}(?:tomates?|lait|pain|oeufs?|beurre|avocats?|pates?)|n'oublie pas d'acheter)\b/],
-  ["menu", /\b(?:menu de la semaine|menu semaine|weekly menu|meal plan|repas de la semaine|planning des repas|qu'est[- ]ce qu'on mange|idees? de diners?)\b|(?<!\b(?:ouvre|ouvrir|ou est|est)\s+le\s+)\bmenus?\b/],
+  ["menu", /\b(?:menu(?:s)?\s+(?:(?:de\s+la|pour\s+(?:la|cette))\s+semaine|semaine|hebdo\w*|(?:des?|pour\s+les?)\s+(?:repas|diners?|dejeuners?)|du\s+(?:jour|soir|midi|week[- ]?end)|cuisine|repas|diner|dejeuner|familial\w*|vegetarien\w*|equilibre\w*|for\s+(?:the|this)\s+week)|(?:fais|fait|faire|cree(?:r)?|trace(?:r)?|dessine(?:r)?|prepare(?:r)?|genere(?:r)?|compose(?:r)?|planifie(?:r)?|propose(?:r)?|mets|mettre|sors|sortir)(?:[- ]?(?:moi|nous))?\s+(?:un|mon|notre|des|mes)\s+menus?|weekly\s+menu|meal\s+plan(?:ner|ning)?|(?:dinner|lunch|food)\s+menu|repas\s+(?:de\s+la\s+semaine|du\s+soir|de\s+midi)|planning\s+(?:des\s+)?repas|qu'est[- ]?ce\s+qu'on\s+mange|idees?\s+de\s+(?:diners?|repas|menus?))\b/],
   ["recette", /\b(?:recet(?:te|e)s?|recipes?|proportions? cuisine|adapter\s+pour\s+\d+\s+pers(?:onnes?)?|(?:faire des )?crepes?\b[^.!?]{0,20}\bpour\s+\d|cuisiner\b[^.!?]{0,24}pour\s+\d)\b/],
   ["corvees", /\b(?:corvee?s?|roue des corvees|chore wheel|chores|taches menageres|qui fait la vaisselle|qui sort les poubelles|qui passe l'aspirateur|tour de role menage|repartir le menage|(?:colloc|coloc)\b.*\bmenage|menage\b.*\b(?:colloc|coloc))\b/],
-  ["prets", /(?<!\b(?:suis|es|est|sont|sommes|etes|etre|sois|soit|pas|deja|tout|presque|bientot|encore)\s+)\bprets?\b|\b(?:emprunts?|loan tags?|j'ai prete|on m'a prete|objets? pretes?|laisse\b[^.!?]{0,24}chez\s+\w+|doit me rendre|m'a emprunte)\b/],
+  ["prets", /\b(?:loan\s+tags?|prets?\s+(?:et|&|\/)\s+emprunts?|emprunts?\s+(?:et|&|\/)\s+prets?|prets?\s+(?:d'objets?|entre\s+amis|aux\s+amis)|(?:suivi|suivre|liste|gerer|gestion|etiquettes?|tracker)\s+(?:de\s+(?:mes\s+|nos\s+|les\s+)?|des\s+|d'|mes\s+|les\s+|nos\s+|un\s+)?(?:prets?|emprunts?)|(?:mes|nos)\s+(?:prets|emprunts)|objets?\s+pretes?|affaires?\s+pretees?|trucs?\s+pretes?|j'ai\s+prete|on\s+m'a\s+prete|prete(?:r|e|s)?\s+(?:un|une|mon|ma|mes|le|la|les|des)\b|m'a\s+emprunte|emprunte(?:r|e|s)?\s+(?:un|une|mon|ma|mes|le|la|les|des)\b|who\s+borrowed\b|(?:i\s+)?lent\s+(?:my|a|the)\b|borrowed\s+(?:my|a|the)\b|(?:lent|borrowed)\s+items?|laisse\b[^.!?]{0,24}\bchez\s+\w+|doit\s+me\s+rendre)\b/],
   ["pilulier", /\b(?:pill?ulier|pill ?box|medocs?|medicaments?|comprimes?|prises? de medicaments?|cachets?|gelules?|pilules?|traitement matin)\b/],
   ["eau", /\b(?:hydratation|combien d'eau|boire de l'eau|verre d'eau|water glass|drink water|litres? d'eau|bouteilles? d'eau|presque rien bu|pas assez bu|pense a boire|combien j'ai bu)\b/],
   ["habitudes", /\b(?:habitudes?|habit(?:s|\s+(?:grid|tracker|dashboard|log|board))|suivi d'habitudes|streaks?|casser ma serie|tous les jours\b[^.!?]{0,24}(?:serie|rythme|courir|lire|sport))\b/],
-  ["arrosage", /\b(?:arros(?:age|aj|er)|plant watering|monstera|basilic|cactus|pothos|ficus|feuilles qui tombent|terre seche)\b|(?<!\b(?:ca|qui|il|elle|tout|app|site|code|serveur|build|test|script|page|truc)\s+)\bplantes?\b/],
+  ["arrosage", /\b(?:arros(?:age|aj|er)|plant\s+watering|water(?:ing)?\s+(?:my\s+|the\s+)?plants?|houseplants?|potted\s+plants?|indoor\s+plants?|my\s+plants|plant\s+(?:care|schedule)|monstera|basilic|cactus|pothos|ficus|orchidee|feuilles?\s+qui\s+tombent|terre\s+seche|(?:mes|les|nos|des|ces)\s+plantes\b|(?:ma|une|la|cette)\s+plante\b|plantes?\s+(?:d'interieur|vertes?|en\s+pot|du\s+salon|du\s+balcon))\b/],
   ["frigo", /\b(?:frigo|frigidaire|fridge|quoi cuisiner.*frigo|reste dans le frigo|anti[- ]?gaspi|peremption|periment?|bientot perime|date limite|bac a legumes)\b/],
 ];
 
@@ -85,7 +86,7 @@ function detectOrderedOutils(clean: string): OutilId[] {
   const hits: Array<{ id: OutilId; idx: number }> = [];
   for (const [id, rx] of OUTIL_PATTERNS) {
     const m = rx.exec(clean);
-    if (m) hits.push({ id, idx: m.index });
+    if (m && isOutilMatchAllowed(id, clean)) hits.push({ id, idx: m.index });
   }
   hits.sort((a, b) => a.idx - b.idx);
   return Array.from(new Set(hits.map((h) => h.id))).slice(0, 5);

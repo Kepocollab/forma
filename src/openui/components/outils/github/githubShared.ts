@@ -66,8 +66,14 @@ export interface LiveGitHubOverviewState {
   readonly connectedRepos: readonly GitHubUserRepo[];
   readonly isConnected: boolean;
   readonly loading: boolean;
+  readonly error: string | null;
   readonly refresh: () => void;
   readonly selectRepo: (fullName: string) => void;
+}
+
+function toGhError(err: unknown): string {
+  if (err instanceof Error && err.message.trim().length > 0) return err.message.trim();
+  return typeof err === "string" && err.trim().length > 0 ? err.trim() : "Network error";
 }
 
 export function useLiveGitHubOverview(repoHint?: string): LiveGitHubOverviewState {
@@ -77,6 +83,7 @@ export function useLiveGitHubOverview(repoHint?: string): LiveGitHubOverviewStat
   const [isConnected, setIsConnected] = useState(false);
   const [picked, setPicked] = useState("");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => { clearGitBridgeCache(); setTick((n) => n + 1); }, []);
   const selectRepo = useCallback((fullName: string) => {
@@ -101,6 +108,7 @@ export function useLiveGitHubOverview(repoHint?: string): LiveGitHubOverviewStat
     const ac = new AbortController();
     let alive = true;
     setLoading(true);
+    setError(null);
     void (async () => {
       try {
         const direct = repoHint?.trim();
@@ -120,29 +128,31 @@ export function useLiveGitHubOverview(repoHint?: string): LiveGitHubOverviewStat
           if (st && isOwnerRepo(st.remoteRepo)) target = st.remoteRepo.trim();
         }
         if (alive) { setIsConnected(connected); setConnectedRepos(repos); }
-        if (!target) { if (alive) { setData(null); setRepo(""); setLoading(false); } return; }
+        if (!target) { if (alive) { setData(null); setRepo(""); setError(null); setLoading(false); } return; }
         const overview = await fetchGitHubOverview(target, ac.signal);
         if (!alive || ac.signal.aborted) return;
-        setRepo(target); setData(overview); setLoading(false);
-      } catch {
-        if (alive && !ac.signal.aborted) { setData(null); setLoading(false); }
+        setRepo(target); setData(overview); setError(null); setLoading(false);
+      } catch (err: unknown) {
+        if (alive && !ac.signal.aborted) { setData(null); setError(toGhError(err)); setLoading(false); }
       }
     })();
     return () => { alive = false; ac.abort(); };
   }, [repoHint, picked, tick]);
 
-  return { data, repo, activeRepo: repo, connectedRepos, isConnected, loading, refresh, selectRepo };
+  return { data, repo, activeRepo: repo, connectedRepos, isConnected, loading, error, refresh, selectRepo };
 }
 
 export function useLiveDiffFiles(title: string, lang: GitLang) {
   const [files, setFiles] = useState<readonly DiffFileModel[] | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => { clearGitBridgeCache(); setTick((n) => n + 1); }, []);
   useEffect(() => {
     const ac = new AbortController();
     let alive = true;
     setLoading(true);
+    setError(null);
     void (async () => {
       try {
         const prNum = Number.parseInt(/#(\d+)/.exec(title)?.[1] ?? "", 10);
@@ -162,14 +172,15 @@ export function useLiveDiffFiles(title: string, lang: GitLang) {
           : await fetchGitDiff(ac.signal);
         if (!alive || ac.signal.aborted) return;
         setFiles(payload ? mapBridgeDiffToModels(payload.files, lang) : null);
+        setError(null);
         setLoading(false);
-      } catch {
-        if (alive && !ac.signal.aborted) { setFiles(null); setLoading(false); }
+      } catch (err: unknown) {
+        if (alive && !ac.signal.aborted) { setFiles(null); setError(toGhError(err)); setLoading(false); }
       }
     })();
     return () => { alive = false; ac.abort(); };
   }, [title, lang, tick]);
-  return { files, loading, refresh } as const;
+  return { files, loading, error, refresh } as const;
 }
 
 export function fmtGhDate(iso: string | undefined, lang: GitLang): string {

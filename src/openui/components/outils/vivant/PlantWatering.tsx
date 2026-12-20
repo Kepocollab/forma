@@ -1,17 +1,19 @@
 /* 19 · Arrosage des plantes — étagère de pots botaniques SVG, goutte (<g clipPath> fixe), arrosoir animé et redressement. */
 import { useCallback, useEffect, useRef, useState, useId, type MouseEvent as ReactMouseEvent } from "react";
+import { flushSync } from "react-dom";
 import { defineComponent, reactive, useIsStreaming, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-vivant.css";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { OutilFrame } from "../cadre/OutilFrame";
-import { EASE, anim, clamp, prefersReduced } from "../cadre/outilKit";
+import { EASE, anim, clamp, flip, prefersReduced } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
 import { formatPlantSelection, parsePlantPaste } from "./vivantClipboard";
 import { hydratePlantState, readToolFallback, writeToolSnapshot } from "./vivantHydrate";
 import { isPlantWateredToday, plantDue, plantDueLabel, plantWateredLabel, type PlantItem, type PlantState } from "./vivantLogic";
 import { useRollReveal } from "./vivantMotion";
+import { FICUS_GEO, FICUS_RE, POTHOS_GEO } from "./vivantPlantGeo";
 import { DROP_PATH, PLANT_GEOMETRY, POT_BODY_PATH, POT_RIM_PATH } from "./vivantSvg";
 
 const schema = z.object({
@@ -20,32 +22,11 @@ const schema = z.object({
   lang: z.enum(["fr", "en"]).optional(),
 });
 
-const FICUS_RE = /ficus|caoutchouc|rubber|fig/i;
-const FICUS_GEO = {
-  stems: ["M40 71C40 58 39.6 46 40.2 34C40.4 29 40.2 25 40 22"],
-  leaves: [
-    "M39 61C31 64 20 60 14 51C22 46 33 49 39 61Z",
-    "M41 56C49 59 60 55 66 46C58 41 47 44 41 56Z",
-    "M39 46C30 47 21 43 17 34C26 30 35 34 39 46Z",
-    "M41 41C50 42 59 38 63 29C54 25 45 29 41 41Z",
-    "M39 31C32 30 26 24 25 16C33 15 39 21 39 31Z",
-    "M41 27C48 25 53 18 51 8C44 10 39 17 41 27Z",
-  ],
-  veins: [
-    "M38 60C30 58 22 55 16 52",
-    "M42 55C50 53 58 50 64 47",
-    "M38 45C31 42 24 39 19 35",
-    "M42 40C49 37 56 34 61 30",
-    "M38 30C34 26 30 22 26 18",
-    "M41.5 25.5C44.5 20 47.5 15 50 10",
-  ],
-} as const;
-const POTHOS_GEO = {
-  stems: ["M38 71C29 57 16 59 11 69C8 75 9 81 12 85M44 71C50 58 63 58 67 68"],
-  leaves: ([[18, 61], [11, 71], [12, 82], [56, 59], [67, 68], [40, 57]] as const).map(
-    ([x, y]) => `M${x} ${y + 5}C${x - 6} ${y} ${x - 5} ${y - 6} ${x} ${y - 4}C${x + 5} ${y - 6} ${x + 6} ${y} ${x} ${y + 5}Z`,
-  ),
-} as const;
+function PlantDueLabel({ text }: { readonly text: string }) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  useRollReveal(ref, text);
+  return <span ref={ref} className="pt-due">{text}</span>;
+}
 
 function chunkPlants(items: readonly PlantItem[], size = 4): readonly (readonly PlantItem[])[] {
   const rows: PlantItem[][] = [];
@@ -145,17 +126,17 @@ export const PlantWatering = defineComponent({
       const bRect = e.currentTarget.getBoundingClientRect();
       const cx = bRect.left - rRect.left + bRect.width / 2;
       const cy = Math.max(12, bRect.top - rRect.top - 16);
-      canEl.style.left = `${(cx - 6).toFixed(0)}px`;
-      canEl.style.top = `${cy.toFixed(0)}px`;
-      dropsEl.style.left = `${(cx - 10).toFixed(0)}px`;
-      dropsEl.style.top = `${(cy + 40).toFixed(0)}px`;
+      const x = Math.round(cx - 6);
+      const y = Math.round(cy);
+      canEl.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      dropsEl.style.transform = `translate3d(${Math.round(cx - 10)}px, ${y + 40}px, 0)`;
       canEl.animate(
         [
-          { transform: "translate(34px,-18px) rotate(0)", opacity: 0 },
-          { transform: "translate(0,0) rotate(0)", opacity: 1, offset: 0.25 },
-          { transform: "translate(0,0) rotate(-28deg)", opacity: 1, offset: 0.45 },
-          { transform: "translate(0,0) rotate(-28deg)", opacity: 1, offset: 0.78 },
-          { transform: "translate(20px,-10px) rotate(0)", opacity: 0 },
+          { transform: `translate3d(${x + 34}px, ${y - 18}px, 0) rotate(0)`, opacity: 0 },
+          { transform: `translate3d(${x}px, ${y}px, 0) rotate(0)`, opacity: 1, offset: 0.25 },
+          { transform: `translate3d(${x}px, ${y}px, 0) rotate(-28deg)`, opacity: 1, offset: 0.45 },
+          { transform: `translate3d(${x}px, ${y}px, 0) rotate(-28deg)`, opacity: 1, offset: 0.78 },
+          { transform: `translate3d(${x + 20}px, ${y - 10}px, 0) rotate(0)`, opacity: 0 },
         ],
         { duration: 780, easing: EASE.settle },
       );
@@ -195,7 +176,10 @@ export const PlantWatering = defineComponent({
           if (parsed.length === 0) return;
           const base = plantState.plants.length;
           const added: PlantItem[] = parsed.map((item, i) => ({ id: `p-${Date.now().toString(36)}-${base + i}`, ...item }));
-          commit({ plants: [...plantState.plants, ...added].slice(0, 8) });
+          flip(
+            () => Array.from(rootRef.current?.querySelectorAll<HTMLElement>(".pt-plant") ?? []),
+            () => flushSync(() => commit({ plants: [...plantState.plants, ...added].slice(0, 8) })),
+          );
         }}
         onSignature={onSignature}
       >
@@ -257,7 +241,7 @@ export const PlantWatering = defineComponent({
                             <rect className="pt-drop-f" x="0" y="0" width="12" height="16" style={{ transform: `translateY(${fillY}px)` }} />
                           </g>
                         </svg>
-                        <span className="pt-due">{label}</span>
+                        <PlantDueLabel text={label} />
                       </span>
                     </button>
                   );

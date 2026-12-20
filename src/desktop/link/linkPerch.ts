@@ -21,6 +21,7 @@ const ESCAPE_BLOCKERS = [
   ".oui-sheet",
   ".wd-menu",
   ".wd-start",
+  '.tm-layer:not([data-closing="true"])',
   '[data-forma-notebook-drawing="true"]',
   '[data-forma-outil-drawing="true"]',
 ].join(", ");

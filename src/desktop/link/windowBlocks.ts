@@ -12,51 +12,37 @@ import {
 export { PRIVATE, redactSecrets } from "./windowPrivacy";
 export { isPrivateElement, isPrivateLinkPath, neutralizeInlineDelimiters, normalizePlace } from "./windowPrivacy";
 
-export interface WindowBlock {
-  readonly id: string;
-  readonly el: Element;
-  readonly text: string;
-  readonly private: boolean;
-}
-export interface WindowBlocks {
-  readonly blocks: readonly WindowBlock[];
-  /** `[b1] text` lines, ready for the AI. */
-  readonly text: string;
-  readonly masked: number;
-  readonly truncated?: boolean;
-}
+export interface WindowBlock { readonly id: string; readonly el: Element; readonly text: string; readonly private: boolean }
+/** `[b1] text` lines, ready for the AI. */
+export interface WindowBlocks { readonly blocks: readonly WindowBlock[]; readonly text: string; readonly masked: number; readonly truncated?: boolean }
 
 const MAX_BLOCKS = 90, MAX_BLOCK_CHARS = 200, MAX_CHARS = 7000;
-const OWN = "input, textarea, select, iframe, img[alt]";
+const OWN = "input, textarea, select, iframe, img, canvas, svg, [role='img']";
 const SKIP =
-  "script, style, noscript, template, svg, [aria-hidden='true'], [hidden], [inert], dialog:not([open]), details:not([open]) > :not(summary), .wd-win-bar, .wd-ex-addr, .wd-ex-cmd, .wd-ch-toolbar, .wd-ch-tabstrip, .ft-bar";
+  "script, style, noscript, template, [aria-hidden='true'], [hidden], [inert], dialog:not([open]), details:not([open]) > :not(summary), .wd-win-bar, .wd-ex-addr, .wd-ex-cmd, .wd-ch-toolbar, .wd-ch-tabstrip, .ft-bar";
+const GENERIC_IMG_RE = /^(?:image|img|photo|picture|thumbnail|thumb|untitled|blank|spacer|pixel|logo|icon|avatar)$/i;
 const ZERO_CLIP_RE = /^rect\(\s*0(?:px)?[\s,]+(?:0(?:px)?[\s,]+){2}0(?:px)?\s*\)$/i;
 const INSET_HIDE_RE = /inset\(\s*(?:5\d|[6-9]\d|\d{3,}(?:\.\d+)?)%/i;
 const CIRCLE_HIDE_RE = /circle\(\s*0(?:px|%)?(?:\s|$|\))/i;
 const CLIPPED_OVERFLOW_RE = /^(?:hidden|clip)$/;
+const norm = (s: string | null | undefined): string => stripInvisibleChars(s ?? "").replace(/\s+/g, " ").trim();
 
 function isZeroClip(cs: CSSStyleDeclaration): boolean {
   if (typeof cs.clip === "string" && ZERO_CLIP_RE.test(cs.clip.trim())) return true;
-  if (typeof cs.clipPath === "string") {
-    const cp = cs.clipPath.trim();
-    if (INSET_HIDE_RE.test(cp) || CIRCLE_HIDE_RE.test(cp)) return true;
-  }
-  return false;
+  const cp = typeof cs.clipPath === "string" ? cs.clipPath.trim() : "";
+  return Boolean(cp && (INSET_HIDE_RE.test(cp) || CIRCLE_HIDE_RE.test(cp)));
 }
 
 function isHiddenStyle(cs: CSSStyleDeclaration): boolean {
   if (cs.display === "none" || cs.visibility === "hidden" || cs.visibility === "collapse") return true;
-  if (cs.opacity !== undefined && cs.opacity !== "" && Number(cs.opacity) <= 0.05) return true;
-  return isZeroClip(cs);
+  return (cs.opacity !== undefined && cs.opacity !== "" && Number(cs.opacity) <= 0.05) || isZeroClip(cs);
 }
 
 function isTransparentColor(raw: string): boolean {
   const s = raw.trim().toLowerCase();
   if (s === "transparent") return true;
-  const rgba = /^rgba?\(([^)]+)\)$/.exec(s);
-  if (!rgba) return false;
-  const parts = rgba[1]!.split(/[,\s/]+/).filter(Boolean);
-  if (parts.length < 4) return false;
+  const parts = /^rgba?\(([^)]+)\)$/.exec(s)?.[1]?.split(/[,\s/]+/).filter(Boolean);
+  if (!parts || parts.length < 4) return false;
   const alpha = parts[3]!.endsWith("%") ? parseFloat(parts[3]!) / 100 : parseFloat(parts[3]!);
   return Number.isFinite(alpha) && alpha <= 0.05;
 }
@@ -81,13 +67,16 @@ function shown(el: Element, root?: Element): boolean {
   if (isHiddenStyle(cs)) return false;
   const r = effectiveRect(el, cs);
   if (!r || r.width < 1 || r.height < 1) return false;
-  const fs = cs.fontSize ? parseFloat(cs.fontSize) : NaN;
-  if (Number.isFinite(fs) && fs < 1) return false;
-  if (typeof cs.color === "string" && cs.color && isTransparentColor(cs.color)) return false;
-  const fillColor = typeof cs.getPropertyValue === "function" ? cs.getPropertyValue("-webkit-text-fill-color") : "";
-  if (fillColor && isTransparentColor(fillColor)) return false;
-  const indent = cs.textIndent ? parseFloat(cs.textIndent) : NaN;
-  if (Number.isFinite(indent) && indent <= -500) return false;
+  const tag = el.tagName.toUpperCase();
+  if (tag !== "IMG" && tag !== "CANVAS") {
+    const fs = cs.fontSize ? parseFloat(cs.fontSize) : NaN;
+    if (Number.isFinite(fs) && fs < 1) return false;
+    if (typeof cs.color === "string" && cs.color && isTransparentColor(cs.color)) return false;
+    const fillColor = typeof cs.getPropertyValue === "function" ? cs.getPropertyValue("-webkit-text-fill-color") : "";
+    if (fillColor && isTransparentColor(fillColor)) return false;
+    const indent = cs.textIndent ? parseFloat(cs.textIndent) : NaN;
+    if (Number.isFinite(indent) && indent <= -500) return false;
+  }
   const vw = typeof window !== "undefined" ? window.innerWidth || 1440 : 1440;
   let hasHScroll = false;
   for (let p = el.parentElement; p; p = p.parentElement) {
@@ -113,19 +102,16 @@ function escapeId(id: string): string {
 
 function labelOf(field: Element, isPriv: boolean): string {
   const own = field.getAttribute("aria-label") || field.getAttribute("placeholder") || field.getAttribute("name");
-  if (own) return redactSecrets(stripInvisibleChars(own).replace(/\s+/g, " ").trim()).slice(0, 60) || "champ";
+  if (own) return redactSecrets(norm(own)).slice(0, 60) || "champ";
   const id = field.getAttribute("id");
   const label = field.closest("label") ?? (id ? field.ownerDocument.querySelector(`label[for="${escapeId(id)}"]`) : null);
-  const text = label?.textContent ? redactSecrets(stripInvisibleChars(label.textContent).replace(/\s+/g, " ").trim()) : "";
+  const text = label?.textContent ? redactSecrets(norm(label.textContent)) : "";
   if (text) return text.slice(0, 60);
   // Never fall back to a parent's firstChild inside a private container (prevents sibling leaks).
   if (isPriv || (field.parentElement && isPrivateElement(field.parentElement))) return "champ privé";
   const first = field.parentElement?.firstChild;
-  if (first && first.nodeType === 3) {
-    const clean = redactSecrets(stripInvisibleChars(first.textContent ?? "").replace(/\s+/g, " ").trim());
-    if (clean) return clean.slice(0, 60);
-  }
-  return "champ";
+  const clean = first && first.nodeType === 3 ? redactSecrets(norm(first.textContent)) : "";
+  return clean ? clean.slice(0, 60) : "champ";
 }
 
 /** The element a piece of text belongs to, as a reader would see it: its nearest non-inline box. */
@@ -145,12 +131,40 @@ function blockOf(node: Element, root: Element, cache: Map<Element, Element>): El
   return el;
 }
 
+function imgSrcStem(el: Element): string {
+  const src = el.getAttribute("src") || el.getAttribute("data-src") || "";
+  if (!src || /^data:/i.test(src)) return "";
+  let file = src.split(/[?#]/)[0]?.split("/").filter(Boolean).pop() ?? "";
+  try { file = decodeURIComponent(file); } catch { /* keep raw */ }
+  file = file.replace(/\.[a-z0-9]{2,5}$/i, "").replace(/^\d+px[-_]/i, "").replace(/[_+]+/g, " ").replace(/-+/g, " ").replace(/\s+/g, " ").trim();
+  return !file || GENERIC_IMG_RE.test(file) ? "" : `${file.charAt(0).toUpperCase()}${file.slice(1)}`;
+}
+
+function visualLabelOf(el: Element): string {
+  const role = (el.getAttribute("role") ?? "").toLowerCase();
+  if (role === "presentation" || role === "none") return "";
+  const tag = el.tagName.toUpperCase(), r = el.getBoundingClientRect();
+  const figCap = () => norm(el.closest("figure")?.querySelectorAll("figcaption")[0]?.textContent);
+  if (tag === "IMG") {
+    if (r.width < 20 || r.height < 20 || (r.width <= 32 && r.height <= 32)) return "";
+    return norm(el.getAttribute("alt") || el.getAttribute("aria-label") || el.getAttribute("title")) || figCap() || (r.width >= 64 && r.height >= 48 ? imgSrcStem(el) : "");
+  }
+  if (r.width < 48 || r.height < 36) return "";
+  const own = norm(el.getAttribute("aria-label") || el.getAttribute("title"));
+  if (own) return own;
+  if (tag === "SVG") {
+    const titleEl = Array.from(el.children).find((c) => c.nodeType === 1 && typeof c.tagName === "string" && c.tagName.toUpperCase() === "TITLE");
+    const t = norm(titleEl?.textContent);
+    if (t) return t;
+  }
+  return figCap();
+}
+
 function fieldText(f: Element): string {
-  if (f.tagName === "IFRAME") {
+  if (f.tagName.toUpperCase() === "IFRAME") {
     const src = stripIframeUrlSecrets(f.getAttribute("src") ?? "");
     return `Page web affichée : « ${f.getAttribute("title") || "sans titre"} » — ${src} (contenu non lisible)`;
   }
-  if (f.tagName === "IMG") return `Image : ${f.getAttribute("alt")}`;
   const value = (f as HTMLInputElement).value?.trim() ?? "";
   if (f.matches('input[type="checkbox"], input[type="radio"]')) return `Case « ${labelOf(f, false)} » : ${(f as HTMLInputElement).checked ? "cochée" : "non cochée"}`;
   return value ? `Champ « ${labelOf(f, false)} » : ${value}` : `Champ « ${labelOf(f, false)} » (vide)`;
@@ -173,40 +187,32 @@ function viewportRect(root: Element, sample: Element[]): DOMRect {
 interface Candidate { readonly el: Element; readonly segments: readonly string[]; readonly private: boolean; readonly media?: boolean }
 
 function finalizeBlocks(candidates: Candidate[], root: Element, baseMasked: number): WindowBlocks {
-  let truncated = false;
-  let picked = candidates;
+  let truncated = false, picked = candidates;
   if (picked.length > MAX_BLOCKS) {
     truncated = true;
     const view = viewportRect(root, picked.map((c) => c.el));
     const dist = (el: Element) => {
       const r = el.getBoundingClientRect();
-      const dy = r.bottom < view.top ? view.top - r.bottom : r.top > view.bottom ? r.top - view.bottom : 0;
-      const dx = r.right < view.left ? view.left - r.right : r.left > view.right ? r.left - view.right : 0;
-      return dy + dx;
+      return (r.bottom < view.top ? view.top - r.bottom : r.top > view.bottom ? r.top - view.bottom : 0)
+        + (r.right < view.left ? view.left - r.right : r.left > view.right ? r.left - view.right : 0);
     };
     const keep = new Set([...picked].sort((a, b) => dist(a.el) - dist(b.el)).slice(0, MAX_BLOCKS));
     picked = picked.filter((c) => keep.has(c));
   }
   const blocks: WindowBlock[] = [];
-  let masked = baseMasked;
-  let total = 0;
+  let masked = baseMasked, total = 0;
   for (const c of picked) {
     const red = c.segments.length > 1 ? redactJoinedSegments(c.segments) : redactSecretsCount(c.segments[0] ?? "");
     let text = neutralizeInlineDelimiters(red.text.replace(/\s+/g, " ").trim());
     if (c.media && text && !text.startsWith("[Visuel]")) text = `[Visuel] ${text}`;
     if (text.length > MAX_BLOCK_CHARS) text = `${text.slice(0, MAX_BLOCK_CHARS - 1)}…`;
     if (!text) continue;
-    const id = `b${blocks.length + 1}`;
-    const lineLen = id.length + 3 + text.length + (blocks.length > 0 ? 1 : 0);
+    const id = `b${blocks.length + 1}`, lineLen = id.length + 3 + text.length + (blocks.length > 0 ? 1 : 0);
     if (total + lineLen > MAX_CHARS) { truncated = true; break; }
-    masked += red.count;
-    total += lineLen;
+    masked += red.count; total += lineLen;
     blocks.push({ id, el: c.el, text, private: c.private });
   }
-  return {
-    blocks, masked, ...(truncated ? { truncated: true } : {}),
-    text: blocks.map((b) => `[${b.id}] ${b.text}`).join("\n"),
-  };
+  return { blocks, masked, ...(truncated ? { truncated: true } : {}), text: blocks.map((b) => `[${b.id}] ${b.text}`).join("\n") };
 }
 
 /** Real Chrome pages expose visible semantic blocks as `[data-link-block]` spans over the frame. */
@@ -214,7 +220,7 @@ function collectLiveBlocks(root: Element, isShown: (el: Element) => boolean): Wi
   const candidates: Candidate[] = [];
   let baseMasked = 0;
   for (const el of Array.from(root.querySelectorAll("[data-link-block]"))) {
-    const raw = stripInvisibleChars(el.getAttribute("data-link-text") ?? "").replace(/\s+/g, " ").trim();
+    const raw = norm(el.getAttribute("data-link-text"));
     if (!raw || !isShown(el)) continue;
     if (isPrivateElement(el)) { baseMasked += 1; continue; }
     candidates.push({ el, segments: [raw], private: false, media: el.getAttribute("data-link-kind") === "media" });
@@ -226,44 +232,38 @@ export function collectBlocks(root: Element, isShown?: (el: Element) => boolean)
   const visible = isShown ?? ((el: Element) => shown(el, root));
   const live = collectLiveBlocks(root, visible);
   if (live.blocks.length) return live;
-  const cache = new Map<Element, Element>();
-  const order: Element[] = [];
-  const texts = new Map<Element, string[]>();
-  const priv = new Set<Element>();
-  const add = (el: Element, text: string) => {
-    if (!texts.has(el)) { texts.set(el, []); order.push(el); }
-    texts.get(el)?.push(text);
-  };
+  const cache = new Map<Element, Element>(), order: Element[] = [], texts = new Map<Element, string[]>();
+  const priv = new Set<Element>(), media = new Set<Element>();
+  const add = (el: Element, text: string) => { if (!texts.has(el)) { texts.set(el, []); order.push(el); } texts.get(el)?.push(text); };
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode: (n) => {
       if (n.nodeType !== 1) return NodeFilter.FILTER_ACCEPT;
       const el = n as Element;
       if (el.matches(SKIP) || isHiddenStyle(getComputedStyle(el))) return NodeFilter.FILTER_REJECT;
-      return NodeFilter.FILTER_ACCEPT;
+      return el.tagName.toUpperCase() === "SVG" && !visualLabelOf(el) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
     },
   });
   let baseMasked = 0;
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     if (n.nodeType === 3) {
       const parent = n.parentElement;
-      if (!parent || parent.closest(PRIVATE) || parent.closest("select") || !visible(parent)) continue;
-      const t = stripInvisibleChars(n.textContent ?? "").replace(/\s+/g, " ").trim();
-      if (!t) continue;
-      add(blockOf(parent, root, cache), t);
+      if (!parent || parent.closest(PRIVATE) || parent.closest("select, svg") || !visible(parent)) continue;
+      const t = norm(n.textContent);
+      if (t) add(blockOf(parent, root, cache), t);
     } else {
       const el = n as Element;
       if (!el.matches(OWN) || !visible(el)) continue;
-      if (isPrivateElement(el)) {
-        baseMasked += 1;
-        priv.add(el);
-        add(el, `[champ privé : ${labelOf(el, true)}]`);
+      if (isPrivateElement(el)) { baseMasked += 1; priv.add(el); add(el, `[champ privé : ${labelOf(el, true)}]`); continue; }
+      const tag = el.tagName.toUpperCase();
+      if (tag === "IMG" || tag === "SVG" || tag === "CANVAS" || (el.getAttribute("role") ?? "").toLowerCase() === "img") {
+        const label = visualLabelOf(el);
+        if (label) { media.add(el); add(el, label); }
         continue;
       }
-      if (el.tagName === "IMG" && !el.getAttribute("alt")?.trim()) continue;
       add(el, fieldText(el));
     }
   }
-  const candidates: Candidate[] = order.map((el) => ({ el, segments: texts.get(el) ?? [], private: priv.has(el) }));
+  const candidates: Candidate[] = order.map((el) => ({ el, segments: texts.get(el) ?? [], private: priv.has(el), media: media.has(el) }));
   return finalizeBlocks(candidates, root, baseMasked);
 }
 

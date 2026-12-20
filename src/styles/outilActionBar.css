@@ -1,4 +1,4 @@
-/* Forma · Subtle optical-glass widget action bar (Save / Expand / Close). */
+/* Forma · Subtle optical-glass widget action bar (Code / Save / Expand / Close). */
 .outil-action-bar {
   display: inline-flex;
   align-items: center;
@@ -9,9 +9,10 @@
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-z2);
   opacity: 1;
+  transform: none;
   pointer-events: auto;
   z-index: 24;
-  transition: opacity 180ms var(--ease-tactile), border-color 180ms var(--ease-tactile), background-color 180ms var(--ease-tactile);
+  transition: opacity 200ms var(--ease-morph), transform 220ms var(--ease-morph), border-color 180ms var(--ease-tactile), background-color 180ms var(--ease-tactile);
 }
 
 .outil-action-bar[data-variant="floating"] {
@@ -60,7 +61,25 @@
 .rich-draw-frame[data-draw-state="pending"] .outil-action-bar,
 .rich-draw-frame[data-draw-state="drawing"] .outil-action-bar {
   opacity: 0;
+  transform: translate3d(0, 4px, 0) scale(0.97);
   pointer-events: none;
+}
+
+.outil-frame[data-draw-state="drawn"] .outil-action-bar,
+.rich-draw-frame[data-draw-state="drawn"] .outil-action-bar,
+.outil-action-bar[data-variant="inline"] {
+  animation: outil-action-bar-reveal 220ms var(--ease-morph) backwards;
+}
+
+@keyframes outil-action-bar-reveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 :is(.outil-frame, .rich-draw-card, .nb-board-box, .nb-board-shell):focus-within .outil-action-bar .outil-action-btn,
@@ -108,6 +127,12 @@
     background: var(--surface-hover);
     color: var(--fg);
   }
+
+  .outil-action-bar .outil-action-btn[data-active="true"]:hover {
+    background: var(--accent);
+    color: var(--accent-fg);
+    opacity: 0.9;
+  }
 }
 
 .outil-action-bar .outil-action-btn:active {
@@ -117,6 +142,12 @@
 .outil-action-bar .outil-action-btn:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--focus-ring-edge);
+}
+
+.outil-action-bar .outil-action-btn[data-active="true"] {
+  background: var(--accent);
+  color: var(--accent-fg);
+  opacity: 1;
 }
 
 .outil-action-bar .outil-action-btn[data-saved="true"] {
@@ -144,7 +175,14 @@
 @media (prefers-reduced-motion: reduce) {
   .outil-action-bar,
   .outil-action-bar .outil-action-btn {
+    animation: none;
     transition: none;
+  }
+  .outil-frame[data-draw-state="pending"] .outil-action-bar,
+  .outil-frame[data-draw-state="drawing"] .outil-action-bar,
+  .rich-draw-frame[data-draw-state="pending"] .outil-action-bar,
+  .rich-draw-frame[data-draw-state="drawing"] .outil-action-bar {
+    transform: none;
   }
   .outil-action-bar .outil-action-btn:active {
     transform: none;

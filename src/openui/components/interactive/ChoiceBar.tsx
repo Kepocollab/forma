@@ -1,5 +1,6 @@
-import type { KeyboardEvent } from "react";
+import { useCallback, type KeyboardEvent } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { useTravelLens } from "@/hooks/useTravelLens";
 import { z } from "zod";
 
@@ -23,6 +24,11 @@ export const ChoiceBar = defineComponent({
       ),
     );
     const lens = useTravelLens(current, options.join("|"));
+    const roving = useRovingHighlight('[role="radio"]');
+    const setGroupRef = useCallback((el: HTMLDivElement | null) => {
+      lens.containerRef.current = el;
+      roving.containerRef.current = el;
+    }, [lens.containerRef, roving.containerRef]);
 
     const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
       if (options.length === 0) return;
@@ -51,12 +57,17 @@ export const ChoiceBar = defineComponent({
           {props.label}
         </span>
         <div
-          ref={lens.containerRef}
+          ref={setGroupRef}
           role="radiogroup"
           aria-label={props.label}
           onKeyDown={handleKeyDown}
-          className="forma-lens-group relative flex flex-wrap gap-1 rounded-[16px] border border-[color:var(--line)] bg-[var(--surface-alt)] p-1"
+          onPointerMove={roving.onPointerMove}
+          onPointerLeave={roving.onPointerLeave}
+          onFocusCapture={roving.onFocusCapture}
+          onBlurCapture={roving.onBlurCapture}
+          className="forma-lens-group forma-roving-host relative flex flex-wrap gap-1 rounded-[16px] border border-[color:var(--line)] bg-[var(--surface-alt)] p-1"
         >
+          <RovingPill style={roving.pillStyle} className="rounded-[12px]" />
           {lens.lensStyle ? (
             <span
               aria-hidden="true"

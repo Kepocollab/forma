@@ -4,9 +4,9 @@ export const EASE = {
   morph: "cubic-bezier(.45,0,.15,1)",
   tactile: "cubic-bezier(.22,.61,.36,1)",
   settle: "cubic-bezier(.22,1,.36,1)",
-  spring: "cubic-bezier(.34,1.56,.64,1)",
+  spring: "cubic-bezier(0.22, 1, 0.36, 1)",
   fall: "cubic-bezier(.55,0,1,.45)",
-  snap: "cubic-bezier(.3,1.4,.6,1)",
+  snap: "cubic-bezier(0.22, 0.61, 0.36, 1)",
 } as const;
 
 export const DAYS = ["L", "M", "M", "J", "V", "S", "D"] as const;
@@ -239,6 +239,17 @@ export function fly(fromEl: HTMLElement | null, toEl: HTMLElement | null, labels
 
 let toastEl: HTMLDivElement | null = null;
 let toastTimer = 0;
+let toastRaf1 = 0;
+let toastRaf2 = 0;
+
+function cancelToastRafs(): void {
+  if (typeof cancelAnimationFrame === "function") {
+    if (toastRaf1) cancelAnimationFrame(toastRaf1);
+    if (toastRaf2) cancelAnimationFrame(toastRaf2);
+  }
+  toastRaf1 = 0;
+  toastRaf2 = 0;
+}
 
 /** Displays a single-line Forma tool toast without occluding controls or docks. */
 export function emitOutilToast(message: string, targetToolId?: string): void {
@@ -259,11 +270,24 @@ export function emitOutilToast(message: string, targetToolId?: string): void {
     btn.addEventListener("click", () => {
       window.dispatchEvent(new CustomEvent("forma:outil-focus", { detail: { toolId: targetToolId } }));
       document.querySelector<HTMLElement>(`[data-outil-id="${CSS.escape(targetToolId)}"]`)?.scrollIntoView({ behavior: prefersReduced() ? "auto" : "smooth", block: "nearest" });
+      cancelToastRafs();
       toastEl?.classList.remove("is-on");
     });
     toastEl.append(btn);
   }
-  toastEl.classList.remove("is-on"); void toastEl.offsetWidth; toastEl.classList.add("is-on");
+  cancelToastRafs();
+  toastEl.classList.remove("is-on");
+  if (prefersReduced() || typeof requestAnimationFrame !== "function") {
+    toastEl.classList.add("is-on");
+  } else {
+    toastRaf1 = requestAnimationFrame(() => {
+      toastRaf1 = 0;
+      toastRaf2 = requestAnimationFrame(() => {
+        toastRaf2 = 0;
+        toastEl?.classList.add("is-on");
+      });
+    });
+  }
   window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => toastEl?.classList.remove("is-on"), 3400);
+  toastTimer = window.setTimeout(() => { cancelToastRafs(); toastEl?.classList.remove("is-on"); }, 3400);
 }

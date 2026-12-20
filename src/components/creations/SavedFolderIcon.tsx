@@ -1,6 +1,8 @@
-import { useId, type JSX } from "react";
+import { useId, useRef, type JSX } from "react";
 
 import "@/styles/savedCreations.css";
+import { usePanelPresence } from "@/components/studio/Popup";
+import { LiquidTime } from "@/openui/components/outils/temps/LiquidTime";
 import { openCreationsFolder, useSavedCreations, type SavedCreation } from "@/storage/savedCreations";
 import type { ToolInk } from "@/engine/toolCatalog";
 
@@ -101,6 +103,17 @@ export function SavedFolderIcon({
   const uid = `sf-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const hasItems = items.length > 0;
   const sheets = hasItems ? visibleSlots(items) : [];
+  const badgeText = items.length > 99 ? "99+" : String(items.length);
+  const lastSheetsRef = useRef<readonly { item: SavedCreation; slot: Slot }[]>(sheets);
+  const lastBadgeRef = useRef<string>(badgeText);
+  if (hasItems) {
+    lastSheetsRef.current = sheets;
+    lastBadgeRef.current = badgeText;
+  }
+  const sheetsPresent = usePanelPresence(hasItems, 200);
+  const badgePresent = usePanelPresence(showBadge && hasItems, 200);
+  const displaySheets = hasItems ? sheets : lastSheetsRef.current;
+  const displayBadge = hasItems ? badgeText : lastBadgeRef.current;
   return (
     <span
       className={`sf-folder ${compact ? "is-compact" : ""}`}
@@ -134,15 +147,15 @@ export function SavedFolderIcon({
         </svg>
       </span>
 
-      {hasItems ? (
-        <span className="sf-layer sf-sheets">
+      {sheetsPresent && displaySheets.length > 0 ? (
+        <span className="sf-layer sf-sheets" data-closing={!hasItems ? "true" : undefined}>
           <svg viewBox="0 0 120 96">
             <defs>
               <filter id={`${uid}-ms1`} x="-20%" y="-20%" width="140%" height="140%">
                 <feDropShadow dx="0" dy="1.4" stdDeviation="1.4" floodColor="var(--sf-sheet-shadow)" />
               </filter>
             </defs>
-            {sheets.map(({ item, slot }) => renderMiniSheet(item, slot, uid))}
+            {displaySheets.map(({ item, slot }) => renderMiniSheet(item, slot, uid))}
           </svg>
         </span>
       ) : null}
@@ -152,9 +165,9 @@ export function SavedFolderIcon({
         <span className="sf-glass-lip" />
       </span>
 
-      {showBadge && hasItems ? (
-        <span className="sf-badge" data-testid="saved-folder-count">
-          {items.length > 99 ? "99+" : items.length}
+      {badgePresent && displayBadge ? (
+        <span className="sf-badge" data-testid="saved-folder-count" data-closing={!(showBadge && hasItems) ? "true" : undefined}>
+          <LiquidTime text={displayBadge} running={false} done={false} />
         </span>
       ) : null}
     </span>

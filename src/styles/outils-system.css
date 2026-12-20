@@ -1,0 +1,170 @@
+/* Forma · SystemMonitor — cadrans horlogers RAM/CPU/GPU, oscilloscope 120 Hz & ledger processus (tokens DESIGN.md). */
+.obj.sys-mon {
+  --sys-accent: var(--prism-warm);
+  --sys-card-bg: var(--paper);
+  width: 508px; max-width: 100%; padding: 18px 20px 16px;
+  background: var(--sys-card-bg); border-radius: 14px; font-family: var(--font-sans);
+  box-shadow: var(--obj-shadow), 0 0 0 1px var(--paper-edge), inset 0 2px 0 0 color-mix(in srgb, var(--sys-accent) 55%, transparent);
+  -webkit-tap-highlight-color: transparent;
+}
+.obj.sys-mon[data-metric="ram"] { --sys-accent: var(--prism-warm); }
+.obj.sys-mon[data-metric="cpu"] { --sys-accent: var(--warning); }
+.obj.sys-mon[data-metric="gpu"] { --sys-accent: var(--signal); }
+.obj.sys-mon :is(button, a, [tabindex]):focus { outline: none; }
+.obj.sys-mon :is(button, a, [tabindex]):focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--focus-ring-edge); }
+.fm-brand-logo { display: block; flex: none; border-radius: 5px; }
+.fm-brand-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 5px; overflow: hidden; }
+.fm-brand-fallback { display: inline-flex; transition: opacity 140ms var(--ease-tactile); }
+.fm-brand-fallback[data-hidden="true"] { opacity: 0; }
+.fm-brand-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 140ms var(--ease-tactile); pointer-events: none; }
+.fm-brand-img[data-loaded="true"] { opacity: 1; }
+
+.sys-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.sys-head-main { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.sys-title { margin: 0; font: 600 16px/1.2 var(--font-editorial); color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sys-head-meta { flex: none; display: inline-flex; align-items: center; gap: 8px; }
+.sys-pressure { font: 600 12px/1 var(--font-sans); padding: 4px 8px; border-radius: 999px; background: var(--chip); color: var(--fg); }
+.sys-pressure[data-tone="high"] { color: var(--prism-warm); background: color-mix(in srgb, var(--prism-warm) 12%, transparent); }
+.sys-pressure[data-tone="mid"] { color: var(--warning); background: color-mix(in srgb, var(--warning) 12%, transparent); }
+.sys-pressure[data-tone="calm"] { color: var(--positive); background: color-mix(in srgb, var(--positive) 12%, transparent); }
+.sys-os-tag { font: 550 12px/1 var(--font-sans); color: var(--fg-muted); }
+
+/* 3 Watchmaker Dials — borderless tonal well (DESIGN.md §6 single outer contour) */
+.sys-dials { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 4px; border-radius: 12px; background: var(--surface-alt); }
+.sys-dials > .forma-roving-pill {
+  position: absolute; left: 0; top: 0; z-index: 0; border-radius: 9px;
+  background: var(--surface-hover); pointer-events: none;
+}
+.sys-dial {
+  position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; min-width: 0;
+  padding: 6px 8px; border: 0; border-radius: 9px; background: transparent; color: var(--fg);
+  text-align: left; cursor: pointer; transition: transform 160ms var(--ease-settle), background-color 180ms var(--ease-tactile);
+}
+.sys-dial:active:not(:disabled) { transform: scale(0.96); transition-duration: 85ms; }
+.sys-dial[data-active="true"] { background: var(--sys-card-bg); box-shadow: 0 1px 2px var(--line), inset 0 1px 0 var(--rim-top); }
+.sys-dial[data-tone="verm"] { --dial-ink: var(--prism-warm); }
+.sys-dial[data-tone="amber"] { --dial-ink: var(--warning); }
+.sys-dial[data-tone="steel"] { --dial-ink: var(--signal); }
+.sys-dial-ring { position: relative; flex: none; width: 50px; height: 50px; display: grid; place-items: center; }
+.sys-dial-ring svg { width: 50px; height: 50px; display: block; }
+.sys-dial-track { fill: none; stroke: var(--line-strong); stroke-width: 4.4; stroke-linecap: round; }
+.sys-dial-arc { fill: none; stroke: var(--dial-ink); stroke-width: 4.4; stroke-linecap: round; }
+.sys-dial-val { position: absolute; font: 650 12.5px/1 var(--font-sans); color: var(--fg); font-variant-numeric: tabular-nums; }
+.sys-dial-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sys-dial-label { font: 650 13px/1.1 var(--font-sans); color: var(--fg); }
+.sys-dial-sub { font: 500 12px/1.15 var(--font-sans); color: var(--fg-muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Live Oscilloscope Wave — borderless tonal well */
+.sys-wave-box { position: relative; margin-top: 10px; padding: 8px 10px 6px; border-radius: 10px; background: var(--surface-alt); border: 0; box-shadow: none; cursor: crosshair; touch-action: none; }
+.sys-wave-box[data-loading="true"] { cursor: default; }
+.sys-wave-meta { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 2px; }
+.sys-wave-label { font: 600 12px/1.1 var(--font-sans); color: var(--fg-muted); letter-spacing: 0.02em; }
+.sys-wave-readout { font: 650 13px/1.1 var(--font-sans); color: var(--sys-accent); font-variant-numeric: tabular-nums; }
+.sys-wave-svg { width: 100%; height: 64px; display: block; overflow: visible; }
+.sys-wave-skel { width: 100%; height: 64px; border-radius: 8px; }
+.sys-wave-line { fill: none; stroke: var(--sys-accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.sys-wave-scrub { transition: opacity 160ms var(--ease-tactile); pointer-events: none; }
+.sys-wave-hair { stroke: color-mix(in srgb, var(--sys-accent) 48%, transparent); stroke-width: 1; }
+.sys-wave-dot { fill: var(--sys-accent); stroke: var(--sys-card-bg); stroke-width: 2; }
+
+.sys-rule { height: 1px; width: 100%; margin: 12px 0 6px; background: var(--line); transform-origin: left center; animation: sys-rule-draw 380ms var(--ease-settle) both; }
+@keyframes sys-rule-draw { from { transform: scaleX(0); opacity: 0.35; } to { transform: scaleX(1); opacity: 1; } }
+
+/* Process Ledger — hairline-divided rows, zero nested borders */
+.sys-list { position: relative; display: flex; flex-direction: column; gap: 0; }
+.sys-list > .forma-roving-pill {
+  position: absolute; left: 0; top: 0; z-index: 0; border-radius: 9px;
+  background: var(--surface-alt); pointer-events: none;
+}
+.sys-row-slot { position: relative; z-index: 1; display: grid; grid-template-rows: 1fr; transition: grid-template-rows 220ms var(--ease-morph), opacity 180ms var(--ease-tactile); }
+.sys-row-slot + .sys-row-slot { border-top: 1px solid var(--line); }
+.sys-row-slot[data-burning="true"] { pointer-events: none; }
+.sys-row-slot[data-collapsed="true"] { grid-template-rows: 0fr; opacity: 0; }
+.sys-row-clip { min-height: 0; overflow: hidden; }
+.sys-row {
+  min-height: 38px; overflow: hidden; display: flex; align-items: center; gap: 10px;
+  padding: 5px 8px; margin-inline: -8px; border-radius: 9px;
+}
+.sys-row-copy { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+.sys-row-name { font: 580 13.5px/1.2 var(--font-sans); color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sys-row-hint { font: 480 12px/1.2 var(--font-sans); color: var(--fg-muted); white-space: nowrap; }
+.sys-row-meter { flex: none; width: 42px; height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.sys-row-meter-fill {
+  display: block; width: 100%; height: 100%; border-radius: 999px;
+  background: var(--sys-accent); transform-origin: left center;
+  transition: transform 240ms var(--ease-morph), background-color 180ms var(--ease-tactile);
+}
+.sys-row-val { flex: none; font: 640 13px/1 var(--font-sans); color: var(--fg); font-variant-numeric: tabular-nums; min-width: 58px; text-align: right; }
+.sys-lock-tag { flex: none; font: 550 12px/1 var(--font-sans); color: var(--fg-muted); padding: 5px 9px; border-radius: 7px; background: var(--chip); }
+.sys-close-btn {
+  flex: none; min-height: 28px; padding: 0 11px; border-radius: 10px; border: 1px solid var(--line-strong);
+  background: var(--sys-card-bg); color: var(--fg); font: 580 12px/1 var(--font-sans); cursor: pointer;
+  transition: transform 160ms var(--ease-settle), border-color 160ms var(--ease-tactile), color 160ms var(--ease-tactile);
+}
+.sys-close-btn:active:not(:disabled) { transform: scale(0.94); transition-duration: 85ms; }
+@media (hover: hover) { .sys-close-btn:hover { border-color: var(--prism-warm); color: var(--prism-warm); } }
+
+/* Shimmer skeletons & smooth empty exit */
+.sys-skel-pill { display: block; width: 72px; height: 20px; border-radius: 999px; }
+.sys-skel-sub { display: block; width: 52px; height: 10px; margin-top: 2px; border-radius: 5px; }
+.sys-row-skel { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 5px 0; }
+.sys-row-skel + .sys-row-skel { border-top: 1px solid var(--line); }
+.sys-skel-ico { flex: none; width: 22px; height: 22px; border-radius: 5px; }
+.sys-skel-copy { flex: 1; min-width: 0; display: flex; align-items: center; }
+.sys-skel-bar { display: block; height: 11px; border-radius: 5px; }
+.sys-skel-meter { flex: none; width: 42px; height: 4px; border-radius: 999px; }
+.sys-skel-val { flex: none; width: 46px; height: 11px; border-radius: 5px; }
+.sys-empty-slot { display: grid; grid-template-rows: 1fr; opacity: 1; transition: grid-template-rows 200ms var(--ease-morph), opacity 180ms var(--ease-tactile); }
+.sys-empty-slot[data-closing="true"] { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
+.sys-empty-clip { min-height: 0; overflow: hidden; }
+.sys-empty { margin: 22px 0; text-align: center; font: 520 12.5px/1.4 var(--font-sans); color: var(--fg-muted); }
+
+/* Footer */
+.sys-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.sys-foot-stat { font: 550 12.5px/1.2 var(--font-sans); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.sys-foot-actions { display: inline-flex; align-items: center; gap: 8px; }
+.sys-ghost-btn {
+  min-height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-strong);
+  background: transparent; color: var(--fg); font: 560 12.5px/1 var(--font-sans); cursor: pointer;
+  transition: transform 160ms var(--ease-settle), opacity 180ms var(--ease-tactile), background-color 160ms var(--ease-tactile);
+}
+.sys-ghost-btn[data-closing="true"] { opacity: 0; transform: scale(0.94) translate3d(4px, 0, 0); pointer-events: none; }
+.sys-ghost-btn:active:not(:disabled) { transform: scale(0.95); transition-duration: 85ms; }
+@media (hover: hover) { .sys-ghost-btn:hover:not(:disabled) { background: var(--chip); } }
+.sys-cta-btn {
+  min-height: 32px; padding: 0 13px; border-radius: 8px; border: 0;
+  background: var(--prism-warm); color: var(--accent-fg); font: 600 12.5px/1 var(--font-sans); cursor: pointer;
+  transition: transform 160ms var(--ease-settle), opacity 160ms var(--ease-tactile);
+}
+.sys-cta-btn:active:not(:disabled) { transform: scale(0.95); transition-duration: 85ms; }
+.sys-cta-btn:disabled { opacity: 0.45; cursor: default; }
+
+:root.dark .obj.sys-mon, [data-theme="dark"] .obj.sys-mon { --sys-card-bg: var(--surface); }
+:root.dark .sys-dial[data-active="true"], [data-theme="dark"] .sys-dial[data-active="true"] {
+  background: var(--surface-hover);
+  box-shadow: 0 1px 2px var(--line), inset 0 1px 0 var(--rim-top);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    .sys-empty-slot { grid-template-rows: 0fr; opacity: 0; }
+    .sys-ghost-btn { opacity: 0; transform: scale(0.94) translate3d(4px, 0, 0); }
+  }
+}
+@media (max-width: 520px) {
+  .obj.sys-mon { width: 100%; padding: 14px; }
+  .sys-dials { grid-template-columns: 1fr; }
+  .sys-row-hint, .sys-row-meter { display: none; }
+}
+@media (max-width: 639px), (pointer: coarse) {
+  .sys-list { gap: 6px; }
+  .sys-row { padding: 6px 8px; gap: 8px; }
+  .sys-close-btn { border-radius: 10px; padding: 0 12px; }
+  .sys-dial, .sys-close-btn, .sys-cta-btn, .sys-ghost-btn { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .obj.sys-mon, .obj.sys-mon *, .obj.sys-mon *::before, .obj.sys-mon *::after {
+    animation: none !important; transition: none !important;
+  }
+  .obj.sys-mon :active, .obj.sys-mon :active:not(:disabled) { transform: none !important; }
+}

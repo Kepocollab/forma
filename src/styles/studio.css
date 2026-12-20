@@ -23,7 +23,7 @@
 }
 .forma-field-flat :is(input, textarea, select):is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 .fs-logo { flex: none; gap: 8px; min-height: 44px; min-width: 44px; padding-inline: 6px; border-radius: 999px;
-  font: 610 18px/1 var(--font-display,var(--font-sans)); letter-spacing: -.035em; }
+  font: 640 15.5px/1 var(--font-sans); letter-spacing: 0.08em; }
 .fs-logo svg { width: 21px; height: 21px; flex: none; }
 .fs-sep { flex: none; color: var(--fg-muted); font-weight: 400; }
 .fs-space-name {
@@ -245,7 +245,8 @@
     transition: transform 240ms var(--ease-hover), background-color var(--dur-hover) var(--ease-hover),
       color var(--dur-hover) var(--ease-hover), border-color var(--dur-hover) var(--ease-hover);
   }
-  .fs-logo:active, .fs-space-name:active, .fs-spaces-trigger:active, .fs-return:active { transform: scale(0.975); }
+  .fs-logo:active { transform: scale(0.97); }
+  .fs-space-name:active, .fs-spaces-trigger:active, .fs-return:active { transform: scale(0.975); }
   .fs-icon:enabled:active, .fs-unsaved:enabled:active, .fs-primary:enabled:active { transform: scale(0.95); }
   .fs-item:enabled:active { transform: scale(0.985); }
   .fs-space-name svg:last-child { transition: transform var(--dur-hover) var(--ease-hover); }

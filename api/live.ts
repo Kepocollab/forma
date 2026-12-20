@@ -137,7 +137,7 @@ function resolveRequestConfig(record: Record<string, unknown>): ResolvedConfig |
     return { apiKey: byokKey, provider, baseUrl: trimBase(baseRaw.length > 0 ? baseRaw : fallbackBase), defaultModel: model, byok: true };
   }
   const envConfig = resolveFromEnv(process.env).config;
-  if (envConfig === null) return errorResponse(503, "missing_api_key", "No live API key is configured. Set THESYS_API_KEY or OPENAI_API_KEY, or paste a key in Forma.");
+  if (envConfig === null) return errorResponse(503, "missing_api_key", "No live API key is configured. Set THESYS_API_KEY or OPENAI_API_KEY, or paste a key in TRAIT.");
   const requestedModel = cleanString(record.model);
   if (requestedModel.length > 0 && !(envConfig.models ?? []).includes(requestedModel)) return errorResponse(400, "invalid_model", "Requested model is not in the server allowlist.");
   return { ...envConfig, defaultModel: requestedModel.length > 0 ? requestedModel : envConfig.defaultModel };

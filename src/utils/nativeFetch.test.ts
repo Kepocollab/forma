@@ -45,6 +45,33 @@ describe("isNativeWebview", () => {
     expect(isNativeWebview()).toBe(true);
   });
 
+  it("detects tauri: protocol and Windows Tauri v2 WebView2 tauri.localhost hostnames", () => {
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("location", { protocol: "tauri:", hostname: "localhost", search: "" });
+    expect(isNativeWebview()).toBe(true);
+    vi.stubGlobal("location", { protocol: "http:", hostname: "tauri.localhost", search: "" });
+    expect(isNativeWebview()).toBe(true);
+    vi.stubGlobal("location", { protocol: "https:", hostname: "sub.tauri.localhost", search: "" });
+    expect(isNativeWebview()).toBe(true);
+    vi.stubGlobal("location", { protocol: "https:", hostname: "evil-tauri.localhost", search: "" });
+    expect(isNativeWebview()).toBe(false);
+    vi.stubGlobal("location", { protocol: "https:", hostname: "tauri.localhost.evil.com", search: "" });
+    expect(isNativeWebview()).toBe(false);
+  });
+
+  it("rewrites /api/system/* under Windows WebView2 http://tauri.localhost", async () => {
+    const original = makeFetchSpy();
+    const win = { fetch: original as unknown as typeof fetch };
+    vi.stubGlobal("window", win);
+    vi.stubGlobal("location", { protocol: "http:", hostname: "tauri.localhost", search: "" });
+    const restore = installNativeFetch();
+    await win.fetch("/api/system/status");
+    await win.fetch("/api/system/disk");
+    expect(original.mock.calls[0]?.[0]).toBe(`${NATIVE_ENGINE_BASE}/api/system/status`);
+    expect(original.mock.calls[1]?.[0]).toBe(`${NATIVE_ENGINE_BASE}/api/system/disk`);
+    restore();
+  });
+
   it("is false outside the native webview and never throws without globals", () => {
     vi.stubGlobal("window", {});
     vi.stubGlobal("location", { search: "?shell=web" });

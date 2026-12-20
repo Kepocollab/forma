@@ -16,7 +16,7 @@ const MORPH = { duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
 
 export interface WindowBox { x: number; y: number; width: number; height: number }
 interface DragState { px: number; py: number; x: number; y: number; dx: number; dy: number; w: number; h: number }
-interface ResizeState { px: number; py: number; x: number; y: number; w0: number; h0: number; w: number; h: number }
+interface ResizeState { px: number; py: number; x: number; y: number; w0: number; h0: number; w: number; h: number; raf: number }
 
 export function clampWindowBox(win: Pick<DesktopWindowState, "x" | "y" | "width" | "height">, vw: number, vh: number): WindowBox {
   const maxW = Math.max(240, vw);
@@ -72,6 +72,7 @@ export function useWindowGestures(
   const clearActiveGestures = useCallback((restoreInline: boolean) => {
     const el = frameRef.current;
     const hadDrag = Boolean(dragRef.current), hadResize = Boolean(resizeRef.current);
+    if (resizeRef.current?.raf) window.cancelAnimationFrame(resizeRef.current.raf);
     dragRef.current = null;
     resizeRef.current = null;
     if (el) {
@@ -138,8 +139,8 @@ export function useWindowGestures(
       const cx1 = rect.left + rect.width / 2, cy1 = rect.top + rect.height / 2;
       const s = Math.min(1.22, Math.max(1.06, Math.min(before.width / rect.width, before.height / rect.height)));
       anim = el.animate([
-        { transform: `translate3d(${(cx0 - cx1).toFixed(1)}px, ${(cy0 - cy1).toFixed(1)}px, 0) scale(${s.toFixed(3)})`, borderRadius: "0px", opacity: 0.92 },
-        { transform: "translate3d(0, 0, 0) scale(1)", borderRadius: "14px", opacity: 1 },
+        { transform: `translate3d(${(cx0 - cx1).toFixed(1)}px, ${(cy0 - cy1).toFixed(1)}px, 0) scale(${s.toFixed(3)})`, opacity: 0.92 },
+        { transform: "translate3d(0, 0, 0) scale(1)", opacity: 1 },
       ], MORPH);
     }
     morphAnimRef.current = anim;
@@ -193,7 +194,7 @@ export function useWindowGestures(
     if (win.maximized || win.closing || e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    resizeRef.current = { px: e.clientX, py: e.clientY, x: eff.x, y: eff.y, w0: eff.width, h0: eff.height, w: eff.width, h: eff.height };
+    resizeRef.current = { px: e.clientX, py: e.clientY, x: eff.x, y: eff.y, w0: eff.width, h0: eff.height, w: eff.width, h: eff.height, raf: 0 };
     frameRef.current?.setAttribute("data-resizing", "true");
     dragCbRef.current?.(true);
   };
@@ -204,17 +205,27 @@ export function useWindowGestures(
     const minW = Math.min(MIN_W, Math.max(240, vw)), minH = Math.min(MIN_H, Math.max(200, vh - TASKBAR_H));
     r.w = Math.max(minW, Math.min(Math.max(minW, vw - r.x), Math.round(r.w0 + e.clientX - r.px)));
     r.h = Math.max(minH, Math.min(Math.max(minH, vh - TASKBAR_H - r.y), Math.round(r.h0 + e.clientY - r.py)));
-    el.style.width = `${r.w}px`;
-    el.style.height = `${r.h}px`;
+    if (!r.raf) {
+      r.raf = window.requestAnimationFrame(() => {
+        r.raf = 0;
+        const cur = resizeRef.current, target = frameRef.current;
+        if (!cur || !target) return;
+        target.style.width = `${cur.w}px`;
+        target.style.height = `${cur.h}px`;
+      });
+    }
   };
   const endResize = (e: RPointerEvent<HTMLDivElement>, cancelled = false) => {
     const r = resizeRef.current, el = frameRef.current;
     if (!r || !el) return;
+    if (r.raf) window.cancelAnimationFrame(r.raf);
     resizeRef.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     el.removeAttribute("data-resizing");
     dragCbRef.current?.(false);
     if (cancelled) { el.style.width = `${effRef.current.width}px`; el.style.height = `${effRef.current.height}px`; return; }
+    el.style.width = `${r.w}px`;
+    el.style.height = `${r.h}px`;
     onResize(r.w, r.h);
   };
 

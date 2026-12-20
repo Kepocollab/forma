@@ -1,5 +1,7 @@
-import { useEffect, useState, type JSX } from "react";
+import { useEffect, useState, type CSSProperties, type JSX } from "react";
+import { ArrowUpRight } from "lucide-react";
 import type { ContextLang } from "@/context/types";
+import { inkCssVar } from "@/components/creations/SavedFolderIcon";
 import { dispatchOpenCreation, useSavedCreations } from "@/storage/savedCreations";
 
 const RECENT_EXIT_MS = 240;
@@ -53,16 +55,18 @@ export function HomeStarterChips({ lang, disabled = false, hidden = false, onSel
       aria-hidden={hidden ? true : undefined}
       inert={hidden ? true : undefined}
     >
-      {prompts.map((prompt) => (
+      {prompts.map((prompt, index) => (
         <button
           key={prompt}
           type="button"
           className="fm-starter-chip"
           data-testid="forma-starter-chip"
+          style={{ "--chip-i": index } as CSSProperties}
           disabled={disabled}
           onClick={() => onSelect(prompt)}
         >
-          {prompt}
+          <span className="fm-starter-chip-label">{prompt}</span>
+          <ArrowUpRight size={13} strokeWidth={1.85} className="fm-starter-chip-arrow" aria-hidden="true" />
         </button>
       ))}
     </div>
@@ -111,6 +115,7 @@ export function HomeRecentCreations({ lang, disabled = false, hidden = false }: 
                   type="button"
                   className="fm-recent-pill"
                   data-testid="forma-recent-item"
+                  style={{ "--recent-ink": inkCssVar(item.ink) } as CSSProperties}
                   disabled={disabled}
                   title={item.title}
                   onClick={(e) => dispatchOpenCreation(item, e.currentTarget.getBoundingClientRect())}

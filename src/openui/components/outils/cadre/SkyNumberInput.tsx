@@ -19,7 +19,7 @@ export function SkyNumberInput({
   const chars = Array.from(value);
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") { e.preventDefault(); onSubmit(); }
+    if (e.key === "Enter") { e.preventDefault(); const target = e.currentTarget; onSubmit(); target.blur(); }
     else if (e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); }
   };
 

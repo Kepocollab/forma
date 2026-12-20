@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type JSX } from "react";
 import { createPortal } from "react-dom";
 import { Lasso, Minus, Plus } from "lucide-react";
 import { armLasso } from "@/desktop/lasso/lassoEvents";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { detectWebTaskbarBottom } from "./traitBounds";
 import { getTraitOutfit, subscribeTraitOutfit } from "./accessories/traitOutfitStore";
 import "@/styles/avatarSize.css";
 
-export const AVATAR_MENU_EXIT_MS = 200;
+export const AVATAR_MENU_EXIT_MS = 180;
 
 interface Props {
   /** Whether the pill is open; stays mounted briefly when false for its GPU exit. */
@@ -22,7 +23,6 @@ interface Props {
   onClose: () => void;
 }
 
-const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const MENU_W = 286;
 const MENU_H = 48;
 const SIDE_HYST = 28;
@@ -31,7 +31,8 @@ type MenuSide = "right" | "left" | "above" | "below";
 /** Right-click on the avatar: a small pill to make it bigger or smaller. Stays open for several taps. */
 export function AvatarSizeMenu({ open = true, body, reach, canGrow, canShrink, onGrow, onShrink, onClose }: Props): JSX.Element {
   const fr = typeof document !== "undefined" ? !document.documentElement.lang.startsWith("en") : true;
-  const box = useRef<HTMLDivElement>(null);
+  const roving = useRovingHighlight(".av-size-btn:not(:disabled)");
+  const { containerRef: box, clear: clearRoving } = roving;
   const anchor = useRef<HTMLDivElement>(null);
   const [tap, setTap] = useState<{ which: "grow" | "shrink"; n: number } | null>(null);
   const done = useRef(onClose);
@@ -41,7 +42,7 @@ export function AvatarSizeMenu({ open = true, body, reach, canGrow, canShrink, o
   const gap = reach / 2 + 12;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) { clearRoving(); return; }
     box.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
     const slot = body.closest<HTMLElement>(".trait-slot");
     const dismiss = () => done.current();
@@ -66,7 +67,7 @@ export function AvatarSizeMenu({ open = true, body, reach, canGrow, canShrink, o
       window.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("blur", dismiss);
     };
-  }, [open, body]);
+  }, [open, body, clearRoving]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -163,25 +164,19 @@ export function AvatarSizeMenu({ open = true, body, reach, canGrow, canShrink, o
   }, [open, body, gap, reach]);
 
   const press = (which: "grow" | "shrink", run: () => void) => { setTap((t) => ({ which, n: (t?.n ?? 0) + 1 })); run(); };
-  const boxStyle = {
-    maxWidth: "calc(100vw - 16px)",
-    ...(closing
-      ? {
-          animationDuration: reduced() ? "0ms" : `${AVATAR_MENU_EXIT_MS}ms`,
-          animationTimingFunction: "var(--ease-tactile)",
-          pointerEvents: "none" as const,
-        }
-      : {}),
-  };
+  const boxStyle = { maxWidth: "calc(100vw - 16px)" };
 
   return createPortal(
     <div ref={anchor} className="av-size-anchor">
-    <div ref={box} role="menu" aria-label={fr ? "Taille de Forma" : "Forma size"} data-testid="avatar-size-menu"
-      className="av-size max-w-[calc(100vw-16px)] flex-nowrap" data-closing={closing ? "true" : undefined} data-leaving={closing ? "" : undefined}
+    <div ref={box} role="menu" aria-label={fr ? "Taille de TRAIT" : "TRAIT size"} data-testid="avatar-size-menu"
+      className="av-size forma-roving-host max-w-[calc(100vw-16px)] flex-nowrap" data-closing={closing ? "true" : undefined} data-leaving={closing ? "" : undefined}
       style={boxStyle}
+      onPointerMove={roving.onPointerMove} onPointerLeave={roving.onPointerLeave}
+      onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}
       // React events bubble out of a portal: keep these taps away from the avatar's own button.
       onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}>
+      <RovingPill style={roving.pillStyle} />
       <button type="button" role="menuitem" className="av-size-btn max-[420px]:px-2! max-[420px]:gap-1.5! max-[420px]:text-[12.5px]!" disabled={!canShrink} data-testid="avatar-shrink"
         onClick={() => press("shrink", onShrink)}>
         <span className="av-size-ic" key={tap?.which === "shrink" ? tap.n : 0} data-tap={tap?.which === "shrink" ? "" : undefined}><Minus size={15} strokeWidth={2.4} aria-hidden /></span>

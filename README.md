@@ -1,24 +1,24 @@
-# Forma
+# TRAIT
 
-[Open Forma](https://forma-tau-ten.vercel.app/)  
+[Open TRAIT](https://forma-tau-ten.vercel.app/)  
 [Download Mac & Windows installers (v1.0.2)](https://github.com/Kepocollab/forma/releases)
 
 *First launch:* installers are unsigned — on macOS, allow in *Privacy & Security* (or right-click → **Open**); on Windows, choose **More info → Run anyway** in SmartScreen.
 
-Forma turns questions, files, and everyday work into directly manipulable live interfaces drawn by **Trait**, powered by real streaming OpenUI (`@openuidev/react-lang` + `@openuidev/lang-core`).
+TRAIT turns questions, files, and everyday work into directly manipulable live interfaces drawn by **Trait**, powered by real streaming OpenUI (`@openuidev/react-lang` + `@openuidev/lang-core`).
 
-Instead of scrolling through walls of chat text, you get tactile objects right on the workspace or floating over your real desktop: timers, budgets, checklists, notebooks, comparison matrices, Git/GitHub tools, Workspace trays, and live web signals.
+Instead of scrolling through walls of chat text, you get tactile objects right on the workspace or floating over your real desktop: timers, budgets, checklists, notebooks, comparison matrices, Git/GitHub tools, Workspace trays, System diagnostics, and live web signals.
 
 ## 10-Second Judge Walkthrough
 
 - Open [forma-tau-ten.vercel.app](https://forma-tau-ten.vercel.app/) with **zero keys** (no sign-up; local tools work immediately).
 - Ask a live prompt or open a notebook/drawn tool to watch `@openuidev/react-lang` stream a tactile interface right onto the canvas.
-- Click `</>` to inspect live **OpenUI Lang 1.0** and watch reactive `$state` update in real time as you toggle, slide, or check off controls.
+- Open **Settings → OpenUI code** (directly below **AI provider**) or click `</>` on any live surface to verify live **OpenUI Lang 1.0**, the 61-component `formaLibrary`, zero parser errors, and real-time reactive `$state`.
 - Try **Monid** live YouTube/X signals, or bookmark/auto-save and reopen any workspace from **Saved / Recent**.
 
 ## What's inside
 
-- **59 OpenUI components** (`src/openui/library.ts`) rendered through `<Renderer />` from validated OpenUI Lang 1.0 streams:
+- **61 OpenUI components** across **15 groups** (`src/openui/library.ts`) rendered through `<Renderer />` from validated OpenUI Lang 1.0 streams:
   - **Temps:** `KitchenTimer`, `MorningRoutine`, `LeaveWhen`, `SleepCycles`, `CountdownBlock`
   - **Argent:** `WeeklyEnvelopes`, `BillSplit`, `SubDial`, `SavingsJar`, `UnitPriceScale`
   - **Maison:** `ShoppingList`, `WeeklyMenu`, `RecipeCard`, `ChoreWheel`, `LoanTags`
@@ -26,6 +26,7 @@ Instead of scrolling through walls of chat text, you get tactile objects right o
   - **Git & GitHub (read-only):** `GitCommitBox`, `GitTimeMachine`, `GitBranchSwitch`, `GitSyncBridge`, `GitConflictArbiter`, `GitHubPrGate`, `GitHubDiffLens`, `GitHubIssuesBoard`, `GitHubCiBench`, `GitHubRepoShelf`
   - **Workspace:** `GmailStack`, `DriveTray`, `CalendarPlanner`
   - **Monid (live signals):** `MonidTrendPulse`, `MonidReviewGauge`, `MonidSignalSheet`
+  - **System:** `SystemMonitor`, `DiskMap`
   - **Core & Primitives:** `Surface`, `SurfaceHeader`, `MetricStrip`/`MetricTile`, `BudgetSplit`/`BudgetSlice`, `WeightedMatrix` (+ `MatrixCriterion`, `MatrixCandidate`), `ToggleSwitch`, `SliderControl`, `ChoiceBar`, `ChecklistBoard`/`CheckItem`, `DataTable`/`TableRow`, `TimelineBoard`/`TimelineItem`, `NotebookBoard`, `LogStream`, and 3 quiet status cards (`OutilClarify`, `OutilPluginPrompt`, `OutilFallback`).
 - **Saved (`Saved` / `Recent`):** Bookmark or right-click any drawn tool or note to save its snapshot (reopened edits auto-save) and reopen it from **Saved** or **Recent** on Home or Desktop.
 - **Universal window linking:** Drag Trait onto a simulated window or any real macOS (CoreGraphics/Accessibility) or Windows (Win32, 60 Hz tracking) app window behind the overlay to inspect its visible content, place repère pins, and ask focused questions without leaving your context.
@@ -57,9 +58,9 @@ npm run preview -- --strictPort
 
 For Vercel deployment, import the repository with the Vite preset. `vercel.json` configures routing for `api/live.ts`, `api/monid.ts`, `api/github.ts`, `api/google.ts`, and `api/images.ts` alongside `engine-rs/prompts/*.txt`.
 
-## Try it on a real desktop (Forma Desktop)
+## Try it on a real desktop (TRAIT Desktop)
 
-Forma Desktop is a **Tauri v2** app for macOS and Windows (`src-tauri/`). It opens the same Forma window as the browser (`index.html`). Clicking **Test on Mac / Windows** switches to a transparent, click-through overlay (`overlay.html`) floating over your actual desktop where Trait, drawn OpenUI tools, and sandbox windows (Terminal, Explorer, Chrome) live; **Hide** returns smoothly to the app window.
+TRAIT Desktop is a **Tauri v2** app for macOS and Windows (`src-tauri/`). It opens the same TRAIT window as the browser (`index.html`). Clicking **Test on Mac / Windows** switches to a transparent, click-through overlay (`overlay.html`) floating over your actual desktop where Trait, drawn OpenUI tools, and sandbox windows (Terminal, Explorer, Chrome) live; **Hide** returns smoothly to the app window.
 
 ```sh
 npm ci
@@ -73,7 +74,7 @@ npm run desktop:build
 ```
 
 - `desktop:dev` and `desktop:build` compile the `forma-engine` sidecar via `scripts/desktop-sidecar.mjs`, copy it into `src-tauri/binaries/`, and run Tauri.
-- On macOS, **Test on Mac / Windows** snapshots the real Forma window and burns it away with twin flames to reveal your desktop; **Hide** crossfades back via a tokenized handshake (`main_handoff` / `main_painted` / `return_revealed`).
+- On macOS, **Test on Mac / Windows** snapshots the real TRAIT window and burns it away with twin flames to reveal your desktop; **Hide** crossfades back via a tokenized handshake (`main_handoff` / `main_painted` / `return_revealed`).
 - **Real macOS & Windows window linking:** On macOS, CoreGraphics lists on-screen windows (`real_windows`) and the Accessibility API reads visible text blocks (`real_window_read`) when Accessibility permission is granted in *System Settings → Privacy & Security → Accessibility* (without it, linking still works and honestly reports that content cannot be read). On Windows, Win32 FFI (`user32`/`dwmapi`) enumerates visible windows, reads child text (skipping password fields), and tracks window bounds natively at 60 Hz.
 - **Local bridge & sidecar:** The native bridge listens on `127.0.0.1:4323` with CSRF/origin checks; the bundled `forma-engine` sidecar listens on `127.0.0.1:4319` and exits automatically if its parent dies.
 - `.github/workflows/desktop.yml` builds macOS and Windows installers on manual runs and `v*` tags.
@@ -82,7 +83,7 @@ npm run desktop:build
 
 | Path | Role |
 | :--- | :--- |
-| `src/openui/` | `@openuidev/react-lang` library (59 components), lazy chunks, prompt config |
+| `src/openui/` | `@openuidev/react-lang` library (61 components), lazy chunks, prompt config |
 | `src/components/` | Shell (`TopBar`, `HomeCanvas`), Trait companion, `creations/`, `context/`, `studio/` |
 | `src/desktop/` | Desktop stage, `native/` overlay & hit-regions, `fx/` WebGL burn & shaders, `link/` window linking & repères, `terminal/` |
 | `src/engine/` | Streaming transport, intent routers, Monid/Git/Workspace/image helpers, `mergeStatements` |

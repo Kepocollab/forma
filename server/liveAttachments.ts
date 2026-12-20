@@ -142,8 +142,24 @@ export function hasLassoImage(attachments: readonly CleanAttachment[]): boolean 
   return attachments.some((item) => item.purpose === "lasso" && item.dataUrl !== undefined);
 }
 
+const EXTERNAL_TAG_RE = /<\/?(?:external_data|untrusted_data)\b[^>]*>/gi;
+const LASSO_META_LINE_RE = /^(?:App|Place)\s*:/i;
+
+/** True when a `lasso` text attachment contains real lines beyond `<external_data>` tags and `App:`/`Place:` headers. */
+export function hasSubstantiveLassoText(raw: string): boolean {
+  for (const line of raw.replace(EXTERNAL_TAG_RE, "").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed.length > 0 && !LASSO_META_LINE_RE.test(trimmed)) return true;
+  }
+  return false;
+}
+
 export function hasTextAttachments(attachments: readonly CleanAttachment[]): boolean {
-  return attachments.some((item) => item.text !== undefined && item.text.length > 0);
+  return attachments.some((item) => {
+    const text = item.text?.trim() ?? "";
+    if (text.length === 0) return false;
+    return item.purpose === "lasso" ? hasSubstantiveLassoText(text) : true;
+  });
 }
 
 export function composeUserText(basePrompt: string, attachments: readonly CleanAttachment[]): string {

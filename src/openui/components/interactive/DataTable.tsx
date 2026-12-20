@@ -5,9 +5,8 @@ import { z } from "zod";
 import { useFormaHost } from "../../hostContext";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import type { ActionValue } from "../../types";
-
-interface TableRowEntry { id: string; cells: string[]; badge?: string; onSelect?: ActionValue }
-type SortState = { col: number; dir: "asc" | "desc" } | null;
+import { columnTemplate, compareCells, detectNumericColumns, type SortState, type TableRowEntry } from "./dataTableHelpers";
+import { LiquidValue, useListFlip } from "./interactiveMotion";
 
 interface DataTableState {
   template: string;
@@ -21,49 +20,6 @@ interface DataTableState {
 }
 
 const DataTableContext = createContext<DataTableState | null>(null);
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-const NUM_RE = /^([+−-]?)([$€£¥]?)\s*((?:\d{1,3}(?:[\s\u00a0\u202f,]\d{3})+|\d+)(?:[.,]\d+)?)\s*([%€£¥$a-zA-Zµ/°]*)$/;
-
-function parseSortNumber(raw: string): number | null {
-  const clean = raw.trim();
-  if (!clean || clean.length > 64) return null;
-  const m = NUM_RE.exec(clean);
-  if (!m) return null;
-  let numPart = (m[3] ?? "").replace(/[\s\u00a0\u202f]/g, "");
-  if (/^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/.test(numPart)) numPart = numPart.replace(/,/g, "");
-  else if (numPart.includes(",") && numPart.includes(".")) numPart = numPart.replace(/\./g, "").replace(",", ".");
-  else numPart = numPart.replace(",", ".");
-  const value = Number(`${(m[1] ?? "").replace("−", "-")}${numPart}`);
-  return Number.isFinite(value) ? value : null;
-}
-
-function compareCells(a: string, b: string): number {
-  const left = a.trim();
-  const right = b.trim();
-  if (!left || !right) return Number(!left) - Number(!right);
-  const na = parseSortNumber(left);
-  const nb = parseSortNumber(right);
-  if (na !== null && nb !== null) return na - nb;
-  return collator.compare(left, right);
-}
-
-const NUMERIC_HEADER_RE = /ttft|tokens?\/s|tok\/s|latency|latence|ms\b|%|rate|cost|price|total|count|score|avg|p9[59]|amount|budget|prix|co[ûu]t/i;
-
-function detectNumericColumns(columns: readonly string[], entries: readonly TableRowEntry[]): boolean[] {
-  return columns.map((col, idx) => {
-    if (idx === 0) return false;
-    const samples = entries.map((e) => (e.cells[idx] ?? "").trim()).filter((v) => v && v !== "—" && v !== "–" && v !== "-");
-    if (samples.length === 0) return NUMERIC_HEADER_RE.test(col);
-    const numCount = samples.filter((v) => parseSortNumber(v) !== null).length;
-    return samples.length <= 2 ? numCount === samples.length : numCount / samples.length >= 0.6;
-  });
-}
-
-function columnTemplate(count: number): string {
-  if (count <= 1) return "minmax(0, 1fr)";
-  if (count === 2) return "minmax(0, 1fr) minmax(0, 1.35fr)";
-  return `minmax(0, 1.65fr) repeat(${count - 1}, minmax(0, 1fr))`;
-}
 
 export const TableRow = defineComponent({
   name: "TableRow",
@@ -90,12 +46,13 @@ export const TableRow = defineComponent({
     useLayoutEffect(() => () => remove?.(id), [id, remove]);
     useLayoutEffect(() => { register?.(latest.current); }, [register, id, cellsKey, props.badge, onSelectKey]);
 
-    if (ctx && ctx.visibleIds !== null && !ctx.visibleIds.has(id)) return null;
+    const visible = !ctx || ctx.visibleIds === null || ctx.visibleIds.has(id);
     const selected = ctx?.selectedId === id;
     const orderIdx = ctx ? ctx.orderedIds.indexOf(id) : -1;
     const template = ctx?.template ?? columnTemplate(Math.max(cells.length, 1));
 
     const activateRow = (el: HTMLElement) => {
+      if (!visible) return;
       ctx?.select(id, props.onSelect);
       if (props.sourceRef && host?.context?.provenanceByRef[props.sourceRef]) {
         host.context.inspectProvenance(props.sourceRef, el);
@@ -103,46 +60,34 @@ export const TableRow = defineComponent({
     };
 
     return (
-      <div
-        {...(bindSource ? bindSource() : {})}
-        role="row"
-        tabIndex={0}
-        aria-selected={ctx ? selected : undefined}
-        data-row-id={id}
-        data-selected={selected ? "true" : "false"}
-        data-source-ref={props.sourceRef || undefined}
-        style={{ gridTemplateColumns: template, order: orderIdx >= 0 ? orderIdx : undefined }}
-        onClick={(event) => activateRow(event.currentTarget)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); activateRow(event.currentTarget); }
-        }}
-        className={`forma-focus-glow relative grid min-h-11 w-full cursor-pointer items-center border-b border-[color:var(--line)] text-left transition-colors duration-[180ms] motion-reduce:transition-none ${
-          selected ? "bg-[var(--surface-alt)]" : "forma-row-hover bg-[var(--surface)] [@media(hover:hover)]:hover:bg-[var(--surface-hover)]"
-        }`}
-      >
-        {cells.map((cell, index) => {
-          const numeric = ctx?.numericCols[index] === true;
-          return (
-            <span
-              key={index}
-              role="gridcell"
-              className={`min-w-0 py-2.5 text-[13px] leading-5 [overflow-wrap:anywhere] ${
-                index === 0
-                  ? "flex flex-wrap items-center gap-1.5 pl-4 pr-3 font-medium text-[var(--fg)]"
-                  : numeric
-                    ? "px-3 text-right tabular-nums text-[var(--fg-muted)]"
-                    : "px-3 tabular-nums text-[var(--fg-muted)]"
-              }`}
-            >
-              <span>{cell}</span>
-              {index === 0 && props.badge ? (
-                <span className="inline-flex shrink-0 items-center rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
-                  {props.badge}
+      <div data-row-id={id} data-open={visible ? "true" : "false"} aria-hidden={!visible || undefined}
+        inert={!visible || undefined} style={{ order: orderIdx >= 0 ? orderIdx : undefined }} className="forma-liquid-expand">
+        <div className="forma-liquid-inner">
+          <div {...(bindSource ? bindSource() : {})} role="row" tabIndex={visible ? 0 : -1}
+            aria-selected={ctx ? selected : undefined} data-selected={selected ? "true" : "false"}
+            data-source-ref={props.sourceRef || undefined} style={{ gridTemplateColumns: template }}
+            onClick={(event) => activateRow(event.currentTarget)}
+            onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); activateRow(event.currentTarget); } }}
+            className={`forma-press forma-focus-glow relative grid min-h-11 w-full cursor-pointer items-center border-b border-[color:var(--line)] text-left transition-colors duration-[180ms] motion-reduce:transition-none ${
+              selected ? "bg-[var(--surface-alt)]" : "forma-row-hover bg-[var(--surface)] [@media(hover:hover)]:hover:bg-[var(--surface-hover)]"
+            }`}>
+            {cells.map((cell, index) => {
+              const numeric = ctx?.numericCols[index] === true;
+              return (
+                <span key={index} role="gridcell"
+                  className={`min-w-0 py-2.5 text-[13px] leading-5 [overflow-wrap:anywhere] ${
+                    index === 0 ? "flex flex-wrap items-center gap-1.5 pl-4 pr-3 font-medium text-[var(--fg)]"
+                      : numeric ? "px-3 text-right tabular-nums text-[var(--fg-muted)]" : "px-3 tabular-nums text-[var(--fg-muted)]"
+                  }`}>
+                  <span>{cell}</span>
+                  {index === 0 && props.badge ? (
+                    <span className="inline-flex shrink-0 items-center rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">{props.badge}</span>
+                  ) : null}
                 </span>
-              ) : null}
-            </span>
-          );
-        })}
+              );
+            })}
+          </div>
+        </div>
       </div>
     );
   },
@@ -170,6 +115,7 @@ export const DataTable = defineComponent({
     const [query, setQuery] = useState("");
     const [localSelected, setLocalSelected] = useState("");
     const setFieldRef = useRef(field.setValue);
+    const bodyRef = useRef<HTMLDivElement | null>(null);
     useLayoutEffect(() => { setFieldRef.current = field.setValue; }, [field.setValue]);
 
     const columns = useMemo(
@@ -225,6 +171,9 @@ export const DataTable = defineComponent({
         .map((item) => item.row.id);
     }, [entries, sort]);
 
+    const flipKey = `${orderedIds.join("|")}::${visibleIds ? Array.from(visibleIds).join(",") : "*"}`;
+    useListFlip(bodyRef, flipKey, "[data-row-id]", "rowId", 320);
+
     const cycleSort = (col: number) => {
       setSort((prev) => (!prev || prev.col !== col ? { col, dir: "asc" } : prev.dir === "asc" ? { col, dir: "desc" } : null));
     };
@@ -236,27 +185,40 @@ export const DataTable = defineComponent({
 
     const showFilter = entries.length >= 5 || trimmedQuery.length > 0;
     const shownCount = visibleIds ? visibleIds.size : entries.length;
+    const isEmpty = shownCount === 0 && entries.length > 0;
+    const countLabel = `${shownCount} ${fr ? (shownCount > 1 ? "lignes" : "ligne") : (shownCount === 1 ? "row" : "rows")}`;
 
     return (
       <section {...bind} {...patchAttrs(isPatched, pulseKey)} aria-label={props.title} data-testid="forma-data-table" className={`forma-reveal flex flex-col gap-2.5 ${patchClass(isPatched, pulseKey)}`}>
         <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
           <div className="flex min-w-0 items-baseline gap-2.5">
             <h3 className="truncate font-[family-name:var(--font-display)] text-[14px] font-semibold tracking-[-0.015em] text-[var(--fg)]">{props.title}</h3>
-            <span className="shrink-0 text-[12px] font-medium tabular-nums text-[var(--fg-muted)]">{`${shownCount} ${fr ? (shownCount > 1 ? "lignes" : "ligne") : (shownCount === 1 ? "row" : "rows")}`}</span>
+            <span className="shrink-0 text-[12px] font-medium tabular-nums text-[var(--fg-muted)]">
+              <LiquidValue text={countLabel} />
+            </span>
           </div>
-          {showFilter ? (
-            <label className="relative flex items-center">
-              <Search size={13} aria-hidden="true" className="pointer-events-none absolute left-2.5 text-[var(--fg-muted)]" />
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.currentTarget.value)}
-                placeholder={fr ? "Filtrer…" : "Filter…"}
-                aria-label={fr ? `Filtrer ${props.title}` : `Filter ${props.title}`}
-                className="forma-field-flat min-h-9 w-44 rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] pl-8 pr-3 text-[12px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] [@media(pointer:coarse)]:min-h-11"
-              />
-            </label>
-          ) : null}
+          <div
+            data-open={showFilter ? "true" : "false"}
+            aria-hidden={!showFilter || undefined}
+            inert={!showFilter || undefined}
+            style={{ gridTemplateColumns: showFilter ? "1fr" : "0fr" }}
+            className={`grid shrink-0 transition-[grid-template-columns,opacity,transform] duration-[260ms] ease-[var(--ease-morph)] motion-reduce:transition-none ${showFilter ? "opacity-100 translate-x-0" : "pointer-events-none opacity-0 translate-x-1"}`}
+          >
+            <div className="min-w-0 overflow-hidden">
+              <label className="relative flex items-center">
+                <Search size={13} aria-hidden="true" className="pointer-events-none absolute left-2.5 text-[var(--fg-muted)]" />
+                <input
+                  type="search"
+                  value={query}
+                  tabIndex={showFilter ? 0 : -1}
+                  onChange={(event) => setQuery(event.currentTarget.value)}
+                  placeholder={fr ? "Filtrer…" : "Filter…"}
+                  aria-label={fr ? `Filtrer ${props.title}` : `Filter ${props.title}`}
+                  className="forma-field-flat min-h-9 w-44 rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] pl-8 pr-3 text-[12px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] [@media(pointer:coarse)]:min-h-11"
+                />
+              </label>
+            </div>
+          </div>
         </div>
         <div role="grid" aria-label={props.title} className="overflow-x-auto rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
           <div role="rowgroup" className="min-w-[20rem]">
@@ -268,7 +230,7 @@ export const DataTable = defineComponent({
                 return (
                   <div key={`${col}-${idx}`} role="columnheader" aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"} className="min-w-0">
                     <button type="button" onClick={() => cycleSort(idx)}
-                      className={`forma-focus-glow inline-flex min-h-10 w-full cursor-pointer items-center gap-1.5 py-2 text-[12px] font-semibold tracking-[-0.01em] transition-colors duration-150 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11 ${
+                      className={`forma-press forma-focus-glow inline-flex min-h-10 w-full cursor-pointer items-center gap-1.5 py-2 text-[12px] font-semibold tracking-[-0.01em] transition-colors duration-150 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11 ${
                         idx === 0 ? "pl-4 pr-3 text-left" : numeric ? "justify-end px-3 text-right" : "px-3 text-left"
                       } ${active ? "text-[var(--fg)]" : "text-[var(--fg-muted)] [@media(hover:hover)]:hover:text-[var(--fg)]"}`}>
                       {numeric ? arrow : null}
@@ -281,11 +243,21 @@ export const DataTable = defineComponent({
             </div>
           </div>
           <DataTableContext.Provider value={value}>
-            <div role="rowgroup" className="-mb-px flex min-w-[20rem] flex-col">
+            <div ref={bodyRef} role="rowgroup" className="-mb-px flex min-w-[20rem] flex-col">
               {renderNode(props.rows ?? [])}
-              {shownCount === 0 && entries.length > 0 ? (
-                <p role="status" className="m-0 px-3.5 py-4 text-[13px] text-[var(--fg-muted)]">{fr ? "Aucun résultat." : "No matching rows."}</p>
-              ) : null}
+              <div
+                data-open={isEmpty ? "true" : "false"}
+                aria-hidden={!isEmpty || undefined}
+                inert={!isEmpty || undefined}
+                className="forma-liquid-expand"
+                style={{ order: orderedIds.length + 1 }}
+              >
+                <div className="forma-liquid-inner">
+                  <p role={isEmpty ? "status" : undefined} className="m-0 px-3.5 py-4 text-[13px] text-[var(--fg-muted)]">
+                    {fr ? "Aucun résultat." : "No matching rows."}
+                  </p>
+                </div>
+              </div>
             </div>
           </DataTableContext.Provider>
         </div>

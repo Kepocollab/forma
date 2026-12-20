@@ -72,7 +72,7 @@ const EN_CORPUS: readonly CorpusRow[] = [
   ["en-43", "open a scratchpad for this meeting", "real:mail", "Mail — Design Sync", "Agenda: typography, mobile header, video", "draw:notebook", "notebook"],
   ["en-44", "jot these ideas down in a quick note", "real:safari", "Design Systems Article", "Concentric radii · Warm ink · Zero focus glow", "draw:notebook", "notebook"],
   ["en-45", "make me a notebok from this page", "sim:explorer", "Roadmap_Forma.md", "Explorateur Windows 11 · Thèmes clair/sombre", "draw:notebook", "notebook"],
-  ["en-46", "turn this into a checklist", "real:textedit", "Release_Steps.txt — TextEdit", "guard, tsc, vitest, build, light/dark shots", "draw:notebook", "notebook"],
+  ["en-46", "turn this into a checklist", "real:textedit", "Release_Steps.txt — TextEdit", "guard, tsc, vitest, build, light/dark shots", "draw:rich", "rich"],
   ["en-47", "fais moi un notepad vite fait avec ces points", "sim:explorer", "Idées_Matin.txt", "Étiquettes couleur · Aperçu Espace", "draw:notebook", "notebook"],
   ["en-48", "set a 20 min timer and open a notebook to take notes on this", "real:safari", "Architecture RFC", "Overview · Storage · Rollback", "draw:tool", "combo"],
   ["en-49", "turn this into a quick table", "sim:explorer", "Budget_Q4.txt", "Hébergement 120 € | Design 480 € | Total 750 €", "draw:rich", "rich"],

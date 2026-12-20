@@ -232,8 +232,8 @@ describe("Maison Renderer & cross-tool shared entities", () => {
         isStreaming: false,
       }),
     );
-    expect(rendered).toContain(">375<");
-    expect(rendered).toContain(">1 ½<");
+    expect(rendered).toContain('aria-label="375"');
+    expect(rendered).toContain('aria-label="1 ½"');
   });
 
   it("links RecipeCard -> KitchenTimer via shared timer store (30 min)", () => {
@@ -252,8 +252,8 @@ describe("Maison Renderer & cross-tool shared entities", () => {
         isStreaming: false,
       }),
     );
-    expect(html).toContain(">×1<");
-    expect(html).toContain(">×3<");
+    expect(html).toContain('aria-label="×1"');
+    expect(html).toContain('aria-label="×3"');
     const css = fs.readFileSync(path.resolve(process.cwd(), "src/styles/outils-maison.css"), "utf8");
     expect(css).toMatch(/@media \(max-width:\s*480px\)\s*\{[\s\S]*?\.ln-tags\s*\{[^}]*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
   });
@@ -262,7 +262,8 @@ describe("Maison Renderer & cross-tool shared entities", () => {
     const css = fs.readFileSync(path.resolve(process.cwd(), "src/styles/outils-maison.css"), "utf8");
     expect(css).toMatch(/\.cl-b\s*\{[^}]*width:\s*28px;[^}]*opacity:\s*0;[^}]*transform:\s*scale\(0\.82\);[^}]*pointer-events:\s*none;[^}]*transition:\s*opacity 180ms var\(--ease-settle\), transform 220ms var\(--ease-settle\), background-color 140ms var\(--ease-tactile\)/);
     expect(css).not.toMatch(/\.cl-b\s*\{[^}]*visibility:\s*hidden/);
-    expect(css).toMatch(/\.cl-it:hover \.cl-b,\s*\.cl-it:focus-within \.cl-b,\s*\.cl-it\[data-selected="true"\] \.cl-b\s*\{[^}]*opacity:\s*1;[^}]*transform:\s*scale\(1\);[^}]*pointer-events:\s*auto/);
+    expect(css).toMatch(/\.cl-it:focus-within \.cl-b,\s*\.cl-it\[data-selected="true"\] \.cl-b\s*\{[^}]*opacity:\s*1;[^}]*transform:\s*scale\(1\);[^}]*pointer-events:\s*auto/);
+    expect(css).toMatch(/@media \(hover: hover\)[\s\S]*?\.cl-it:hover \.cl-b\s*\{[^}]*opacity:\s*1;[^}]*transform:\s*scale\(1\);[^}]*pointer-events:\s*auto/);
     expect(css).toMatch(/\.cl-it \.cl-b:active\s*\{[^}]*transform:\s*scale\(0\.9\)/);
     expect(css).toMatch(/@media \(hover: none\)[^{]*\{\s*\.cl-b\s*\{[^}]*opacity:\s*1/);
     expect(css).toMatch(/\.cl-body\s*\{[^}]*padding-bottom:\s*14px;[^}]*scroll-padding-bottom:\s*14px/);

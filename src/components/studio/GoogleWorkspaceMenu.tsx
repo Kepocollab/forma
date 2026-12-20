@@ -12,9 +12,11 @@ import { openExternalUrl } from "@/engine/externalUrl";
 import { isNativeWebview } from "@/utils/nativeFetch";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import "@/styles/googleMenu.css";
-import { GmailIcon, GoogleCalendarIcon, GoogleDriveIcon } from "./GoogleBrandIcons";
+import { GridRevealRow } from "./GridRevealRow";
 import { openGoogleChecklist } from "./googleChecklistStore";
-import { GoogleGIcon, useSmoothDrawerHeight } from "./googleMenuParts";
+import {
+  DEMO_SERVICES, GOOGLE_TOOLS, GoogleGIcon, GoogleTriggerCluster, elementCenter, googleServicePrompt, resolveGoogleRedirectUri,
+} from "./googleMenuParts";
 import { Popup } from "./Popup";
 
 export interface GoogleWorkspaceMenuProps {
@@ -27,13 +29,6 @@ export interface GoogleWorkspaceMenuProps {
   onBeforeOpen?: () => void;
 }
 
-const DEMO_SERVICES = ["gmail", "drive", "calendar"] as const;
-
-const GOOGLE_TOOLS = [
-  { id: "gmail", label: "Gmail", Icon: GmailIcon },
-  { id: "drive", label: "Google Drive", Icon: GoogleDriveIcon },
-  { id: "calendar", label: "Google Calendar", Icon: GoogleCalendarIcon },
-] as const;
 const CONSOLE_URL = "https://console.cloud.google.com/apis/credentials";
 
 export function GoogleWorkspaceMenu({ onBeforeOpen, onOpenCalendar, onLaunchDemo, lang = "en" }: GoogleWorkspaceMenuProps) {
@@ -44,15 +39,18 @@ export function GoogleWorkspaceMenu({ onBeforeOpen, onOpenCalendar, onLaunchDemo
   const [clientIdInput, setClientIdInput] = useState(() => getSavedGoogleClientId());
   const [copiedUri, setCopiedUri] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const lastErrorRef = useRef<string | null>(null);
+  if (error) lastErrorRef.current = error;
   const links = useLinks();
   const fr = lang !== "en";
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const accountRef = useRef<HTMLDivElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const roving = useRovingHighlight(".fs-item");
   const { clear: clearRoving } = roving;
 
   useLayoutEffect(() => { if (!open) clearRoving(); }, [open, clearRoving]);
+  useEffect(() => () => { if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current); }, []);
 
   useEffect(() => {
     let alive = true;
@@ -117,46 +115,36 @@ export function GoogleWorkspaceMenu({ onBeforeOpen, onOpenCalendar, onLaunchDemo
     try { const next = await disconnectGoogle(); if (next) setStatus(next); } finally { setBusy(false); }
   }, [busy]);
 
-  const closeMenu = useCallback(() => { setOpen(false); setError(null); setCopiedUri(false); }, []);
-  const launchOrigin = (el?: HTMLElement | null) => {
-    const r = (el ?? triggerRef.current)?.getBoundingClientRect();
-    return r ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : { x: 640, y: 120 };
-  };
+  const closeMenu = useCallback(() => {
+    if (copyTimerRef.current !== null) { window.clearTimeout(copyTimerRef.current); copyTimerRef.current = null; }
+    setOpen(false); setError(null); setCopiedUri(false);
+  }, []);
   const launchDemoPrompt = (prompt: string, el?: HTMLElement | null) => {
     markOfflinePromptHint(prompt);
     closeMenu();
-    onLaunchDemo?.(prompt, launchOrigin(el));
+    onLaunchDemo?.(prompt, elementCenter(el, triggerRef.current));
   };
-  const servicePrompt = (id: GoogleService): string => (id === "gmail"
-    ? (fr ? "Montre ma boîte mail" : "Show my inbox")
-    : id === "drive"
-      ? (fr ? "Montre mes fichiers sur Drive" : "Show my recent docs on Drive")
-      : (fr ? "Montre mon agenda" : "Show my calendar"));
   const connected = status?.connected === true;
   const demoOn = !connected && DEMO_SERVICES.some((id) => links.has(id));
   const configured = status?.configured === true;
   const isServiceOn = (id: GoogleService): boolean => (connected ? status!.scopes.includes(id) : links.has(id));
   const enableDemo = (id?: GoogleService, el?: HTMLElement | null) => {
     linkMany(DEMO_SERVICES);
-    launchDemoPrompt(id ? servicePrompt(id) : (fr ? "Montre ma boîte mail et mon agenda" : "What's in my inbox and on my calendar?"), el);
+    launchDemoPrompt(id ? googleServicePrompt(id, fr) : (fr ? "Montre ma boîte mail et mon agenda" : "What's in my inbox and on my calendar?"), el);
   };
   const exitDemo = () => { unlinkMany(DEMO_SERVICES); setError(null); };
-
-  const rawOrigin = typeof window !== "undefined" ? `${window.location.origin}/` : "/";
-  const redirectUri =
-    isNativeWebview() || rawOrigin.startsWith("tauri://") || /^https?:\/\/tauri\.localhost(?:\/|$)/i.test(rawOrigin)
-      ? "http://127.0.0.1:4319/api/google/auth/callback"
-      : rawOrigin;
+  const redirectUri = resolveGoogleRedirectUri(isNativeWebview());
 
   const copyRedirectUri = useCallback(() => {
     void navigator.clipboard?.writeText(redirectUri).then(() => {
       setCopiedUri(true);
-      window.setTimeout(() => setCopiedUri(false), 1600);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => { copyTimerRef.current = null; setCopiedUri(false); }, 1600);
     }).catch(() => {});
   }, [redirectUri]);
 
   const handleServiceClick = (id: GoogleService, el?: HTMLElement | null) => {
-    if (connected) { closeMenu(); if (id === "calendar" && onOpenCalendar) onOpenCalendar(); else launchDemoPrompt(servicePrompt(id), el); return; }
+    if (connected) { closeMenu(); if (id === "calendar" && onOpenCalendar) onOpenCalendar(); else launchDemoPrompt(googleServicePrompt(id, fr), el); return; }
     if (demoOn || !configured) { enableDemo(id, el); return; }
     void launchAuth(ALL_GOOGLE_SERVICES);
   };
@@ -170,7 +158,6 @@ export function GoogleWorkspaceMenu({ onBeforeOpen, onOpenCalendar, onLaunchDemo
   const toggle = () => { if (!open) { onBeforeOpen?.(); setOpen(true); } else closeMenu(); };
   const viewKey = connected ? `on:${status?.email ?? ""}` : demoOn ? "demo" : "off";
   useLayoutEffect(() => { clearRoving(); }, [viewKey, showSetup, error, clearRoving]);
-  useSmoothDrawerHeight(accountRef, `${open}:${viewKey}:${configured}:${Boolean(error)}`);
   const displayName = status?.name || status?.email || "";
   const subEmail = status?.name && status?.email && status.name !== status.email ? status.email : "";
 
@@ -179,11 +166,7 @@ export function GoogleWorkspaceMenu({ onBeforeOpen, onOpenCalendar, onLaunchDemo
       <button ref={triggerRef} type="button" className="gw-trigger forma-press forma-focus-glow" data-testid="google-workspace-trigger"
         aria-label="Google Workspace" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={toggle}
         onKeyDown={(e) => { if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); onBeforeOpen?.(); setOpen(true); } }}>
-        <span className="gw-cluster" aria-hidden="true">
-          <GoogleDriveIcon size={17} className="gw-icon-drive" />
-          <GmailIcon size={20} className="gw-icon-gmail" />
-          <GoogleCalendarIcon size={17} className="gw-icon-calendar" />
-        </span>
+        <GoogleTriggerCluster />
       </button>
 
       <Popup open={open} anchor={triggerRef} close={closeMenu} align="end" kind="menu" label="Google Workspace" id={menuId} testId="google-workspace-popover">
@@ -195,7 +178,7 @@ export function GoogleWorkspaceMenu({ onBeforeOpen, onOpenCalendar, onLaunchDemo
           onPointerLeave={roving.onPointerLeave} onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}>
           <RovingPill style={roving.pillStyle} />
           <div className="fs-menu-page">
-            <div ref={accountRef} className="gw-account-section">
+            <div className="gw-account-section">
               <div key={viewKey} className="gw-view-swap">
                 {connected ? (
                   <div className="gw-account-row">
@@ -204,12 +187,8 @@ export function GoogleWorkspaceMenu({ onBeforeOpen, onOpenCalendar, onLaunchDemo
                       {subEmail && <span className="gw-account-email">{subEmail}</span>}
                     </div>
                     <div className="gw-account-actions">
-                      <button type="button" data-testid="google-switch-account" disabled={busy} onClick={() => void launchAuth(ALL_GOOGLE_SERVICES)} className="gw-soft-btn forma-press forma-focus-glow">
-                        {fr ? "Changer" : "Switch"}
-                      </button>
-                      <button type="button" data-testid="google-disconnect-btn" disabled={busy} onClick={() => void handleDisconnect()} className="gw-soft-btn forma-press forma-focus-glow">
-                        {fr ? "Déconnecter" : "Disconnect"}
-                      </button>
+                      <button type="button" data-testid="google-switch-account" disabled={busy} onClick={() => void launchAuth(ALL_GOOGLE_SERVICES)} className="gw-soft-btn forma-press forma-focus-glow">{fr ? "Changer" : "Switch"}</button>
+                      <button type="button" data-testid="google-disconnect-btn" disabled={busy} onClick={() => void handleDisconnect()} className="gw-soft-btn forma-press forma-focus-glow">{fr ? "Déconnecter" : "Disconnect"}</button>
                     </div>
                   </div>
                 ) : demoOn ? (
@@ -218,12 +197,8 @@ export function GoogleWorkspaceMenu({ onBeforeOpen, onOpenCalendar, onLaunchDemo
                       <span className="gw-account-name">{fr ? "Espace démo" : "Demo workspace"}</span>
                     </div>
                     <div className="gw-account-actions">
-                      <button type="button" data-testid="google-demo-open" onClick={(e) => launchDemoPrompt(fr ? "Montre ma boîte mail et mon agenda" : "What's in my inbox and on my calendar?", e.currentTarget)} className="gw-soft-btn forma-press forma-focus-glow">
-                        {fr ? "Ouvrir" : "Open"}
-                      </button>
-                      <button type="button" data-testid="google-demo-exit" onClick={exitDemo} className="gw-soft-btn forma-press forma-focus-glow">
-                        {fr ? "Quitter" : "Exit"}
-                      </button>
+                      <button type="button" data-testid="google-demo-open" onClick={(e) => launchDemoPrompt(fr ? "Montre ma boîte mail et mon agenda" : "What's in my inbox and on my calendar?", e.currentTarget)} className="gw-soft-btn forma-press forma-focus-glow">{fr ? "Ouvrir" : "Open"}</button>
+                      <button type="button" data-testid="google-demo-exit" onClick={exitDemo} className="gw-soft-btn forma-press forma-focus-glow">{fr ? "Quitter" : "Exit"}</button>
                     </div>
                   </div>
                 ) : (
@@ -253,9 +228,16 @@ export function GoogleWorkspaceMenu({ onBeforeOpen, onOpenCalendar, onLaunchDemo
                           <div className="gw-uri-row">
                             <code className="gw-uri-code" title={redirectUri}>{redirectUri}</code>
                             <button type="button" className="gw-copy-btn forma-press forma-focus-glow" onClick={copyRedirectUri}
+                              data-copied={copiedUri ? "true" : "false"}
                               aria-label={fr ? "Copier l'URI autorisée" : "Copy authorized URI"} data-testid="google-copy-redirect">
-                              {copiedUri ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
-                              <span>{copiedUri ? (fr ? "Copié" : "Copied") : (fr ? "Copier" : "Copy")}</span>
+                              <span className="gw-copy-icon" aria-hidden="true">
+                                <Copy size={12} className="gw-copy-glyph" aria-hidden="true" />
+                                <Check size={12} strokeWidth={2.2} className="gw-check-glyph" aria-hidden="true" />
+                              </span>
+                              <span className="gw-copy-labels">
+                                <span className="gw-copy-label-idle" aria-hidden={copiedUri || undefined}>{fr ? "Copier" : "Copy"}</span>
+                                <span className="gw-copy-label-done" aria-hidden={!copiedUri || undefined}>{fr ? "Copié" : "Copied"}</span>
+                              </span>
                             </button>
                           </div>
                           <a href={CONSOLE_URL} target="_blank" rel="noopener noreferrer" onClick={handleOpenConsole}
@@ -267,8 +249,10 @@ export function GoogleWorkspaceMenu({ onBeforeOpen, onOpenCalendar, onLaunchDemo
                     </div>
                   </>
                 )}
-                {error && <span role="alert" className="gw-alert-note">{error}</span>}
               </div>
+              <GridRevealRow open={Boolean(error)} innerClassName="pt-2">
+                <span role={error ? "alert" : undefined} className="gw-alert-note block">{error ?? lastErrorRef.current}</span>
+              </GridRevealRow>
             </div>
 
             {GOOGLE_TOOLS.map((tool) => {

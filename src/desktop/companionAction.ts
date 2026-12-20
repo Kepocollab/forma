@@ -40,7 +40,7 @@ export const COMPANION_ACTION_PROMPT =
   `Output ONLY ONE action tag (no extra prose), unless genuinely impossible/trivia -> [CANNOT] <short sentence, max 18 words>.\n` +
   `AVAILABLE ACTIONS:\n` +
   `1. [OPEN:<toolId>] — PREFER THIS whenever ONE specific tool in the catalog below clearly fits, even from casual, messy, or indirect FR or EN phrasing ` +
-  `(cooking countdown -> minuteur, grocery items -> courses, restaurant split -> addition, failing tests/red CI -> gh-ci, unread emails -> gmail, finding CV/doc -> drive, free slots/meetings -> calendar). ` +
+  `(cooking countdown -> minuteur, grocery items -> courses, restaurant split -> addition, failing tests/red CI -> gh-ci, unread emails -> gmail, finding CV/doc -> drive, free slots/meetings -> calendar, /boost / slow Mac or PC / RAM-CPU-GPU / loud fans -> sys-monitor, /disk / storage full / large files / dev caches -> disk-map). ` +
   `NEVER force one random tool (such as menu/WeeklyMenu) when a request is broad or multi-domain (e.g. "Organise ma semaine", "Organize my week", "Organise ma journée", "Aide-moi à m'organiser") — use [OPEN:clarify] instead. ` +
   `MONID ROUTING (strict — ONLY when the prompt names a concrete product, brand, platform, or topic AND asks for live web data): ` +
   `(live social trends/buzz/viral on TikTok/YouTube/X -> monid-trend, reviews/opinions/best prices of a NAMED product/brand -> monid-review, recent news/market watch on a NAMED topic -> monid-signal). ` +

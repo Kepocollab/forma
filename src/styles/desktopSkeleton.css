@@ -230,10 +230,17 @@
   .dg-skeleton,
   .dg-skeleton[data-closing="true"],
   .dg-step,
+  .dg-cancel,
+  .dg-cancel:active,
   .dg-bar[data-state="active"]::after,
   .dg-shimmer::after {
     animation: none !important;
     transition: none !important;
+  }
+
+  .dg-cancel,
+  .dg-cancel:active {
+    transform: none !important;
   }
 
   .dg-shimmer::after {

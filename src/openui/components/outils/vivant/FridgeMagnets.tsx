@@ -1,19 +1,19 @@
 /* 20 · Frigo : à consommer — porte de frigo et magnets triés par urgence, suggestion du soir et suivi anti-gaspillage. */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { flushSync } from "react-dom";
 import { defineComponent, reactive, useIsStreaming, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
+import { usePanelPresence } from "@/components/studio/Popup";
 import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-vivant.css";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { OutilFrame } from "../cadre/OutilFrame";
-import { flip, pop, prefersReduced, shake } from "../cadre/outilKit";
+import { pop, prefersReduced, shake } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
 import { LiquidTime } from "../temps/LiquidTime";
 import { formatFridgeSelection, parseFridgePaste } from "./vivantClipboard";
 import { hydrateFridgeState, readToolFallback, writeToolSnapshot } from "./vivantHydrate";
 import { fridgeDayLabel, fridgeTilt, suggestFridge, type FridgeItem, type FridgeState } from "./vivantLogic";
-import { animateFridgeRemoval, animateFridgeSignature, useRollReveal } from "./vivantMotion";
+import { animateFridgeRemoval, animateFridgeSignature, useFridgeFlip, useRollReveal } from "./vivantMotion";
 
 const schema = z.object({
   items: z.array(z.string()).default([]),
@@ -47,6 +47,7 @@ export const FridgeMagnets = defineComponent({
     const sorted = [...fridgeState.items].sort((a, b) => a.days - b.days);
     const selection = useOutilSelection(sorted.map((it) => String(it.id)));
     const magnetRoving = useRovingHighlight(".fr-mag");
+    const daysRoving = useRovingHighlight(".fr-dd:not(:disabled)");
     const clearSelection = selection.clearSelection;
     useEffect(() => {
       if (typeof window === "undefined") return;
@@ -72,20 +73,18 @@ export const FridgeMagnets = defineComponent({
 
     const suggestion = suggestFridge(sorted, lang);
     useRollReveal(suggRef, suggestion);
-    const getMagnetEls = useCallback(
-      () => Array.from(ulRef.current?.querySelectorAll<HTMLElement>(".fr-mag") ?? []),
-      [],
-    );
+    const pendingNewIdsRef = useRef<number[]>([]);
+    const layoutKey = sorted.map((it) => `${it.id}:${it.days}`).join(",");
+    useFridgeFlip(ulRef, layoutKey, pendingNewIdsRef);
+    const formPresent = usePanelPresence(adding, 190);
+    const closeAdding = useCallback(() => { daysRoving.clear(); setAdding(false); }, [daysRoving]);
+    useEffect(() => { if (!formPresent && !adding) setDraftName(""); }, [formPresent, adding]);
+    useEffect(() => { if (adding) inputRef.current?.focus(); }, [adding]);
 
-    const commit = useCallback(
-      (next: FridgeState) => {
-        if (readOnly || streaming) return;
-        setFallback(null);
-        field.setValue(JSON.stringify(next));
-        writeToolSnapshot("frigo", propsSig, next);
-      },
-      [field, propsSig, readOnly, streaming],
-    );
+    const commit = useCallback((next: FridgeState) => {
+      if (readOnly || streaming) return;
+      setFallback(null); field.setValue(JSON.stringify(next)); writeToolSnapshot("frigo", propsSig, next);
+    }, [field, propsSig, readOnly, streaming]);
 
     const removeSelected = (how: "eat" | "toss") => {
       if (readOnly || streaming || removingRef.current || selection.selectedIds.length === 0) return;
@@ -96,14 +95,12 @@ export const FridgeMagnets = defineComponent({
         const latest = fridgeStateRef.current;
         const removedCount = latest.items.filter((it) => targets.has(String(it.id))).length;
         const nextItems = latest.items.filter((it) => !targets.has(String(it.id)));
-        flip(getMagnetEls, () => flushSync(() => {
-          selection.clearSelection();
-          commit({
-            ...latest,
-            items: nextItems,
-            waste: how === "toss" ? latest.waste + removedCount : latest.waste,
-          });
-        }));
+        selection.clearSelection();
+        commit({
+          ...latest,
+          items: nextItems,
+          waste: how === "toss" ? latest.waste + removedCount : latest.waste,
+        });
         if (how === "toss") window.requestAnimationFrame(() => pop(wasteRef.current, 0.6));
       });
     };
@@ -118,13 +115,13 @@ export const FridgeMagnets = defineComponent({
       }
       const nextSeq = fridgeState.seq + 1;
       const nextItem: FridgeItem = { id: nextSeq, name: clean.replace(/^./, (c) => c.toUpperCase()), days: draftDays };
-      setAdding(false);
-      setDraftName("");
-      flip(getMagnetEls, () => flushSync(() => commit({ ...fridgeState, items: [...fridgeState.items, nextItem], seq: nextSeq })));
+      closeAdding();
+      pendingNewIdsRef.current = [nextSeq];
+      commit({ ...fridgeState, items: [...fridgeState.items, nextItem], seq: nextSeq });
     };
 
     const onDraftKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setAdding(false); e.currentTarget.blur(); }
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeAdding(); e.currentTarget.blur(); }
       else if (e.key === "Enter") { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
     };
 
@@ -158,11 +155,13 @@ export const FridgeMagnets = defineComponent({
         selectedText={formatFridgeSelection(selection.selectedIds, sorted, lang)}
         canPaste={(txt) => !readOnly && parseFridgePaste(txt).length > 0}
         onPasteText={(txt) => {
+          if (readOnly || streaming) return;
           const parsed = parseFridgePaste(txt);
           if (parsed.length === 0) return;
           let seq = fridgeState.seq;
           const newItems: FridgeItem[] = parsed.map((p) => ({ id: (seq += 1), name: p.name, days: p.days }));
-          flip(getMagnetEls, () => flushSync(() => commit({ ...fridgeState, items: [...fridgeState.items, ...newItems].slice(0, 14), seq })));
+          pendingNewIdsRef.current = newItems.map((it) => it.id);
+          commit({ ...fridgeState, items: [...fridgeState.items, ...newItems].slice(0, 14), seq });
         }}
         onSignature={onSignature}
       >
@@ -194,7 +193,7 @@ export const FridgeMagnets = defineComponent({
                       data-selected={selected ? "true" : undefined}
                       aria-pressed={selected}
                       onClick={(e) => {
-                        setAdding(false);
+                        closeAdding();
                         if (!e.shiftKey && !e.metaKey && !e.ctrlKey && selection.selectedIds.length === 1 && selected) {
                           selection.clearSelection();
                         } else {
@@ -212,54 +211,61 @@ export const FridgeMagnets = defineComponent({
             </ul>
             </div>
             <div className="fr-act" aria-live="polite">
-              {ghostAct ? (
+              {ghostAct && ghostAct.mode !== "add" ? (
                 <div className="fr-act-layer fr-act-ghost" data-closing="true" aria-hidden="true">
-                  {ghostAct.mode === "add" ? <span className="fr-ghost-line" /> : ghostAct.mode === "sel" ? (
+                  {ghostAct.mode === "sel" ? (
                     <><span className="fr-for">{ghostAct.summary}</span><span className="btn-primary fr-eat">{fr ? "Mangé" : "Eaten"}</span><span className="chip fr-toss">{fr ? "Jeté" : "Tossed"}</span></>
                   ) : (
                     <><span className="chip fr-add">{fr ? "+ Ajouter" : "+ Add"}</span><span className="fr-waste">{fr ? "Jeté ce mois : " : "Tossed this month: "}<b className="num">{ghostAct.waste}</b></span></>
                   )}
                 </div>
               ) : null}
-              <div key={actMode} className="fr-act-layer fr-act-live">
-              {adding ? (
-                <form className="fr-form" onSubmit={handleSubmit}>
+              {formPresent ? (
+                <form
+                  className={`fr-form fr-act-layer ${adding ? "fr-act-live" : "fr-act-ghost"}`}
+                  data-closing={!adding ? "true" : undefined} aria-hidden={!adding || undefined} inert={!adding} onSubmit={handleSubmit}
+                >
                   <span className="fr-in-wrap">
                     <input
-                      ref={inputRef}
-                      autoFocus
-                      className="fr-in"
-                      placeholder={fr ? "Produit" : "Item"}
-                      maxLength={20}
-                      aria-label={fr ? "Produit" : "Item"}
-                      value={draftName}
-                      onChange={(e) => setDraftName(e.target.value)}
-                      onKeyDown={onDraftKeyDown}
+                      ref={inputRef} autoFocus className="fr-in" maxLength={20}
+                      placeholder={fr ? "Produit" : "Item"} aria-label={fr ? "Produit" : "Item"}
+                      value={draftName} onChange={(e) => setDraftName(e.target.value)} onKeyDown={onDraftKeyDown}
                     />
                   </span>
-                  {DAY_CHOICES.map((d) => (
-                    <button key={d} type="button" className="chip fr-dd" aria-pressed={draftDays === d} onClick={() => setDraftDays(d)}>
-                      {d} {fr ? "j" : "d"}
-                    </button>
-                  ))}
+                  <div
+                    ref={daysRoving.containerRef} className="fr-dds forma-roving-host"
+                    onPointerMove={daysRoving.onPointerMove} onPointerLeave={daysRoving.onPointerLeave}
+                    onFocusCapture={daysRoving.onFocusCapture} onBlurCapture={daysRoving.onBlurCapture}
+                  >
+                    <RovingPill style={daysRoving.pillStyle} />
+                    {DAY_CHOICES.map((d) => (
+                      <button key={d} type="button" className="chip fr-dd" aria-pressed={draftDays === d} onClick={() => setDraftDays(d)}>
+                        {d} {fr ? "j" : "d"}
+                      </button>
+                    ))}
+                  </div>
                   <button type="submit" className="btn-primary">{fr ? "Poser" : "Add"}</button>
                 </form>
-              ) : activeItems.length > 0 ? (
-                <>
-                  <span className="fr-for">{activeSummary}</span>
-                  <button type="button" className="btn-primary fr-eat" disabled={readOnly} onClick={() => removeSelected("eat")}>{fr ? "Mangé" : "Eaten"}</button>
-                  <button type="button" className="chip fr-toss" disabled={readOnly} onClick={() => removeSelected("toss")}>{fr ? "Jeté" : "Tossed"}</button>
-                </>
-              ) : (
-                <>
-                  <button type="button" className="chip fr-add" disabled={readOnly} onClick={() => { setAdding(true); selection.clearSelection(); }}>{fr ? "+ Ajouter" : "+ Add"}</button>
-                  <span className="fr-waste">
-                    {fr ? "Jeté ce mois : " : "Tossed this month: "}
-                    <b ref={wasteRef} className="num"><LiquidTime text={String(fridgeState.waste)} running={false} done={false} /></b>
-                  </span>
-                </>
-              )}
-              </div>
+              ) : null}
+              {!adding ? (
+                <div key={actMode} className="fr-act-layer fr-act-live">
+                  {activeItems.length > 0 ? (
+                    <>
+                      <span className="fr-for">{activeSummary}</span>
+                      <button type="button" className="btn-primary fr-eat" disabled={readOnly} onClick={() => removeSelected("eat")}>{fr ? "Mangé" : "Eaten"}</button>
+                      <button type="button" className="chip fr-toss" disabled={readOnly} onClick={() => removeSelected("toss")}>{fr ? "Jeté" : "Tossed"}</button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" className="chip fr-add" disabled={readOnly} onClick={() => { setDraftName(""); setAdding(true); selection.clearSelection(); }}>{fr ? "+ Ajouter" : "+ Add"}</button>
+                      <span className="fr-waste">
+                        {fr ? "Jeté ce mois : " : "Tossed this month: "}
+                        <b ref={wasteRef} className="num"><LiquidTime text={String(fridgeState.waste)} running={false} done={false} /></b>
+                      </span>
+                    </>
+                  )}
+                </div>
+              ) : null}
             </div>
             <span className="fr-handle" data-sk="" aria-hidden="true" />
             <span className="fr-handle fr-handle-top" aria-hidden="true" />

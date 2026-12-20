@@ -1,7 +1,8 @@
-import { Check } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { GridRevealRow } from "@/components/studio/GridRevealRow";
 import { usePanelPresence } from "@/components/studio/Popup";
 import type { WorkspaceFact } from "@/context/sources/visibleFacts";
+import { useRetainedValue } from "./chipTrayMotion";
 
 interface TransferEffect { id: string; label: string; before: string; after: string; }
 type NumberTransferPreview = (value: string) => readonly TransferEffect[];
@@ -121,9 +122,8 @@ export function WorkspaceFactChoice({ fact, checked, stale, toggle, pickup, grou
     if (!node || !checking || typeof node.animate !== "function" || reducedMotion()) return;
     node.animate([
       { transform: "scale(0.88)" },
-      { transform: "scale(1.06)", offset: 0.55 },
       { transform: "scale(1)" },
-    ], { duration: 260, easing: EASE });
+    ], { duration: 220, easing: EASE });
   }, [checked]);
   return <label data-testid="workspace-fact" className={"fc-mention-fact " + tickRow} data-incompatible={!!problem || undefined}>
     <span ref={tick} className="relative mt-[2px] grid h-[18px] w-[18px] shrink-0 place-items-center">
@@ -137,7 +137,17 @@ export function WorkspaceFactChoice({ fact, checked, stale, toggle, pickup, grou
           pickup ? "rounded-full" : "rounded-[5px]"
         } ${checked ? "border-[var(--fg)] bg-[var(--fg)] text-[var(--bg-canvas)]" : "border-[var(--control-edge)] bg-transparent"}`}
       >
-        {checked ? <Check size={11} strokeWidth={2.8} /> : null}
+        <svg viewBox="0 0 12 12" className="h-[11px] w-[11px]" fill="none" aria-hidden="true">
+          <path
+            d="M2.5 6.2 L4.8 8.4 L9.5 3.6"
+            pathLength={1}
+            stroke="currentColor"
+            strokeWidth={2.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={checked ? "forma-tick-draw" : "forma-tick"}
+          />
+        </svg>
       </span>
     </span>
     <span className="fc-mention-fact-copy">
@@ -159,15 +169,20 @@ export function FactRows({facts,pickup,choice,lang,row}:{
   for (const fact of facts) ("value" in pickup.project(fact) ? usable : refused).push(fact);
   if (!usable.length) return <>{refused.map(row)}</>;
   const n=refused.length;
+  const effects = choice?.effects;
+  const hasEffects = Boolean(effects && effects.length > 0);
+  const shownEffects = useRetainedValue(hasEffects, effects ?? []);
   return <>
     {usable.map(row)}
-    {choice?.effects?.length ? <dl className="fm-preview" data-testid="measure-preview"
-      aria-label={lang==="fr"?"Aperçu des résultats":"Preview of results"} aria-live="polite">
-      {choice.effects.map(({id,label,before,after})=><div key={id}>
-        <dt><bdi>{label}</bdi></dt>
-        <dd><bdi>{before}</bdi> → <strong><bdi>{after}</bdi></strong></dd>
-      </div>)}
-    </dl> : null}
+    <GridRevealRow open={hasEffects}>
+      {shownEffects.length > 0 ? <dl className="fm-preview" data-testid="measure-preview"
+        aria-label={lang==="fr"?"Aperçu des résultats":"Preview of results"} aria-live="polite">
+        {shownEffects.map(({id,label,before,after})=><div key={id}>
+          <dt><bdi>{label}</bdi></dt>
+          <dd><bdi>{before}</bdi> → <strong><bdi>{after}</bdi></strong></dd>
+        </div>)}
+      </dl> : null}
+    </GridRevealRow>
     {n>0 && <details className="fm-refused">
       <summary>{n} {lang==="fr" ? n===1?"valeur écartée":"valeurs écartées" : n===1?"unavailable value":"unavailable values"}</summary>
       {refused.map(row)}

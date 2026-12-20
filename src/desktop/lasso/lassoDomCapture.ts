@@ -1,84 +1,51 @@
 /**
- * Universal DOM capture for "Tracé" across web desktop windows (Explorer, Terminal, Notebook),
- * live OpenUI surfaces, and Monid cards. RAM-only crop, `>= 20%` intersection, strict privacy.
+ * Universal DOM capture for "Tracé" across web desktop windows (Explorer, Terminal, Chrome, Notebook),
+ * live OpenUI surfaces, and Monid cards. Foreground z-order scoped, RAM-only crop, strict privacy.
  */
-import { stripIframeUrlSecrets } from "@/desktop/link/windowPrivacy";
-import { rectIntersectionArea, rectIntersectionRatio } from "./lassoGeometry";
+import { rectIntersectionArea } from "./lassoGeometry";
+import {
+  blockMatchesLasso, intersectRects, isHiddenStyle, isVisibleInScope, LASSO_CONTENT_SKIP_SELECTOR,
+  resolveCaptureRoot, selectForegroundScope, shouldTriggerPrivateHit, styleOf, toLassoRect,
+  visibleAreaOutsideOccluders,
+} from "./lassoDomScope";
 import {
   encodeCanvasUnderLimit, isPrivateElement, isSensitiveWindowMeta, maskPrivateRectsOnCanvas,
   normalizePlace, redactJoinedSegments, sanitizeLassoBlocks, stripInvisibleChars,
 } from "./lassoPrivacy";
 import {
-  LASSO_MAX_IMAGE_BYTES, LASSO_MAX_IMAGE_SIDE, LASSO_MIN_INTERSECTION,
-  type LassoCropImage, type LassoExtractedBlock, type LassoPoint, type LassoRect,
-  type LassoRegionCapture, type LassoSourceKind, type LassoWindowMeta,
+  LASSO_MAX_IMAGE_BYTES, LASSO_MAX_IMAGE_SIDE, type LassoCaptureReason, type LassoCropImage,
+  type LassoExtractedBlock, type LassoPoint, type LassoRect, type LassoRegionCapture,
+  type LassoSourceKind, type LassoWindowMeta,
 } from "./lassoTypes";
 
-const SKIP_SELECTOR =
-  '[data-lasso-chrome], [aria-hidden="true"], [hidden], [inert], script, style, noscript, template, .trait-draw-actor, .lasso-stage, .lasso-bar, .lasso-anchored-svg, .outil-toast';
 const OWN_SELECTOR = "input, textarea, select, iframe, img[alt]";
 const PRIVATE_CANDIDATE_SELECTOR = "input, textarea, [data-private], [data-private] canvas, [data-private] img, [autocomplete]";
 const WINDOW_SELECTOR = ".wd-win, .ft-win, [data-window-path], [data-file-path], [data-doc-title]";
+const OPENUI_SURFACE_SELECTOR = ".forma-surface, .outil-frame, .nb-board-box, .rich-draw-card";
 const CELL_ROLES = new Set(["cell", "columnheader", "rowheader", "gridcell"]);
 const PEM_BEGIN_RE = /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/i;
 const PEM_END_RE = /-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/i;
-const isClipOverflow = (v: string): boolean => v === "hidden" || v === "clip" || v === "auto" || v === "scroll" || v === "overlay";
-const TAB_MARK = "\u001f";
-const ROW_SEP = ` ${TAB_MARK} `;
+const TAB_MARK = "\u001f", ROW_SEP = ` ${TAB_MARK} `;
 
 interface RawCaptureEntry { readonly el: Element; readonly text: string; readonly rect: LassoRect; readonly role?: string }
-
 export interface LassoDomCaptureOptions {
   readonly regionId?: string; readonly root?: Document | Element; readonly points?: readonly LassoPoint[];
   readonly includeImage?: boolean; readonly privatePaths?: readonly string[];
 }
 
-const toRect = (r: DOMRect): LassoRect => ({ x: r.left, y: r.top, w: r.width, h: r.height });
-const isHiddenStyle = (cs: CSSStyleDeclaration | null): boolean =>
-  Boolean(cs && (cs.display === "none" || cs.visibility === "hidden" || cs.visibility === "collapse" || (cs.opacity !== "" && Number(cs.opacity) <= 0.05)));
-const styleOf = (el: Element): CSSStyleDeclaration | null => (typeof getComputedStyle === "function" ? getComputedStyle(el) : null);
-
-function isVisibleElement(el: Element, rootEl: Element): boolean {
-  if (isHiddenStyle(styleOf(el))) return false;
-  const r = el.getBoundingClientRect();
-  if (r.width < 1 || r.height < 1) return false;
-  for (let p = el.parentElement; p; p = p.parentElement) {
-    if (p.matches(SKIP_SELECTOR)) return false;
-    const pcs = styleOf(p);
-    if (isHiddenStyle(pcs)) return false;
-    const ox = pcs?.overflowX || pcs?.overflow || "", oy = pcs?.overflowY || pcs?.overflow || "";
-    if (pcs?.display !== "contents" && (isClipOverflow(ox) || isClipOverflow(oy))) {
-      const pr = p.getBoundingClientRect();
-      if (isClipOverflow(ox) && (r.right <= pr.left || r.left >= pr.right)) return false;
-      if (isClipOverflow(oy) && (r.bottom <= pr.top || r.top >= pr.bottom)) return false;
-    }
-    if (p === rootEl) break;
-  }
-  return true;
-}
-
 function nearestBlockElement(el: Element, rootEl: Element): Element {
   let cur: Element = el;
-  while (cur !== rootEl && cur.parentElement && styleOf(cur)?.display === "inline" && !CELL_ROLES.has(cur.getAttribute("role") ?? "")) {
-    cur = cur.parentElement;
-  }
+  while (cur !== rootEl && cur.parentElement && styleOf(cur)?.display === "inline" && !CELL_ROLES.has(cur.getAttribute("role") ?? "")) cur = cur.parentElement;
   return cur;
 }
-
-const isCellBlock = (el: Element, role?: string): boolean => {
-  const tag = el.tagName.toLowerCase();
-  return tag === "td" || tag === "th" || Boolean(role && CELL_ROLES.has(role));
-};
+const isCellBlock = (el: Element, role?: string): boolean => { const t = el.tagName.toLowerCase(); return t === "td" || t === "th" || Boolean(role && CELL_ROLES.has(role)); };
 const horizOverlap = (a: LassoRect, b: LassoRect): number => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
 const sameRowBand = (a: LassoRect, b: LassoRect): boolean =>
   Math.min(Math.abs(a.y - b.y), Math.abs(a.y + a.h / 2 - (b.y + b.h / 2))) <= Math.max(10, Math.min(a.h, b.h) * 0.6);
 
 function unionRects(rects: readonly LassoRect[]): LassoRect {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const r of rects) {
-    if (r.x < x0) x0 = r.x; if (r.y < y0) y0 = r.y;
-    if (r.x + r.w > x1) x1 = r.x + r.w; if (r.y + r.h > y1) y1 = r.y + r.h;
-  }
+  for (const r of rects) { if (r.x < x0) x0 = r.x; if (r.y < y0) y0 = r.y; if (r.x + r.w > x1) x1 = r.x + r.w; if (r.y + r.h > y1) y1 = r.y + r.h; }
   return { x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0) };
 }
 
@@ -119,63 +86,80 @@ function roleOf(el: Element): string | undefined {
   return tag === "input" || tag === "textarea" ? "input" : undefined;
 }
 
+function tryReadSameOriginIframe(el: Element): { readonly text: string; readonly crossOrigin: boolean } {
+  try {
+    const idoc = (el as HTMLIFrameElement).contentDocument;
+    if (idoc?.body) {
+      const clean = stripInvisibleChars((idoc.body as HTMLElement).innerText ?? idoc.body.textContent ?? "").replace(/\s+/g, " ").trim();
+      if (clean.length > 0) return { text: clean, crossOrigin: false };
+    }
+  } catch { return { text: "", crossOrigin: true }; }
+  const src = (el.getAttribute("src") ?? "").trim();
+  return { text: "", crossOrigin: !el.getAttribute("srcdoc") && /^(?:https?:)?\/\//i.test(src) };
+}
+
 function readOwnFieldText(el: Element): string {
   const tag = el.tagName.toUpperCase();
-  if (tag === "IFRAME") {
-    const src = stripIframeUrlSecrets(el.getAttribute("src") ?? "");
-    return src ? `Frame: ${el.getAttribute("title") || src}` : "";
-  }
   if (tag === "IMG") return el.getAttribute("alt")?.trim() ?? "";
   const input = el as HTMLInputElement;
   const label = el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.getAttribute("name") || "";
-  if (el.matches('input[type="checkbox"], input[type="radio"]')) {
-    return `${label || "Option"}: ${input.checked ? "checked" : "unchecked"}`;
-  }
-  const value = typeof input.value === "string" ? input.value.trim() : "";
-  return label && value ? `${label}: ${value}` : value || label;
+  if (el.matches('input[type="checkbox"], input[type="radio"]')) return `${label || "Option"}: ${input.checked ? "checked" : "unchecked"}`;
+  const value = typeof input.value === "string" ? stripInvisibleChars(input.value).trim() : "";
+  if (!value) return "";
+  if (tag === "TEXTAREA" && value.includes("\n")) return value;
+  return label ? `${label}: ${value}` : value;
 }
 
 function detectContextMeta(
-  rootEl: Element, lassoRect: LassoRect, privatePaths: readonly string[],
+  scanRoot: Element, lassoRect: LassoRect, occluders: readonly LassoRect[], privatePaths: readonly string[],
 ): { meta: LassoWindowMeta; pathPrivate: boolean; sourceKind: LassoSourceKind } {
-  const defaultApp = typeof document !== "undefined" && document.title ? document.title : "Forma";
+  const defaultApp = typeof document !== "undefined" && document.title ? document.title : "TRAIT";
   let app = defaultApp, title = "", place = "", pathPrivate = isSensitiveWindowMeta("", "", defaultApp, privatePaths), bestOverlap = 0;
-  for (const win of Array.from(rootEl.querySelectorAll(WINDOW_SELECTOR))) {
-    if (win.matches(SKIP_SELECTOR) || !isVisibleElement(win, rootEl)) continue;
-    const ov = rectIntersectionArea(toRect(win.getBoundingClientRect()), lassoRect);
+  const candidates = [...(scanRoot.matches(WINDOW_SELECTOR) ? [scanRoot] : []), ...Array.from(scanRoot.querySelectorAll(WINDOW_SELECTOR))];
+  for (const win of candidates) {
+    if (!isVisibleInScope(win, scanRoot)) continue;
+    const inter = intersectRects(toLassoRect(win.getBoundingClientRect()), lassoRect);
+    const ov = inter ? visibleAreaOutsideOccluders(inter, occluders) : 0;
     if (ov <= bestOverlap) continue;
     bestOverlap = ov;
-    const candidatePath = win.getAttribute("data-file-path") || win.getAttribute("data-window-path") || win.querySelector(".wd-ex-addr")?.textContent?.trim() || "";
-    const winTitle = win.getAttribute("data-doc-title") || win.querySelector(".wd-win-title, .ft-title")?.textContent?.trim() || "";
+    const omnibox = win.querySelector(".wd-ch-omnibox input") as HTMLInputElement | null;
+    const candidatePath = win.getAttribute("data-file-path") || win.getAttribute("data-window-path")
+      || win.querySelector(".wd-ex-addr")?.textContent?.trim() || (typeof omnibox?.value === "string" ? omnibox.value.trim() : "") || "";
+    const activeTabTitle = Array.from(win.querySelectorAll(".wd-ch-tab"))
+      .find((t) => t.getAttribute("data-active") === "true")
+      ?.querySelector(".wd-ch-tab-title")?.textContent?.trim() ?? "";
+    const winTitle = win.getAttribute("data-doc-title") || activeTabTitle
+      || win.querySelector(".wd-win-title, .ft-title, .ft-tab span, .wd-ch-tab-title")?.textContent?.trim()
+      || win.getAttribute("data-link-title") || "";
     const winApp = win.getAttribute("data-app")?.trim()
       || (win.classList.contains("ft-win") ? "Terminal" : win.classList.contains("wd-win") ? (winTitle || "Explorer") : defaultApp);
     title = winTitle; place = candidatePath; app = winApp;
     pathPrivate = isSensitiveWindowMeta(candidatePath, winTitle, winApp, privatePaths);
   }
-  let onOpenUi = false;
-  for (const surf of Array.from(rootEl.querySelectorAll(".forma-surface, .outil-frame"))) {
-    if (!surf.matches(SKIP_SELECTOR) && isVisibleElement(surf, rootEl) && rectIntersectionArea(toRect(surf.getBoundingClientRect()), lassoRect) > 0) { onOpenUi = true; break; }
-  }
-  const cleanApp = normalizePlace(app, 80) || "Forma", cleanTitle = normalizePlace(title, 100), cleanPlace = normalizePlace(place, 140);
+  const surfNodes = [...(scanRoot.matches(OPENUI_SURFACE_SELECTOR) ? [scanRoot] : []), ...Array.from(scanRoot.querySelectorAll(OPENUI_SURFACE_SELECTOR))];
+  const onOpenUi = surfNodes.some((s) => isVisibleInScope(s, scanRoot) && rectIntersectionArea(toLassoRect(s.getBoundingClientRect()), lassoRect) > 0);
+  const cleanApp = normalizePlace(app, 80) || "TRAIT", cleanTitle = normalizePlace(title, 100), cleanPlace = normalizePlace(place, 140);
   return { meta: { app: cleanApp, ...(cleanTitle ? { title: cleanTitle } : {}), ...(cleanPlace ? { place: cleanPlace } : {}) }, pathPrivate, sourceKind: onOpenUi ? "openui-surface" : "dom" };
 }
 
-function renderRamDomCrop(rootEl: Element, lassoRect: LassoRect, privateRects: readonly LassoRect[], omitImage: boolean): LassoCropImage | undefined {
+function renderRamDomCrop(
+  scanRoot: Element, lassoRect: LassoRect, occluders: readonly LassoRect[], privateRects: readonly LassoRect[], omitImage: boolean,
+): LassoCropImage | undefined {
   if (omitImage || typeof document === "undefined" || lassoRect.w < 4 || lassoRect.h < 4) return undefined;
   const longest = Math.max(lassoRect.w, lassoRect.h), scale = longest > LASSO_MAX_IMAGE_SIDE ? LASSO_MAX_IMAGE_SIDE / longest : 1;
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(lassoRect.w * scale));
-  canvas.height = Math.max(1, Math.round(lassoRect.h * scale));
+  canvas.width = Math.max(1, Math.round(lassoRect.w * scale)); canvas.height = Math.max(1, Math.round(lassoRect.h * scale));
   try {
     const ctx = canvas.getContext("2d");
     if (!ctx) return undefined;
-    ctx.fillStyle = "#FAF7F2";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#FAF7F2"; ctx.fillRect(0, 0, canvas.width, canvas.height);
     let drewVisual = false;
-    for (const media of Array.from(rootEl.querySelectorAll<HTMLCanvasElement | HTMLImageElement>("canvas, img"))) {
-      if (media.matches(SKIP_SELECTOR) || isPrivateElement(media) || !isVisibleElement(media, rootEl)) continue;
-      const mr = toRect(media.getBoundingClientRect());
-      if (rectIntersectionArea(mr, lassoRect) <= 0) continue;
+    const liveBooting = Boolean(scanRoot.querySelector('.wd-ch-live-boot[data-visible="true"]'));
+    for (const media of Array.from(scanRoot.querySelectorAll<HTMLCanvasElement | HTMLImageElement>("canvas, img"))) {
+      if (liveBooting && media.classList?.contains("wd-ch-live-canvas")) continue;
+      if (isPrivateElement(media) || !isVisibleInScope(media, scanRoot)) continue;
+      const mr = toLassoRect(media.getBoundingClientRect()), inter = intersectRects(mr, lassoRect);
+      if (!inter || visibleAreaOutsideOccluders(inter, occluders) <= 0) continue;
       if (media.tagName.toUpperCase() === "IMG") { const img = media as HTMLImageElement; if (!img.complete || img.naturalWidth === 0) continue; }
       try { ctx.drawImage(media, (mr.x - lassoRect.x) * scale, (mr.y - lassoRect.y) * scale, mr.w * scale, mr.h * scale); drewVisual = true; }
       catch { if (privateRects.length > 0) return undefined; }
@@ -188,85 +172,102 @@ function renderRamDomCrop(rootEl: Element, lassoRect: LassoRect, privateRects: r
   finally { canvas.width = 0; canvas.height = 0; }
 }
 
-/**
- * Synchronously extracts visible DOM blocks intersecting `lassoRect` by `>= 20%`, detects private
- * fields/paths, and returns a redacted `LassoRegionCapture` with optional RAM-only visual crop.
- */
+/** Synchronously extracts foreground visible DOM blocks intersecting `lassoRect`, with z-order & privacy isolation. */
 export function extractDomBlocksInRect(lassoRect: LassoRect, opts: LassoDomCaptureOptions = {}): LassoRegionCapture {
-  const rootArg = opts.root;
-  const isDocNode = Boolean(rootArg && "createTreeWalker" in rootArg && "body" in rootArg);
-  const doc = isDocNode
-    ? (rootArg as Document)
-    : ((rootArg as Element | undefined)?.ownerDocument ?? (typeof document !== "undefined" ? document : null));
-  const rootEl = !isDocNode && rootArg ? (rootArg as Element) : doc?.body ?? null;
-  const regionId = opts.regionId ?? "r1";
-  const points = opts.points ?? [];
-  if (!doc || !rootEl) {
-    return { id: regionId, rect: lassoRect, points, textBlocks: [], textSummary: "", maskedCount: 0, privateHit: false, sourceKind: "dom" };
-  }
-
-  const { meta, pathPrivate, sourceKind } = detectContextMeta(rootEl, lassoRect, opts.privatePaths ?? []);
+  const rootArg = opts.root, isDocNode = Boolean(rootArg && "createTreeWalker" in rootArg && "body" in rootArg);
+  const doc = isDocNode ? (rootArg as Document) : ((rootArg as Element | undefined)?.ownerDocument ?? (typeof document !== "undefined" ? document : null));
+  const rawRootEl = !isDocNode && rootArg ? (rootArg as Element) : doc?.body ?? null;
+  const regionId = opts.regionId ?? "r1", points = opts.points ?? [];
+  if (!doc || !rawRootEl) return { id: regionId, rect: lassoRect, points, textBlocks: [], textSummary: "", maskedCount: 0, privateHit: false, sourceKind: "dom", captureReason: "empty" };
+  const effectiveRoot = resolveCaptureRoot(doc, rawRootEl, Boolean(rootArg && !isDocNode));
+  const { scanRoot, occludersAbove } = selectForegroundScope(effectiveRoot, lassoRect);
+  const { meta, pathPrivate, sourceKind } = detectContextMeta(scanRoot, lassoRect, occludersAbove, opts.privatePaths ?? []);
   const privateRects: LassoRect[] = [];
-  let privateHit = pathPrivate, extraMasked = 0;
+  let privateHit = pathPrivate, extraMasked = 0, sawCrossOriginIframe = false;
 
-  for (const el of Array.from(rootEl.querySelectorAll(PRIVATE_CANDIDATE_SELECTOR))) {
-    if (el.matches(SKIP_SELECTOR) || !isPrivateElement(el) || !isVisibleElement(el, rootEl)) continue;
-    const rect = toRect(el.getBoundingClientRect());
-    if (rectIntersectionArea(rect, lassoRect) > 0) { privateRects.push(rect); privateHit = true; extraMasked += 1; }
+  const privCandidates = [...(scanRoot.matches(PRIVATE_CANDIDATE_SELECTOR) ? [scanRoot] : []), ...Array.from(scanRoot.querySelectorAll(PRIVATE_CANDIDATE_SELECTOR))];
+  for (const el of privCandidates) {
+    if (!isPrivateElement(el) || !isVisibleInScope(el, scanRoot)) continue;
+    const rect = toLassoRect(el.getBoundingClientRect()), inter = intersectRects(rect, lassoRect);
+    if (!inter || visibleAreaOutsideOccluders(inter, occludersAbove) <= 0) continue;
+    privateRects.push(rect);
+    if (shouldTriggerPrivateHit(el)) { privateHit = true; extraMasked += 1; }
   }
-  const blockTexts = new Map<Element, string[]>(), blockOrder: Element[] = [];
-  const pushText = (el: Element, piece: string) => {
-    if (!blockTexts.has(el)) { blockTexts.set(el, []); blockOrder.push(el); }
-    blockTexts.get(el)?.push(piece);
-  };
-  const showMask = typeof NodeFilter !== "undefined" ? NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT : 5;
-  const accept = typeof NodeFilter !== "undefined" ? NodeFilter.FILTER_ACCEPT : 1;
-  const reject = typeof NodeFilter !== "undefined" ? NodeFilter.FILTER_REJECT : 2;
-  const walker = doc.createTreeWalker(rootEl, showMask, {
-    acceptNode: (node) => (node.nodeType === 1 && ((node as Element).matches(SKIP_SELECTOR) || isHiddenStyle(styleOf(node as Element))) ? reject : accept),
-  });
 
+  const rawEntries: RawCaptureEntry[] = [];
+  for (const el of Array.from(scanRoot.querySelectorAll("[data-link-block]"))) {
+    const raw = stripInvisibleChars(el.getAttribute("data-link-text") ?? "").replace(/\s+/g, " ").trim();
+    if (!raw || !isVisibleInScope(el, scanRoot, true)) continue;
+    const rect = toLassoRect(el.getBoundingClientRect());
+    if (isPrivateElement(el)) {
+      const inter = intersectRects(rect, lassoRect);
+      if (inter && visibleAreaOutsideOccluders(inter, occludersAbove) > 0) { privateRects.push(rect); privateHit = true; extraMasked += 1; }
+      continue;
+    }
+    if (blockMatchesLasso(el, rect, lassoRect, points, occludersAbove, doc, true)) {
+      rawEntries.push({ el, text: raw, rect, role: el.getAttribute("data-link-kind") ?? "zone" });
+    }
+  }
+
+  const blockTexts = new Map<Element, string[]>(), blockOrder: Element[] = [];
+  const pushText = (el: Element, piece: string) => { if (!blockTexts.has(el)) { blockTexts.set(el, []); blockOrder.push(el); } blockTexts.get(el)?.push(piece); };
+  const showMask = typeof NodeFilter !== "undefined" ? NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT : 5;
+  const accept = typeof NodeFilter !== "undefined" ? NodeFilter.FILTER_ACCEPT : 1, reject = typeof NodeFilter !== "undefined" ? NodeFilter.FILTER_REJECT : 2;
+  const walker = doc.createTreeWalker(scanRoot, showMask, {
+    acceptNode: (node) => (node.nodeType === 1 && ((node as Element).matches(LASSO_CONTENT_SKIP_SELECTOR) || isHiddenStyle(styleOf(node as Element))) ? reject : accept),
+  });
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node.nodeType === 3) {
       const parent = node.parentElement;
-      if (!parent || isPrivateElement(parent) || parent.closest("select, textarea") || !isVisibleElement(parent, rootEl)) continue;
+      if (!parent || isPrivateElement(parent) || parent.closest("select, textarea") || !isVisibleInScope(parent, scanRoot, false, true)) continue;
       const text = stripInvisibleChars(node.textContent ?? "").replace(/\s+/g, " ").trim();
-      if (text) pushText(nearestBlockElement(parent, rootEl), text);
+      if (text) pushText(nearestBlockElement(parent, scanRoot), text);
     } else {
       const el = node as Element;
-      if (!el.matches(OWN_SELECTOR) || !isVisibleElement(el, rootEl) || isPrivateElement(el)) continue;
+      if (!el.matches(OWN_SELECTOR) || !isVisibleInScope(el, scanRoot, false, true) || isPrivateElement(el)) continue;
+      if (el.tagName.toUpperCase() === "IFRAME") {
+        const rect = toLassoRect(el.getBoundingClientRect());
+        if (!blockMatchesLasso(el, rect, lassoRect, points, occludersAbove, doc)) continue;
+        const { text, crossOrigin } = tryReadSameOriginIframe(el);
+        if (text) pushText(el, text); else if (crossOrigin) sawCrossOriginIframe = true;
+        continue;
+      }
       const text = readOwnFieldText(el);
       if (text) pushText(el, text);
     }
   }
 
-  const rawEntries: RawCaptureEntry[] = [];
   for (const el of blockOrder) {
     if (isPrivateElement(el)) continue;
-    const rect = toRect(el.getBoundingClientRect());
-    if (rectIntersectionRatio(rect, lassoRect) + 1e-9 < LASSO_MIN_INTERSECTION) continue;
+    const rect = toLassoRect(el.getBoundingClientRect());
+    if (!blockMatchesLasso(el, rect, lassoRect, points, occludersAbove, doc)) continue;
     const pieces = blockTexts.get(el) ?? [];
+    if (el.tagName.toUpperCase() === "TEXTAREA" && pieces.length === 1 && pieces[0]!.includes("\n")) {
+      for (const line of pieces[0]!.split(/\r?\n/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 40)) rawEntries.push({ el, text: line, rect, role: "input" });
+      continue;
+    }
     const rawSpaced = pieces.join(" "), rawCompact = pieces.join("");
     const unclosedPem = (PEM_BEGIN_RE.test(rawSpaced) || PEM_BEGIN_RE.test(rawCompact)) && !PEM_END_RE.test(rawSpaced) && !PEM_END_RE.test(rawCompact);
     let blockText: string;
-    if (unclosedPem) { blockText = PEM_BEGIN_RE.test(rawSpaced) ? rawSpaced : rawCompact; }
+    if (unclosedPem) blockText = PEM_BEGIN_RE.test(rawSpaced) ? rawSpaced : rawCompact;
     else if (pieces.length > 1) { const red = redactJoinedSegments(pieces); extraMasked += red.count; blockText = red.text; }
-    else { blockText = pieces[0] ?? ""; }
-    const joined = blockText.replace(/\u001f/g, "").replace(/\s+/g, " ").trim();
-    const role = roleOf(el);
+    else blockText = pieces[0] ?? "";
+    const joined = blockText.replace(/\u001f/g, "").replace(/\s+/g, " ").trim(), role = roleOf(el);
     if (joined) rawEntries.push({ el, text: joined, rect, ...(role ? { role } : {}) });
   }
-  const sanitized = sanitizeLassoBlocks(mergeTableCellRows(rawEntries), meta.app ?? "Forma", meta.place, regionId);
+
+  const sanitized = sanitizeLassoBlocks(mergeTableCellRows(rawEntries), meta.app ?? "TRAIT", meta.place, regionId);
   const restoreTabs = (s: string): string => s.replace(/ *\u001f */g, "\t").replace(/\t+…$/, "…");
   const textBlocks = sanitized.blocks.map((b) => (b.text.includes(TAB_MARK) ? { ...b, text: restoreTabs(b.text) } : b));
   const textSummary = sanitized.summary.includes(TAB_MARK) ? restoreTabs(sanitized.summary) : sanitized.summary;
-  const image = renderRamDomCrop(rootEl, lassoRect, privateRects, opts.includeImage === false || pathPrivate);
+  const image = renderRamDomCrop(scanRoot, lassoRect, occludersAbove, privateRects, opts.includeImage === false || pathPrivate);
+  const captureReason: LassoCaptureReason | undefined = textBlocks.length === 0 && !image
+    ? (sawCrossOriginIframe ? "cross_origin_iframe" : privateHit ? "private_region" : "empty")
+    : undefined;
   return {
-    id: regionId, rect: lassoRect, points, textBlocks, textSummary,
-    maskedCount: sanitized.maskedCount + extraMasked, privateHit,
-    ...(privateRects.length > 0 ? { privateRects } : {}),
-    ...(image ? { image, imageDataUrl: image.dataUrl } : {}),
-    sourceKind, windowMeta: meta,
+    id: regionId, rect: lassoRect, points, textBlocks, textSummary, maskedCount: sanitized.maskedCount + extraMasked, privateHit,
+    ...(privateRects.length > 0 ? { privateRects } : {}), ...(image ? { image, imageDataUrl: image.dataUrl } : {}),
+    ...(captureReason ? { captureReason } : {}), sourceKind, windowMeta: meta,
   };
 }
 

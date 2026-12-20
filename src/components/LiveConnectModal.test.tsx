@@ -178,4 +178,19 @@ describe("LiveConnectModal provider hub", () => {
     expect(baseUrlInput).toContain("forma-field-flat");
     expect(baseUrlInput).not.toContain("forma-focus-glow");
   });
+
+  it("renders verifiable OpenUI code proof disclosure immediately below the AI provider section", () => {
+    for (const lang of ["en", "fr"] as const) {
+      const html = renderModal({ lang });
+      const keyIdx = html.indexOf('id="live-api-key"');
+      const proofIdx = html.indexOf('data-testid="live-openui-proof"');
+      expect(proofIdx).toBeGreaterThan(keyIdx);
+      expect(html).toContain('data-testid="live-openui-proof-toggle"');
+      expect(html).toContain(lang === "fr" ? "Preuve OpenUI" : "OpenUI code");
+      expect(html).toContain('data-testid="openui-proof-panel"');
+      expect(html).toContain("61");
+      expect(html).toContain("@openuidev/react-lang@1.3.0");
+      expect(html).not.toContain("●");
+    }
+  });
 });

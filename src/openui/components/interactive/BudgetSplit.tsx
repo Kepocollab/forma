@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useRef } from "react";
+import { useCallback, useId, useMemo, useRef, useState } from "react";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
 import { useFormaHost } from "../../hostContext";
@@ -15,6 +15,7 @@ import {
 } from "./budgetContext";
 import { BudgetSlice } from "./BudgetSlice";
 import { BudgetStatusBar } from "./BudgetStatusBar";
+import { BudgetDragContext, LiquidValue } from "./interactiveMotion";
 
 export { BudgetSlice };
 
@@ -35,6 +36,7 @@ export const BudgetSplit = defineComponent({
     const readOnly = Boolean(host?.readOnly);
     const uid = useId().replace(/:/g, "");
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
+    const [barDragging, setBarDragging] = useState(false);
     const storeRef = useRef<SliceStore | null>(null);
     if (!storeRef.current) storeRef.current = createSliceStore(`budget-${uid}`);
     const store = storeRef.current;
@@ -66,14 +68,18 @@ export const BudgetSplit = defineComponent({
         <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 px-0.5">
           <h3 className="font-[family-name:var(--font-display)] text-[13px] font-medium leading-5 tracking-[-0.01em] text-[var(--fg-muted)]">{props.title}</h3>
           <p className="flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
-            <span data-testid="budget-split-total" className="font-[family-name:var(--font-display)] text-[28px] font-semibold leading-none tracking-[-0.035em] text-[var(--fg)] max-sm:text-[24px]">{display}</span>
+            <span data-testid="budget-split-total" className="font-[family-name:var(--font-display)] text-[28px] font-semibold leading-none tracking-[-0.035em] text-[var(--fg)] max-sm:text-[24px]">
+              <LiquidValue text={display} active={!barDragging} />
+            </span>
             {trailingUnit ? <span className="text-[12px] font-medium leading-4 text-[var(--fg-muted)]">{trailingUnit}</span> : null}
           </p>
         </header>
         <div style={{ contain: "layout style" }} className="overflow-x-clip rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
-          <div className="flex flex-col gap-2.5 [@media(pointer:coarse)]:gap-3 px-4 pb-2.5 pt-3"><BudgetStatusBar store={store} lang={lang} readOnly={readOnly} /></div>
+          <div className="flex flex-col gap-2.5 [@media(pointer:coarse)]:gap-3 px-4 pb-2.5 pt-3"><BudgetStatusBar store={store} lang={lang} readOnly={readOnly} onDraggingChange={setBarDragging} /></div>
           <div className="forma-budget-rows divide-y divide-[color:var(--line)]">
-            <BudgetContext.Provider value={value}><BudgetControlContext.Provider value={store}>{renderNode(props.slices ?? [])}</BudgetControlContext.Provider></BudgetContext.Provider>
+            <BudgetDragContext.Provider value={barDragging}>
+              <BudgetContext.Provider value={value}><BudgetControlContext.Provider value={store}>{renderNode(props.slices ?? [])}</BudgetControlContext.Provider></BudgetContext.Provider>
+            </BudgetDragContext.Provider>
           </div>
         </div>
       </section>

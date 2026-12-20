@@ -5,13 +5,15 @@ import { defineComponent, reactive, useStateField } from "@openuidev/react-lang"
 import { useFormaHost } from "@/openui/hostContext";
 import { z } from "zod";
 import "@/styles/outils-maison.css";
+import { usePanelPresence } from "@/components/studio/Popup";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { EASE, OutilFrame, anim, emitOutilToast, flip, prefersReduced, shake, useOutilSelection } from "../cadre";
+import { useCopyFeedback } from "./maisonCopyMorph";
 import {
   DEFAULT_LOANS, DEFAULT_LOANS_EN, OVERDUE_DAYS, computeLoanTagTransform, computeLoanTagWidth, formatLoanReminder,
   parseLoanEntry, type LoanEntry,
 } from "./maisonHomeLogic";
-import { LiquidTime } from "../temps/LiquidTime";
+import { LoanBarInfoPanes, LoanTagsStage } from "./LoanTagsStage";
 import { useMaisonState } from "./maisonState";
 
 interface LoanState {
@@ -53,22 +55,16 @@ export const LoanTags = defineComponent({
     });
 
     const [activeId, setActiveId] = useState<string | null>(null);
-    const [formMode, setFormMode] = useState<"closed" | "open" | "closing">("closed");
-    const adding = formMode === "open";
+    const [adding, setAdding] = useState(false);
+    const formPresent = usePanelPresence(adding, 180);
     const [objName, setObjName] = useState("");
     const [personName, setPersonName] = useState("");
     const [newDir, setNewDir] = useState<"out" | "in">("out");
     const [tagsWidth, setTagsWidth] = useState(468);
     const [droppingId, setDroppingId] = useState<string | null>(null);
-    const closeTimerRef = useRef(0);
-    const openForm = useCallback(() => { window.clearTimeout(closeTimerRef.current); setFormMode("open"); }, []);
-    const closeForm = useCallback(() => {
-      if (prefersReduced()) { setFormMode("closed"); return; }
-      setFormMode((prev) => (prev === "open" ? "closing" : prev));
-      window.clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = window.setTimeout(() => setFormMode("closed"), 190);
-    }, []);
-    useEffect(() => () => window.clearTimeout(closeTimerRef.current), []);
+    const { copied, triggerCopy, resetCopy } = useCopyFeedback(1200);
+    const closeForm = useCallback(() => setAdding(false), []);
+    useEffect(() => { resetCopy(); }, [activeId, resetCopy]);
     const [narrowViewport, setNarrowViewport] = useState(() => {
       if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
       return window.matchMedia("(max-width: 480px)").matches;
@@ -99,12 +95,17 @@ export const LoanTags = defineComponent({
     useLayoutEffect(() => {
       const el = tagsRef.current;
       if (!el) return;
+      let raf = 0;
       const update = () => { if (el.clientWidth > 0) setTagsWidth(el.clientWidth); };
       update();
       if (typeof ResizeObserver === "undefined") return;
-      const ro = new ResizeObserver(update);
+      const ro = new ResizeObserver(() => {
+        if (typeof requestAnimationFrame !== "function") { update(); return; }
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(() => { raf = 0; update(); });
+      });
       ro.observe(el);
-      return () => ro.disconnect();
+      return () => { cancelAnimationFrame(raf); ro.disconnect(); };
     }, []);
 
     useEffect(() => { if (adding) objInputRef.current?.focus(); }, [adding]);
@@ -184,15 +185,29 @@ export const LoanTags = defineComponent({
       const msg = formatLoanReminder(loan, fr ? "fr" : "en");
       if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
         navigator.clipboard.writeText(msg)
-          .then(() => emitOutilToast(fr ? "Rappel copié, prêt à coller." : "Reminder copied, ready to paste."))
+          .then(() => { triggerCopy(); emitOutilToast(fr ? "Rappel copié, prêt à coller." : "Reminder copied, ready to paste."); })
           .catch(() => emitOutilToast(`${fr ? "Rappel prêt : " : "Reminder: "}${msg}`));
       } else {
+        triggerCopy();
         emitOutilToast(`${fr ? "Rappel prêt : " : "Reminder: "}${msg}`);
       }
     };
 
     const activeLoan = state.items.find((x) => x.id === activeId) ?? null;
+    const lastActiveRef = useRef<LoanEntry | null>(activeLoan);
+    if (activeLoan) lastActiveRef.current = activeLoan;
+    const lastOutRef = useRef<LoanEntry | null>(activeLoan?.dir === "out" ? activeLoan : null);
+    if (activeLoan?.dir === "out") lastOutRef.current = activeLoan;
+    const activeOpen = Boolean(activeLoan) && !adding;
+    const activePresent = usePanelPresence(activeOpen, 180);
+    const idleOpen = !adding && !activeLoan;
+    const idlePresent = usePanelPresence(idleOpen, 170);
+    const remindOpen = Boolean(activeLoan && !adding && activeLoan.dir === "out");
+    const remindPresent = usePanelPresence(remindOpen, 170);
+    const shownActive = activeLoan ?? lastActiveRef.current;
+    const shownRemind = activeLoan?.dir === "out" ? activeLoan : lastOutRef.current;
     const outCount = state.items.filter((x) => x.dir === "out").length;
+    const inCount = state.items.length - outCount;
     const lateCount = state.items.filter((x) => x.dir === "out" && x.days > OVERDUE_DAYS).length;
     const selectedText = useMemo(
       () => state.items.filter((it) => selection.isSelected(it.id)).map((it) => formatLoanReminder(it, fr ? "fr" : "en")).join("\n"),
@@ -219,75 +234,40 @@ export const LoanTags = defineComponent({
         onSignature={onSignature}
       >
         <div className={`obj paper ln${compact ? " is-compact" : ""}`}>
-          <div className="ln-stage">
-            <svg className="ln-cord" viewBox="0 0 400 64" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M8 18Q200 58 392 18" data-sk />
-              <circle cx="8" cy="18" r="3.5" /><circle cx="392" cy="18" r="3.5" />
-            </svg>
-            <div ref={tagsRef} className="ln-tags">
-              {state.items.map((it, idx) => {
-                const late = it.days > OVERDUE_DAYS && it.dir === "out";
-                const pressed = activeId === it.id || selection.isSelected(it.id);
-                return (
-                  <button
-                    key={it.id} ref={(el) => { tagBtnRefs.current[it.id] = el; }} type="button"
-                    className={`ln-tag ${late ? "is-late" : ""}${droppingId === it.id ? " is-dropping" : ""}`} aria-pressed={pressed}
-                    data-selected={selection.isSelected(it.id) ? "true" : undefined}
-                    style={compact ? undefined : { width: `${tagW}px`, transform: computeLoanTagTransform(idx, state.items.length, tagsWidth) }}
-                    onMouseDown={(e) => { if (e.button === 2 && !selection.isSelected(it.id)) { setActiveId(it.id); selection.toggleSelect(it.id); } }}
-                    onClick={(e) => {
-                      closeForm();
-                      if (e.metaKey || e.ctrlKey || e.shiftKey) { e.preventDefault(); setActiveId(it.id); selection.toggleSelect(it.id, e); return; }
-                      if (activeId === it.id && selection.isSelected(it.id)) { setActiveId(null); selection.clearSelection(); }
-                      else { setActiveId(it.id); selection.toggleSelect(it.id); }
-                    }}
-                  >
-                    <span className="ln-card">
-                      <span className="ln-hole" aria-hidden="true" />
-                      <b>{it.item}</b>
-                      <span className="ln-who">{it.dir === "out" ? `→ ${it.person}` : `← ${fr ? "de" : "from"} ${it.person}`}</span>
-                      <span className="ln-days num"><LiquidTime text={String(it.days)} running={false} done={false} /> {fr ? "j" : "d"}{late ? (fr ? " · à relancer" : " · overdue") : ""}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <LoanTagsStage
+            items={state.items} tagsRef={tagsRef} tagBtnRefs={tagBtnRefs} compact={compact} tagW={tagW}
+            tagsWidth={tagsWidth} activeId={activeId} droppingId={droppingId} fr={fr} isSelected={selection.isSelected}
+            onTagMouseDown={(id, button) => { if (button === 2 && !selection.isSelected(id)) { setActiveId(id); selection.toggleSelect(id); } }}
+            onTagClick={(id, e) => {
+              closeForm();
+              if (e.metaKey || e.ctrlKey || e.shiftKey) { e.preventDefault(); setActiveId(id); selection.toggleSelect(id, e); return; }
+              if (activeId === id && selection.isSelected(id)) { setActiveId(null); selection.clearSelection(); }
+              else { setActiveId(id); selection.toggleSelect(id); }
+            }}
+          />
           <div
             ref={barRoving.containerRef} className="ln-bar forma-roving-host" aria-live="polite"
             onPointerMove={barRoving.onPointerMove} onPointerLeave={barRoving.onPointerLeave}
             onFocusCapture={barRoving.onFocusCapture} onBlurCapture={barRoving.onBlurCapture}
           >
             <RovingPill style={barRoving.pillStyle} />
-            {formMode !== "closed" ? (
-              <form ref={formRef} className={`ln-form${formMode === "closing" ? " is-closing" : ""}`} noValidate onSubmit={onSubmitAdd} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); closeForm(); } }}>
-                <span className="ln-in-wrap">
-                  <input ref={objInputRef} className="ln-in" value={objName} onChange={(e) => setObjName(e.target.value)} onKeyDown={onLoanInputKeyDown} placeholder={fr ? "Objet" : "Item"} maxLength={24} aria-label={fr ? "Objet" : "Item"} required />
-                </span>
-                <span className="ln-in-wrap">
-                  <input className="ln-in" value={personName} onChange={(e) => setPersonName(e.target.value)} onKeyDown={onLoanInputKeyDown} placeholder={fr ? "Personne" : "Person"} maxLength={14} aria-label={fr ? "Personne" : "Person"} required />
-                </span>
-                <button type="button" className="chip ln-dir" aria-label={fr ? `Sens : ${newDir === "out" ? "prêté" : "emprunté"}` : `Direction: ${newDir === "out" ? "lent" : "borrowed"}`} onClick={() => setNewDir((d) => (d === "out" ? "in" : "out"))}>
-                  {newDir === "out" ? (fr ? "→ Prêté" : "→ Lent") : (fr ? "← Emprunté" : "← Borrowed")}
-                </button>
-                <button type="submit" className="btn-primary">{fr ? "Accrocher" : "Hang"}</button>
-              </form>
-            ) : activeLoan ? (
-              <>
-                <span className="ln-sum">
-                  <b>{activeLoan.item}</b> · {activeLoan.dir === "out" ? (fr ? `chez ${activeLoan.person}` : `with ${activeLoan.person}`) : (fr ? `à rendre à ${activeLoan.person}` : `return to ${activeLoan.person}`)} {fr ? "depuis " : "for "}<LiquidTime text={String(activeLoan.days)} running={false} done={false} />{fr ? " j" : " d"}
-                </span>
-                {activeLoan.dir === "out" ? <button type="button" className="chip ln-remind" onClick={() => copyReminder(activeLoan)}>{fr ? "Copier un rappel" : "Copy reminder"}</button> : null}
-                <button type="button" className="btn-primary ln-back" onClick={() => markReturned(activeLoan.id)}>{fr ? "Rendu" : "Returned"}</button>
-              </>
-            ) : (
-              <>
-                <span className="ln-sum">
-                  {fr ? `${outCount} prêté${outCount > 1 ? "s" : ""} · ${state.items.length - outCount} emprunté${state.items.length - outCount > 1 ? "s" : ""}` : `${outCount} lent · ${state.items.length - outCount} borrowed`}
-                </span>
-                <button type="button" className="chip ln-add" onClick={() => { openForm(); setActiveId(null); selection.clearSelection(); }}>{fr ? "+ Prêter quelque chose" : "+ Lend something"}</button>
-              </>
-            )}
+            {formPresent ? (
+              <div className="ln-bar-pane" data-closing={!adding || undefined} inert={!adding}>
+                <form ref={formRef} className="ln-form" noValidate onSubmit={onSubmitAdd} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); closeForm(); } }}>
+                  <span className="ln-in-wrap"><input ref={objInputRef} className="ln-in" value={objName} onChange={(e) => setObjName(e.target.value)} onKeyDown={onLoanInputKeyDown} placeholder={fr ? "Objet" : "Item"} maxLength={24} aria-label={fr ? "Objet" : "Item"} required /></span>
+                  <span className="ln-in-wrap"><input className="ln-in" value={personName} onChange={(e) => setPersonName(e.target.value)} onKeyDown={onLoanInputKeyDown} placeholder={fr ? "Personne" : "Person"} maxLength={14} aria-label={fr ? "Personne" : "Person"} required /></span>
+                  <button type="button" className="chip ln-dir" aria-label={fr ? `Sens : ${newDir === "out" ? "prêté" : "emprunté"}` : `Direction: ${newDir === "out" ? "lent" : "borrowed"}`} onClick={() => setNewDir((d) => (d === "out" ? "in" : "out"))}>{newDir === "out" ? (fr ? "→ Prêté" : "→ Lent") : (fr ? "← Emprunté" : "← Borrowed")}</button>
+                  <button type="submit" className="btn-primary">{fr ? "Accrocher" : "Hang"}</button>
+                </form>
+              </div>
+            ) : null}
+            <LoanBarInfoPanes
+              fr={fr} activePresent={activePresent} activeOpen={activeOpen} shownActive={shownActive}
+              remindPresent={remindPresent} remindOpen={remindOpen} shownRemind={shownRemind} copied={copied}
+              idlePresent={idlePresent} idleOpen={idleOpen} outCount={outCount} inCount={inCount}
+              onCopyReminder={copyReminder} onMarkReturned={markReturned}
+              onStartAdd={() => { setAdding(true); setActiveId(null); selection.clearSelection(); }}
+            />
           </div>
         </div>
       </OutilFrame>

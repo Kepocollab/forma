@@ -145,21 +145,23 @@ export const CreationPreviewCard = memo(function CreationPreviewCard({
   );
 
   return (
-    <article className="sf-card" data-layout="row" data-testid={`creation-card-${item.id}`}
+    <article className="sf-card" data-layout="row" data-card-id={item.id} data-testid={`creation-card-${item.id}`}
       data-deleting={deleting ? "true" : undefined} aria-hidden={deleting || undefined}
       style={{ "--sf-delay": `${Math.min(index * 26, 208)}ms` } as CSSProperties}>
       {editing ? (
         <div className="sf-open-btn is-editing">
           {stage}
           <div className="sf-card-meta">
-            <input ref={inputRef} className="sf-rename-input" value={draft} maxLength={60}
-              aria-label={lang === "fr" ? "Renommer la création" : "Rename creation"}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") { e.preventDefault(); commit(); }
-                else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); setDraft(item.title); setEditing(false); }
-              }}
-              onBlur={commit} />
+            <span className="sf-rename-wrap">
+              <input ref={inputRef} className="sf-rename-input forma-field-flat" value={draft} maxLength={60}
+                aria-label={lang === "fr" ? "Renommer la création" : "Rename creation"}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") { e.preventDefault(); commit(); }
+                  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); setDraft(item.title); setEditing(false); }
+                }}
+                onBlur={commit} />
+            </span>
             {summary ? <span className="sf-card-summary" title={summary}>{summary}</span> : null}
             <span className="sf-card-time">{formatRelativeTime(item.updatedAt, lang)}</span>
           </div>

@@ -1,12 +1,13 @@
 /* Pure OpenUI program helpers, STRICT prompt addenda, and rich-surface zoom hook for DesktopOpenUiOverlay. */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { mergeStatements } from "@openuidev/react-lang";
 import { buildNotebookProgram, isNotebookIntent } from "@/engine/notebookIntent";
 import { buildOutilProgram, detectOutilLang, patchOpenOutilProgram, repairOrFallbackOpenUi, routeOutilPrompt } from "@/engine/outilsIntent";
 import { buildGitOutilProgram, routeGitOutilPrompt, type GitOutilId } from "@/engine/gitOutilsIntent";
 import { buildWorkspaceProgram, routeWorkspacePrompt, type WorkspaceToolId } from "@/engine/workspaceIntent";
-import { buildClarifyProgram, buildFallbackProgram, extractOutilArgs, type OutilId } from "@/engine/outilsCatalog";
+import { buildClarifyProgram, extractOutilArgs, type OutilId } from "@/engine/outilsCatalog";
 import { buildMonidFallbackProgram, type MonidToolId } from "@/engine/monidIntent";
+import { buildSystemToolProgram, detectDiskFocus, detectSystemMetric, routeSystemPrompt, type SystemToolId } from "@/engine/systemOutilsIntent";
 import { formatLiveErrorFallback, notifyLiveError } from "./liveErrorNotice";
 export { detectOutilLang, formatLiveErrorFallback, notifyLiveError };
 import { containsSecretLeak, sanitizeOpenUiLiterals } from "@/engine/openuiSanitize";
@@ -14,15 +15,18 @@ import { TOOL_CATALOG_BY_ID, type DrawableToolId } from "@/engine/toolCatalog";
 import { buildDesktopCompareFallback } from "@/openui/toolStrictPrompts";
 import { OUTIL_SCALE_STEPS } from "@/openui/components/outils/cadre/OutilContextMenu";
 import { EASE, clamp, emitOutilToast, prefersReduced } from "@/openui/components/outils/cadre/outilKit";
-import { removeOutilFromCode } from "@/openui/components/outils/cadre/useOutilDrag";
-import { hasRenderableSurface } from "@/engine/transport";
-import { link, type ConnectorId } from "@/connectors/demo/links";
-import { OUTIL_SAVE_EVENT } from "@/storage/savedCreations";
 import type { DesktopOpenUiMode } from "./companionAction";
-import { componentNameForToolId, isDeskWidgetProgram, mergeDesktopOutilPrograms, openToolsInCode, saveOverlayToolCreation } from "./creationsBridge";
-import { hasProgramComponent, type SurfaceKind } from "./desktopOverlayPlacement";
-import { handleMonidConnectEvent } from "./monidOverlayRunner";
-import { buildClarifyPickReplay } from "./clarifyPick";
+import { componentNameForToolId, isDeskWidgetProgram, mergeDesktopOutilPrograms, openToolsInCode } from "./creationsBridge";
+import { hasProgramComponent } from "./desktopOverlayPlacement";
+export {
+  attachDesktopOverlayEvents,
+  isLassoScopedEvent,
+  resolveConnectorId,
+  sanitizeAndRepair,
+  useDesktopOverlayEvents,
+  type DesktopOverlayEventsOpts,
+  type OverlayReplayReq,
+} from "./desktopOverlayEvents";
 
 export const STRICT_NOTEBOOK_ONLY =
   'STRICT: You can ONLY emit NotebookBoard (lined or grid). Emit ONLY:\nroot = Surface([nb])\n$notebook = ""\nnb = NotebookBoard(title, "lined" | "grid", ["SECTION", "[ ] task · 09:00", "• item"], $notebook, "en" | "fr")\nUse "grid" if the user asks for a grid/grille/quadrillé/carreaux, otherwise "lined". Keep title <= 26 chars. HARD LIMIT: every item <= 40 characters, counted, or it is cut off on screen: write it like a note, not a sentence ("Deep work — Priority 1 · 09:00"), drop filler words, never chain two facts in one item. Match the user\'s language exactly ("en" for English prompts). NEVER emit any other component.';
@@ -35,11 +39,6 @@ export const DESKTOP_MULTI_ADDENDUM =
 
 export const FOLLOW_UP_SURFACE_ADDENDUM =
   'Follow-up on open surface: the previous assistant message is the currently active OpenUI surface (with live $state values). Preserve ALL existing items/data and untouched widgets, apply only the requested edit/addition (if editing a tool\'s item array, update its props AND reset its $state variable to "" or update its JSON to match so stale $state never hides the change), and keep existing $state variable names. Emit valid root-first OpenUI Lang only, never prose.';
-
-export const resolveConnectorId = (raw: string): ConnectorId | null => {
-  const k = raw.trim().toLowerCase();
-  return k.includes("gmail") || k === "mail" ? "gmail" : k.includes("drive") ? "drive" : k.includes("calendar") || k === "agenda" ? "calendar" : k.includes("github") ? "github" : k === "git" ? "git" : null;
-};
 
 /** Strips desktop header markers while preserving `<external_data>` tags for upstream LLM/Monid calls. */
 export const unwrapContextBlocks = (raw?: string): string | undefined =>
@@ -68,13 +67,6 @@ export function matchesTargetTool(code: string, targetToolId: DrawableToolId | u
 
 export function buildLocalRichFallback(prompt: string, lang: "fr" | "en" = "fr"): string {
   return routeGitOutilPrompt(prompt, lang)?.code ?? buildDesktopCompareFallback(prompt, lang) ?? buildNotebookProgram(prompt, lang).code;
-}
-
-export function sanitizeAndRepair(raw: string, lang: "fr" | "en"): string {
-  const sanitized = sanitizeOpenUiLiterals(raw).code;
-  if (containsSecretLeak(sanitized)) return buildFallbackProgram(lang === "fr" ? "Contenu filtré" : "Content filtered", lang === "fr" ? "Sortie bloquée par sécurité." : "Output blocked for safety.", lang);
-  const repaired = repairOrFallbackOpenUi(sanitized, lang);
-  return repaired.code;
 }
 
 export function finalizeCandidate(candidate: string, usable: boolean, lang: "fr" | "en"): string {
@@ -131,7 +123,8 @@ export function buildLocalFallback(
   if (targetToolId) {
     const family = TOOL_CATALOG_BY_ID[targetToolId].family;
     let base: string;
-    if (family === "monid") base = buildMonidFallbackProgram(targetToolId as MonidToolId, effLang, prompt);
+    if (family === "system") base = buildSystemToolProgram(targetToolId as SystemToolId, effLang, detectSystemMetric(prompt), detectDiskFocus(prompt));
+    else if (family === "monid") base = buildMonidFallbackProgram(targetToolId as MonidToolId, effLang, prompt);
     else if (family === "workspace") { const ws = routeWorkspacePrompt(prompt, { lang: effLang, connectedPlugins }); base = ws.kind === "plugin" || ws.kind === "workspace" ? ws.code : buildWorkspaceProgram(targetToolId as WorkspaceToolId, effLang); }
     else if (family === "git" || family === "github") base = buildGitOutilProgram(targetToolId as GitOutilId, effLang, extractRepoSlug(prompt));
     else { const oid = targetToolId as OutilId; base = openToolsInCode(currentCode).includes(oid) ? patchOpenOutilProgram(currentCode, oid, prompt, effLang) : buildOutilProgram(oid, effLang, extractOutilArgs(oid, prompt, fileContext, effLang)); }
@@ -139,6 +132,7 @@ export function buildLocalFallback(
   }
   const ws = routeWorkspacePrompt(prompt, { lang: effLang, connectedPlugins });
   const gitHit = routeGitOutilPrompt(prompt, effLang);
+  const sysHit = routeSystemPrompt(prompt, effLang);
   const routed = routeOutilPrompt(prompt, { lang: effLang, mode: "offline", openToolIds: openToolsInCode(currentCode), currentCode, connectedPlugins, fileContext });
   if (mode === "clarify") {
     if (routed.kind === "clarify") return routed.code;
@@ -146,7 +140,7 @@ export function buildLocalFallback(
     return buildClarifyProgram(fr ? "Par quel outil veux-tu commencer ?" : "Which tool should I open first?",
       fr ? ["Tâches & planning", "Repas de la semaine", "Budget de la semaine", "Agenda Google Calendar"] : ["Tasks & weekly plan", "Weekly meal plan", "Weekly budget envelopes", "Google Calendar schedule"], effLang);
   }
-  const parts = [ws.kind === "plugin" || ws.kind === "workspace" ? ws.code : "", gitHit ? gitHit.code : "", routed.kind === "tool" ? routed.code : "", mode === "notebook" || isNotebookIntent(prompt) ? buildNotebookProgram(prompt, effLang).code : ""].filter(Boolean);
+  const parts = [sysHit ? sysHit.code : "", ws.kind === "plugin" || ws.kind === "workspace" ? ws.code : "", gitHit ? gitHit.code : "", routed.kind === "tool" ? routed.code : "", mode === "notebook" || isNotebookIntent(prompt) ? buildNotebookProgram(prompt, effLang).code : ""].filter(Boolean);
   if (parts.length > 0) return parts.reduce((acc, next) => mergeDesktopOutilPrograms(acc, next));
   return routed.kind === "plugin" || routed.kind === "clarify" ? routed.code : buildLocalRichFallback(prompt, effLang);
 }
@@ -155,9 +149,11 @@ export function useRichScale(cardRef: { current: HTMLDivElement | null }, active
   const [idx, setIdx] = useState(2), scale = OUTIL_SCALE_STEPS[idx] ?? 1, prev = useRef(scale);
   useLayoutEffect(() => {
     const el = cardRef.current, from = prev.current; prev.current = scale; if (!el) return;
-    el.style.zoom = active ? String(scale) : "";
+    el.style.transformOrigin = active && scale !== 1 ? "center center" : "";
+    el.style.transform = active && scale !== 1 ? `scale(${scale})` : "";
+    if (active && from !== scale && typeof window !== "undefined") window.dispatchEvent(new CustomEvent("forma:hit-regions-dirty"));
     if (!active || from === scale || prefersReduced() || typeof el.animate !== "function") return;
-    const anim = el.animate([{ transform: `scale(${clamp(from / scale, 0.5, 1.8).toFixed(4)})` }, { transform: "scale(1)" }], { duration: 240, easing: EASE.morph });
+    const anim = el.animate([{ transform: `scale(${from})` }, { transform: `scale(${scale})` }], { duration: 240, easing: EASE.morph });
     return () => anim.cancel();
   }, [active, scale, cardRef]);
   const grow = () => setIdx((i) => clamp(i + 1, 0, OUTIL_SCALE_STEPS.length - 1));
@@ -169,113 +165,4 @@ export function useRichScale(cardRef: { current: HTMLDivElement | null }, active
     if (text) void navigator.clipboard?.writeText(text).then(() => emitOutilToast(fr ? "Copié." : "Copied."), () => emitOutilToast(fr ? "Copie impossible." : "Copy failed."));
   };
   return { scale, expanded, toggleExpand, grow, shrink, copy };
-}
-
-export interface OverlayReplayReq { id: number; taskId: number; prompt: string; localOnly?: boolean; mode?: DesktopOpenUiMode; targetToolId?: DrawableToolId; baseCode?: string; fromClarify?: boolean }
-
-export interface DesktopOverlayEventsOpts {
-  readonly taskId: number | null;
-  readonly taskPrompt: string;
-  readonly lang: "fr" | "en";
-  readonly codeRef: { current: string };
-  readonly preserveBaseRef: { current: string };
-  readonly stateRef: { current: Record<string, unknown> };
-  readonly savedIdsRef: { current: Map<string, string> };
-  readonly pendingLinksRef: { current: Set<ConnectorId> };
-  readonly lastPromptRef: { current: string };
-  readonly lastModeRef: { current: DesktopOpenUiMode };
-  readonly lastTargetToolRef: { current: DrawableToolId | undefined };
-  readonly surfaceKindRef: { current: SurfaceKind };
-  readonly closeTimerRef: { current: number | null };
-  readonly setReplay: (next: OverlayReplayReq) => void;
-  readonly setCode: (code: string) => void;
-  readonly setStreamCode: (code: string) => void;
-  readonly setState: (state: Record<string, unknown>) => void;
-  readonly setClosingStatus: (closing: boolean) => void;
-  readonly onClose: () => void;
-}
-
-/** Wires desktop tool pick, retry, local fallback, plugin connect, close-one, and save events. */
-export function useDesktopOverlayEvents(opts: DesktopOverlayEventsOpts): void {
-  const ref = useRef(opts);
-  ref.current = opts;
-  const activeTaskId = opts.taskId;
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const trigger = (next: Omit<OverlayReplayReq, "id" | "taskId">) => {
-      const o = ref.current;
-      if (o.taskId !== null && (next.prompt || o.lastPromptRef.current)) o.setReplay({ id: Date.now(), taskId: o.taskId, ...next });
-    };
-    const onPick = (e: Event) => {
-      const detail = (e as CustomEvent<{ prompt?: string; toolId?: string }>).detail;
-      const p = detail?.prompt?.trim();
-      if (!p) return;
-      const o = ref.current, fromClarify = hasProgramComponent(o.codeRef.current, "OutilClarify"), orig = o.lastPromptRef.current.trim() || o.taskPrompt.trim();
-      if (fromClarify) { o.preserveBaseRef.current = ""; o.codeRef.current = ""; o.setCode(""); o.setStreamCode(""); }
-      const pick = buildClarifyPickReplay({ choice: p, originalPrompt: orig, fromClarify, lang: o.lang, explicitToolId: detail?.toolId });
-      trigger({ prompt: pick.prompt, mode: "auto", targetToolId: pick.targetToolId, baseCode: pick.baseCode, fromClarify: pick.fromClarify });
-    };
-    const onRetry = () => {
-      const o = ref.current;
-      if (!o.lastPromptRef.current || o.taskId === null) return;
-      const run = () => {
-        const c = ref.current;
-        c.preserveBaseRef.current = ""; c.codeRef.current = ""; c.setCode(""); c.setStreamCode(""); c.setClosingStatus(false);
-        trigger({ prompt: c.lastPromptRef.current, mode: c.lastModeRef.current, targetToolId: c.lastTargetToolRef.current });
-      };
-      if (prefersReduced() || (o.surfaceKindRef.current !== "rich" && o.surfaceKindRef.current !== "status")) { run(); return; }
-      o.setClosingStatus(true);
-      if (o.closeTimerRef.current !== null) window.clearTimeout(o.closeTimerRef.current);
-      o.closeTimerRef.current = window.setTimeout(() => { ref.current.closeTimerRef.current = null; run(); }, 180);
-    };
-    const onLocal = () => { const o = ref.current; trigger({ prompt: o.lastPromptRef.current, localOnly: true, mode: o.lastModeRef.current, targetToolId: o.lastTargetToolRef.current }); };
-    const onMonidStatus = (e: Event) => {
-      const o = ref.current;
-      const configured = (e as CustomEvent<{ configured?: boolean }>).detail?.configured === true;
-      if (configured && hasProgramComponent(o.codeRef.current, "OutilPluginPrompt") && /"Monid"/i.test(o.codeRef.current)) {
-        trigger({ prompt: o.lastPromptRef.current, mode: o.lastModeRef.current, targetToolId: o.lastTargetToolRef.current });
-      }
-    };
-    const onConnect = (e: Event) => {
-      const o = ref.current;
-      const detail = (e as CustomEvent<{ plugin?: string; apiKey?: string; useEnv?: string }>).detail;
-      const raw = detail?.plugin ?? "", id = resolveConnectorId(raw);
-      if (raw.toLowerCase().includes("monid")) {
-        void handleMonidConnectEvent(detail ?? {}).then((ok) => {
-          if (ok) trigger({ prompt: ref.current.lastPromptRef.current, mode: ref.current.lastModeRef.current, targetToolId: ref.current.lastTargetToolRef.current });
-        });
-        return;
-      }
-      if (!id) return;
-      o.pendingLinksRef.current.add(id); link(id);
-      const isWs = id === "gmail" || id === "drive" || id === "calendar";
-      trigger({ prompt: o.lastPromptRef.current, mode: isWs ? "auto" : "rich", targetToolId: o.lastTargetToolRef.current });
-    };
-    const onCloseOne = (e: Event) => {
-      const o = ref.current;
-      const detail = (e as CustomEvent<{ toolId?: string; title?: string }>).detail;
-      const compName = componentNameForToolId(detail?.toolId);
-      if (!compName || !hasProgramComponent(o.codeRef.current, compName)) return;
-      e.preventDefault();
-      if (o.preserveBaseRef.current && hasProgramComponent(o.preserveBaseRef.current, compName)) {
-        o.preserveBaseRef.current = removeOutilFromCode(o.preserveBaseRef.current, compName, detail?.title);
-      }
-      const next = removeOutilFromCode(o.codeRef.current, compName, detail?.title);
-      if (!next) { o.preserveBaseRef.current = ""; o.codeRef.current = ""; o.setCode(""); o.setStreamCode(""); o.setState({}); o.onClose(); return; }
-      o.codeRef.current = next; o.setCode(next); o.setStreamCode(next);
-    };
-    const onSave = (e: Event) => {
-      const o = ref.current;
-      const d = (e as CustomEvent<{ toolId?: string; title?: string; ink?: "amber" | "prussian" | "terra" | "forest" | "verm"; el?: HTMLElement | null }>).detail;
-      if (!d?.toolId || !hasRenderableSurface(o.codeRef.current)) return;
-      e.preventDefault();
-      saveOverlayToolCreation({ toolId: d.toolId, title: d.title || d.toolId, ink: d.ink ?? "amber", el: d.el ?? null, code: o.codeRef.current, state: o.stateRef.current, savedIds: o.savedIdsRef.current });
-    };
-    window.addEventListener("forma:outil-pick", onPick); window.addEventListener("forma:outil-retry", onRetry); window.addEventListener("forma:outil-local", onLocal);
-    window.addEventListener("forma:connect-plugin", onConnect); window.addEventListener("forma:monid-status-changed", onMonidStatus); window.addEventListener("forma:outil-close", onCloseOne); window.addEventListener(OUTIL_SAVE_EVENT, onSave);
-    return () => {
-      window.removeEventListener("forma:outil-pick", onPick); window.removeEventListener("forma:outil-retry", onRetry); window.removeEventListener("forma:outil-local", onLocal);
-      window.removeEventListener("forma:connect-plugin", onConnect); window.removeEventListener("forma:monid-status-changed", onMonidStatus); window.removeEventListener("forma:outil-close", onCloseOne); window.removeEventListener(OUTIL_SAVE_EVENT, onSave);
-    };
-  }, [activeTaskId]);
 }

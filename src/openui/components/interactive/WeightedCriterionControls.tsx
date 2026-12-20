@@ -1,10 +1,12 @@
 import "@/styles/matrix-edit.css";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import type { SourceBinding } from "@openuidev/react-lang";
+import { usePanelPresence } from "@/components/studio/Popup";
 import { Pencil, X } from "lucide-react";
 import { FormaRange } from "./FormaRange";
+import { LiquidValue, useDeferredRemove, useRangeDragActive } from "./interactiveMotion";
 import { matrixLabels, type MatrixLanguage } from "./matrixLabels";
-import { useMatrixTipping } from "./matrixTipping";
+import { useMatrixTipping, type CriterionTip } from "./matrixTipping";
 import { useWeightedMatrix, type WeightedCriterion } from "./weightedContext";
 
 export const MATRIX_FIELD_CLS = "forma-field-flat min-h-11 min-w-0 rounded-lg border border-[color:var(--control-edge)] bg-[var(--surface)] px-2.5 py-1.5 text-sm text-[var(--fg)] outline-none";
@@ -71,12 +73,14 @@ export interface CriterionSliderRowProps {
   onChange: (next: number) => void;
   onRemove?: () => void;
   bindProps?: SourceBinding;
+  isCustom?: boolean;
 }
 
 /** Shared criterion track row used by both OpenUI MatrixCriterion and persisted CustomCriterionRow. */
-export function CriterionSliderRow({ id, label, weight, defaultWeight, onChange, onRemove, bindProps }: CriterionSliderRowProps) {
+export function CriterionSliderRow({ id, label, weight, defaultWeight, onChange, onRemove, bindProps, isCustom = false }: CriterionSliderRowProps) {
   const ctx = useWeightedMatrix();
   const tipping = useMatrixTipping();
+  const rangeDrag = useRangeDragActive();
   const lang = ctx?.lang ?? "en", labels = matrixLabels[lang];
   const canRename = Boolean(ctx?.canEdit && ctx.renameCriterion);
   const index = ctx?.criteria.findIndex((entry) => entry.id === id) ?? -1;
@@ -89,6 +93,17 @@ export function CriterionSliderRow({ id, label, weight, defaultWeight, onChange,
   const isLinked = index >= 0 && ctx?.hoveredCriterionIndex === index;
   const tipRatio = nearestTip ? Math.max(0, Math.min(1, nearestTip.rawWeight / 100)) : 0.5;
   const tipTx = `${(-tipRatio * 100).toFixed(2)}%`;
+  const tipsOpen = tips.length > 0;
+  const tipsPresent = usePanelPresence(tipsOpen, 200);
+  const lastTipsRef = useRef<{ tips: readonly CriterionTip[]; inkDir: string | null }>({ tips, inkDir: null });
+  if (tipsOpen) lastTipsRef.current = { tips, inkDir: nearestTip && ink ? nearestTip.direction : null };
+  const shownTips = tipsOpen ? tips : lastTipsRef.current.tips;
+  const shownInkDir = tipsOpen ? (nearestTip && ink ? nearestTip.direction : null) : lastTipsRef.current.inkDir;
+  const tipLabelOpen = Boolean(nearestTip && tipLabel);
+  const tipLabelPresent = usePanelPresence(tipLabelOpen, 200);
+  const lastTipMetaRef = useRef<{ label: string; ink: boolean; ratio: number; tx: string } | null>(null);
+  if (tipLabelOpen && tipLabel) lastTipMetaRef.current = { label: tipLabel, ink, ratio: tipRatio, tx: tipTx };
+  const shownTipMeta = tipLabelOpen && tipLabel ? { label: tipLabel, ink, ratio: tipRatio, tx: tipTx } : lastTipMetaRef.current;
   const removeBtn = onRemove && ctx?.canEdit ? (
     <button type="button" aria-label={labels.remove(label)} onClick={onRemove} className="matrix-criterion-remove forma-press forma-focus-glow">
       <X aria-hidden="true" className="size-3.5" strokeWidth={2} />
@@ -97,7 +112,7 @@ export function CriterionSliderRow({ id, label, weight, defaultWeight, onChange,
 
   if (ctx?.criterionCount === 1) {
     return (
-      <div {...bindProps} className="flex min-w-0 items-center justify-between gap-2 px-3.5 py-3">
+      <div {...bindProps} data-criterion-id={isCustom ? undefined : id} className="flex min-w-0 items-center justify-between gap-2 px-3.5 py-3">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
           {canRename ? <CriterionLabel id={id} label={label} canRename lang={lang} onRename={ctx.renameCriterion} />
             : <span className="min-w-0 [overflow-wrap:anywhere] text-base font-medium leading-snug text-[var(--fg)]">{label}</span>}
@@ -107,13 +122,14 @@ export function CriterionSliderRow({ id, label, weight, defaultWeight, onChange,
       </div>
     );
   }
+  const shareText = previewShare !== null ? labels.share(previewShare) : labels.share(share);
   const shareEl = (
     <span className="matrix-criterion-share" data-preview={previewShare !== null && previewShare !== share ? "true" : "false"}>
-      {previewShare !== null ? labels.share(previewShare) : labels.share(share)}
+      <LiquidValue text={shareText} active={!rangeDrag.dragging} />
     </span>
   );
   return (
-    <div {...bindProps} title={tipLabel} data-matrix-criterion="" data-linked={isLinked ? "true" : "false"}
+    <div {...bindProps} title={tipLabel} data-criterion-id={isCustom ? undefined : id} data-matrix-criterion="" data-linked={isLinked ? "true" : "false"}
       onPointerEnter={() => { if (index >= 0) ctx?.setHoveredCriterionIndex(index); }}
       onPointerLeave={() => { if (ctx?.hoveredCriterionIndex === index) ctx?.setHoveredCriterionIndex(null); }}
       onFocus={() => { if (index >= 0) ctx?.setHoveredCriterionIndex(index); }}
@@ -123,24 +139,25 @@ export function CriterionSliderRow({ id, label, weight, defaultWeight, onChange,
         <CriterionLabel id={id} label={label} canRename={canRename} lang={lang} onRename={ctx?.renameCriterion} />
         {removeBtn ? <span className="matrix-criterion-head-end">{shareEl}{removeBtn}</span> : shareEl}
       </div>
-      <div className="matrix-track">
+      <div className="matrix-track" onPointerDownCapture={rangeDrag.onPointerDownCapture}>
         <FormaRange min={0} max={100} step={5} value={weight} defaultValue={defaultWeight} showOriginMark={tips.length === 0}
           previewValue={index >= 0 ? (ctx?.previewRawWeights?.[index] ?? null) : null} marksDimmed={ctx?.selectedDominated ?? false}
           ariaLabel={labels.weight(label)} ariaValuetext={tipLabel ? `${labels.share(share)}, ${tipLabel}` : labels.share(share)} onChange={onChange} />
-        {tips.length > 0 ? (
+        {tipsPresent && shownTips.length > 0 ? (
           <span aria-hidden="true" className="matrix-tip-rail">
-            {tips.map((tip) => (
-              <span key={tip.direction} className="matrix-tip-tick" data-tone={tip === nearestTip && ink ? "ink" : "muted"}
-                style={{ left: `${tip.rawWeight}%`, "--tip-index": index } as CSSProperties} />
+            {shownTips.map((tip) => (
+              <span key={tip.direction} className="matrix-tip-tick" data-tone={tip.direction === shownInkDir ? "ink" : "muted"}
+                data-closing={!tipsOpen ? "true" : undefined} style={{ left: `${tip.rawWeight}%`, "--tip-index": index } as CSSProperties} />
             ))}
           </span>
         ) : null}
       </div>
       <div className="matrix-tip-row">
-        {nearestTip && tipLabel ? (
-          <span className="matrix-tip-label" data-tone={ink ? "ink" : "muted"} title={tipLabel}
-            style={{ "--tip-ratio": tipRatio, "--tip-tx": tipTx, "--tip-index": index } as CSSProperties}>
-            {tipLabel}
+        {tipLabelPresent && shownTipMeta ? (
+          <span className="matrix-tip-label" data-tone={shownTipMeta.ink ? "ink" : "muted"} title={shownTipMeta.label}
+            data-closing={!tipLabelOpen ? "true" : undefined}
+            style={{ "--tip-ratio": shownTipMeta.ratio, "--tip-tx": shownTipMeta.tx, "--tip-index": index } as CSSProperties}>
+            {shownTipMeta.label}
           </span>
         ) : null}
       </div>
@@ -152,9 +169,15 @@ export function CriterionSliderRow({ id, label, weight, defaultWeight, onChange,
 export function CustomCriterionRow({ criterion }: { criterion: WeightedCriterion }) {
   const ctx = useWeightedMatrix();
   const originRef = useRef(criterion.weight);
+  const removeAnim = useDeferredRemove(() => ctx?.removeCustomCriterion?.(criterion.id), 220);
   return (
-    <CriterionSliderRow id={criterion.id} label={criterion.label} weight={criterion.weight} defaultWeight={originRef.current}
-      onChange={(next) => criterion.setWeight?.(next)} onRemove={() => ctx?.removeCustomCriterion?.(criterion.id)} />
+    <div data-criterion-id={criterion.id} data-open={!removeAnim.closing ? "true" : "false"} data-closing={removeAnim.closing ? "true" : undefined}
+      aria-hidden={removeAnim.closing || undefined} inert={removeAnim.closing || undefined} className="forma-liquid-expand matrix-custom-enter">
+      <div className="forma-liquid-inner">
+        <CriterionSliderRow id={criterion.id} label={criterion.label} weight={criterion.weight} defaultWeight={originRef.current} isCustom
+          onChange={(next) => criterion.setWeight?.(next)} onRemove={removeAnim.trigger} />
+      </div>
+    </div>
   );
 }
 
@@ -230,7 +253,7 @@ export function WeightedAddCriterionForm() {
             <div className="flex flex-col">
               <MatrixErrorAlert error={error} spacing="pb-2.5" />
               <div className="flex justify-end gap-2">
-                <button type="button" onClick={close} className="forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
+                <button type="button" onClick={close} className="forma-press forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
                 <button type="submit" className="forma-press forma-focus-glow min-h-11 rounded-xl bg-[var(--accent)] px-3.5 text-sm font-medium text-[var(--accent-fg)]">{fr ? "Ajouter" : "Add"}</button>
               </div>
             </div>

@@ -1,8 +1,7 @@
 /**
  * Drives the hybrid WebGL 1 + Canvas 2D Retina desktop wallpaper:
- * 30 fps calm ambient drift, 60 fps during transitions/pointer/done,
- * 0 rAF when paused, hidden, or under prefers-reduced-motion.
- * Cross-fades look/theme swaps via a GPU-composited snapshot layer (540ms).
+ * 60 fps during transitions/pointer/done, 0 rAF at equilibrium (or when paused,
+ * hidden, or under prefers-reduced-motion). Cross-fades look/theme swaps (540ms).
  */
 import type { Rgb, WallLookId, WallpaperState, WallTheme } from "./palettes";
 import { clampNum, mixNum, smoothNum, type ArtFrame, type WallpaperMote } from "./wallpaperArtShared";
@@ -11,7 +10,6 @@ import { drawDarkArt, drawDarkFallback } from "./wallpaperArtDark";
 import { returnWallpaperGl, takeWallpaperGl, type WallpaperGl } from "./wallpaperGl";
 
 const MAX_PIXELS = 380_000;
-const IDLE_FRAME_MS = 33;
 const FADE_MS = 540;
 const DONE_SEC = 1.65;
 
@@ -22,50 +20,23 @@ export class WallpaperScene {
   private readonly fadeCanvas: HTMLCanvasElement;
   private readonly fadeCtx: CanvasRenderingContext2D | null;
   private fadeAnim: Animation | null = null;
-  private raf = 0;
-  private last = 0;
-  private lastDraw = 0;
-  private time = 6;
-  private paused = false;
-  private disposed = false;
-
-  private lookId: WallLookId;
-  private theme: WallTheme;
-  private state: WallpaperState = "idle";
-  private inkMix: [number, number, number];
-  private inkTarget: [number, number, number];
-  private focus: [number, number] = [0.60, 0.48];
-  private focusTarget: [number, number] = [0.60, 0.48];
-  private wThink = 0;
-  private wWork = 0;
-  private wLinked = 0;
-  private donePulse = 0;
-  private doneActive = false;
-  private doneElapsed = 0;
-
-  private cssWidth = 1;
-  private cssHeight = 1;
-  private glWidth = 1;
-  private glHeight = 1;
+  private raf = 0; private last = 0; private time = 6;
+  private paused = false; private disposed = false;
+  private lookId: WallLookId; private theme: WallTheme; private state: WallpaperState = "idle";
+  private inkMix: [number, number, number]; private inkTarget: [number, number, number];
+  private focus: [number, number] = [0.60, 0.48]; private focusTarget: [number, number] = [0.60, 0.48];
+  private wThink = 0; private wWork = 0; private wLinked = 0;
+  private donePulse = 0; private doneActive = false; private doneElapsed = 0;
+  private cssWidth = 1; private cssHeight = 1; private glWidth = 1; private glHeight = 1;
   private readonly motes: WallpaperMote[];
 
-  constructor(
-    private readonly host: HTMLElement,
-    lookId: WallLookId,
-    theme: WallTheme,
-    inkRgb: Rgb,
-    private readonly still: boolean,
-  ) {
-    this.lookId = lookId;
-    this.theme = theme;
+  constructor(private readonly host: HTMLElement, lookId: WallLookId, theme: WallTheme, inkRgb: Rgb, private still: boolean) {
+    this.lookId = lookId; this.theme = theme;
     this.inkMix = [inkRgb[0], inkRgb[1], inkRgb[2]];
     this.inkTarget = [inkRgb[0], inkRgb[1], inkRgb[2]];
     this.motes = Array.from({ length: 6 }, (_, i) => ({
-      x: 0.56 + ((i * 0.137) % 0.36),
-      y: 0.20 + ((i * 0.213) % 0.65),
-      v: 0.018 + (i % 3) * 0.008,
-      drift: (i % 2 === 0 ? 1 : -1) * (0.008 + (i % 3) * 0.003),
-      phase: i * 1.37,
+      x: 0.56 + ((i * 0.137) % 0.36), y: 0.20 + ((i * 0.213) % 0.65),
+      v: 0.018 + (i % 3) * 0.008, drift: (i % 2 === 0 ? 1 : -1) * (0.008 + (i % 3) * 0.003), phase: i * 1.37,
     }));
 
     this.gl = takeWallpaperGl();
@@ -89,19 +60,14 @@ export class WallpaperScene {
   resize(cssWidth: number, cssHeight: number): void {
     const w = Math.max(1, Math.round(cssWidth));
     const h = Math.max(1, Math.round(cssHeight));
-    this.cssWidth = w;
-    this.cssHeight = h;
+    this.cssWidth = w; this.cssHeight = h;
     const scale = Math.min(1, Math.sqrt(MAX_PIXELS / (w * h)));
-    this.glWidth = Math.max(1, Math.round(w * scale));
-    this.glHeight = Math.max(1, Math.round(h * scale));
+    this.glWidth = Math.max(1, Math.round(w * scale)); this.glHeight = Math.max(1, Math.round(h * scale));
     this.gl?.resize(this.glWidth, this.glHeight);
-
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.c2d.width = Math.round(w * dpr);
-    this.c2d.height = Math.round(h * dpr);
+    this.c2d.width = Math.round(w * dpr); this.c2d.height = Math.round(h * dpr);
     this.ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.fadeCanvas.width = this.glWidth;
-    this.fadeCanvas.height = this.glHeight;
+    this.fadeCanvas.width = this.glWidth; this.fadeCanvas.height = this.glHeight;
     this.render();
   }
 
@@ -112,7 +78,7 @@ export class WallpaperScene {
       if (this.still) {
         this.inkMix = [inkRgb[0], inkRgb[1], inkRgb[2]];
         this.render();
-      } else {
+      } else if (this.fastMotion()) {
         this.kick();
       }
       return;
@@ -149,51 +115,52 @@ export class WallpaperScene {
     this.theme = theme;
     this.inkMix = [inkRgb[0], inkRgb[1], inkRgb[2]];
     this.render();
-    if (!this.still) this.kick();
+    if (!this.still && this.fastMotion()) this.kick();
+  }
+
+  setStill(still: boolean): void {
+    if (this.still === still) return;
+    this.still = still;
+    if (!still) { if (this.fastMotion()) this.kick(); return; }
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0; this.last = 0;
+    this.fadeAnim?.cancel(); this.fadeAnim = null;
+    this.fadeCanvas.style.opacity = "0";
+    this.doneActive = false; this.snapToRest();
+    this.donePulse = this.state === "done" ? 0.8 : 0;
+    this.render();
   }
 
   setState(next: WallpaperState): void {
     if (this.state === next && next !== "done") return;
     this.state = next;
-    if (next === "done") {
-      this.doneActive = true;
-      this.doneElapsed = 0;
-    }
+    if (next === "done") { this.doneActive = true; this.doneElapsed = 0; }
     if (this.still) {
-      this.wThink = next === "think" ? 1 : 0;
-      this.wWork = next === "work" ? 1 : 0;
-      this.wLinked = next === "linked" ? 1 : 0;
+      this.doneActive = false; this.snapToRest();
       this.donePulse = next === "done" ? 0.8 : 0;
-      this.render();
-      return;
+      this.render(); return;
     }
     this.kick();
   }
 
   setPaused(paused: boolean): void {
     this.paused = paused;
-    if (paused) {
-      if (this.raf) cancelAnimationFrame(this.raf);
-      this.raf = 0;
-      this.last = 0;
-    } else if (!this.still) {
-      this.kick();
-    }
+    if (paused) { if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; this.last = 0; }
+    else if (!this.still && this.fastMotion()) this.kick();
   }
 
   pointer(u: number, v: number): void {
     if (this.still) return;
-    this.focusTarget = [clampNum(u, 0.08, 0.92), clampNum(v, 0.08, 0.92)];
+    const nu = clampNum(u, 0.08, 0.92), nv = clampNum(v, 0.08, 0.92);
+    if (Math.abs(nu - this.focusTarget[0]) + Math.abs(nv - this.focusTarget[1]) < 0.0005) return;
+    this.focusTarget = [nu, nv];
     this.kick();
   }
 
   dispose(): void {
-    this.disposed = true;
-    this.setPaused(true);
-    this.fadeAnim?.cancel();
-    this.fadeAnim = null;
-    this.c2d.remove();
-    this.fadeCanvas.remove();
+    this.disposed = true; this.setPaused(true);
+    this.fadeAnim?.cancel(); this.fadeAnim = null;
+    this.c2d.remove(); this.fadeCanvas.remove();
     returnWallpaperGl(this.gl);
   }
 
@@ -207,7 +174,16 @@ export class WallpaperScene {
       Math.abs(this.inkTarget[0] - this.inkMix[0])
       + Math.abs(this.inkTarget[1] - this.inkMix[1])
       + Math.abs(this.inkTarget[2] - this.inkMix[2]) > 0.005;
-    return this.doneActive || movingFocus || settlingState || movingInk || this.fadeAnim !== null;
+    return this.doneActive || this.donePulse > 0.005 || movingFocus || settlingState || movingInk || this.fadeAnim !== null;
+  }
+
+  private snapToRest(): void {
+    this.focus = [this.focusTarget[0], this.focusTarget[1]];
+    this.inkMix = [this.inkTarget[0], this.inkTarget[1], this.inkTarget[2]];
+    this.wThink = this.state === "think" ? 1 : 0;
+    this.wWork = this.state === "work" ? 1 : 0;
+    this.wLinked = this.state === "linked" ? 1 : 0;
+    if (!this.doneActive) this.donePulse = 0;
   }
 
   private kick(): void {
@@ -219,23 +195,18 @@ export class WallpaperScene {
   private readonly frame = (now: number): void => {
     this.raf = 0;
     if (this.disposed || this.paused || this.still || (typeof document !== "undefined" && document.hidden)) return;
-    if (!this.fastMotion() && now - this.lastDraw < IDLE_FRAME_MS) {
-      this.kick();
-      return;
-    }
+    if (!this.fastMotion()) { this.snapToRest(); this.render(); this.last = 0; return; }
     const dt = this.last ? Math.min(0.064, (now - this.last) / 1000) : 0.016;
     this.last = now;
-    this.lastDraw = now;
     this.step(dt);
+    if (!this.fastMotion()) { this.snapToRest(); this.render(); this.last = 0; return; }
     this.render();
     this.kick();
   };
 
   private step(dt: number): void {
     this.time += dt;
-    const kState = 1 - Math.exp(-dt * 3.8);
-    const kFocus = 1 - Math.exp(-dt * 3.5);
-    const kInk = 1 - Math.exp(-dt * 4.2);
+    const kState = 1 - Math.exp(-dt * 3.8), kFocus = 1 - Math.exp(-dt * 3.5), kInk = 1 - Math.exp(-dt * 4.2);
     this.focus[0] = mixNum(this.focus[0], this.focusTarget[0], kFocus);
     this.focus[1] = mixNum(this.focus[1], this.focusTarget[1], kFocus);
     this.inkMix[0] = mixNum(this.inkMix[0], this.inkTarget[0], kInk);
@@ -244,13 +215,10 @@ export class WallpaperScene {
     this.wThink = mixNum(this.wThink, this.state === "think" ? 1 : 0, kState);
     this.wWork = mixNum(this.wWork, this.state === "work" ? 1 : 0, kState);
     this.wLinked = mixNum(this.wLinked, this.state === "linked" ? 1 : 0, kState);
-
     if (this.doneActive) {
       this.doneElapsed += dt;
-      if (this.doneElapsed >= DONE_SEC) {
-        this.doneActive = false;
-        this.donePulse = 0;
-      } else {
+      if (this.doneElapsed >= DONE_SEC) { this.doneActive = false; this.donePulse = 0; }
+      else {
         this.donePulse = this.doneElapsed < 0.26
           ? smoothNum(0, 0.26, this.doneElapsed)
           : 1 - smoothNum(0.26, DONE_SEC, this.doneElapsed);
@@ -258,34 +226,21 @@ export class WallpaperScene {
     } else {
       this.donePulse = mixNum(this.donePulse, 0, kState);
     }
-
     if (this.lookId === "braise") {
-      for (const m of this.motes) {
-        m.y -= m.v * dt;
-        if (m.y < 0.08) m.y = 0.88;
-      }
+      for (const m of this.motes) { m.y -= m.v * dt; if (m.y < 0.08) m.y = 0.88; }
     }
   }
 
   private render(): void {
     const doneProg = this.doneActive ? clampNum(this.doneElapsed / DONE_SEC, 0, 1) : (this.state === "done" && this.still ? 0.5 : 0);
     const glDrawn = this.gl?.draw(this.lookId, this.theme, {
-      res: [this.glWidth, this.glHeight],
-      time: this.time,
-      focus: [this.focus[0], 1 - this.focus[1]],
-      ink: this.inkMix,
-      wThink: this.wThink,
-      wWork: this.wWork,
-      wLinked: this.wLinked,
-      done: this.donePulse,
-      doneProg,
+      res: [this.glWidth, this.glHeight], time: this.time, focus: [this.focus[0], 1 - this.focus[1]],
+      ink: this.inkMix, wThink: this.wThink, wWork: this.wWork, wLinked: this.wLinked, done: this.donePulse, doneProg,
     }) === true;
-
     if (!this.ctx) return;
     if (glDrawn) this.ctx.clearRect(0, 0, this.cssWidth, this.cssHeight);
     else if (this.theme === "dark") drawDarkFallback(this.lookId, this.ctx, this.cssWidth, this.cssHeight);
     else drawLightFallback(this.lookId, this.ctx, this.cssWidth, this.cssHeight);
-
     const frame: ArtFrame = {
       w: this.cssWidth, h: this.cssHeight, time: this.time, focus: this.focus, inkRgb: this.inkMix,
       wThink: this.wThink, wWork: this.wWork, wLinked: this.wLinked, donePulse: this.donePulse, doneProg, motes: this.motes,

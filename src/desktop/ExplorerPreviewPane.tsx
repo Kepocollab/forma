@@ -7,6 +7,7 @@ import { isPrivateFileName } from "./explorerLink";
 export interface ExplorerPreviewPaneProps {
   node: DesktopFileNode;
   lang: "fr" | "en";
+  open?: boolean;
   onClose: () => void;
   onOpenUrl: (url: string, title?: string) => void;
   onUpdateContent?: (id: string, text: string) => void;
@@ -48,7 +49,7 @@ function PdfView({ node }: { node: DesktopFileNode }): JSX.Element {
   const doc = parsePdf(node.content);
   return (
     <article className="wd-ex-pdf-sheet">
-      <header className="wd-ex-pdf-head"><span>Forma</span><span>PDF</span></header>
+      <header className="wd-ex-pdf-head"><span>TRAIT</span><span>PDF</span></header>
       <h3>{doc.title}</h3>
       {doc.subtitle && <p className="wd-ex-pdf-sub">{doc.subtitle}</p>}
       {doc.sections.map((section, index) => (
@@ -57,7 +58,7 @@ function PdfView({ node }: { node: DesktopFileNode }): JSX.Element {
           {section.lines.map((line, lineIndex) => <p key={lineIndex}>{line}</p>)}
         </section>
       ))}
-      <footer className="wd-ex-pdf-foot"><span>Forma · Windows 11</span><span>1 / 4</span></footer>
+      <footer className="wd-ex-pdf-foot"><span>TRAIT · Windows 11</span><span>1 / 4</span></footer>
     </article>
   );
 }
@@ -82,12 +83,19 @@ function UrlView({ node, fr, onOpenUrl }: { node: DesktopFileNode; fr: boolean; 
   );
 }
 
-export function ExplorerPreviewPane({ node, lang, onClose, onOpenUrl, onUpdateContent }: ExplorerPreviewPaneProps): JSX.Element {
+export function ExplorerPreviewPane({ node, lang, open = true, onClose, onOpenUrl, onUpdateContent }: ExplorerPreviewPaneProps): JSX.Element {
   const fr = lang === "fr";
   const ext = node.ext ?? "txt";
   const isPrivate = isPrivateFileName(node.name);
   return (
-    <aside className="wd-ex-preview" data-testid="explorer-preview-pane" data-ext={ext} data-private={isPrivate ? "" : undefined} aria-label={fr ? "Prévisualisation" : "Preview"}>
+    <aside
+      className="wd-ex-preview"
+      data-testid="explorer-preview-pane"
+      data-open={open ? "true" : "false"}
+      data-ext={ext}
+      data-private={isPrivate ? "" : undefined}
+      aria-label={fr ? "Prévisualisation" : "Preview"}
+    >
       <header className="wd-ex-pv-head">
         <span className="wd-ex-pv-name" title={isPrivate ? undefined : node.name}>{isPrivate ? (fr ? "Fichier privé" : "Private file") : node.name}</span>
         <button type="button" className="wd-ex-pv-close" onClick={onClose} aria-label={fr ? "Fermer la prévisualisation" : "Close preview"}><X size={14} aria-hidden="true" /></button>

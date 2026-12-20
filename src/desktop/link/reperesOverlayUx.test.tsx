@@ -17,6 +17,7 @@ vi.mock("./useReperes", () => ({
     undo: vi.fn(),
     select: vi.fn(),
     clear: vi.fn(),
+    onRelBoundsResize: vi.fn(),
   }),
 }));
 
@@ -107,7 +108,12 @@ describe("ReperesOverlay UX & native focus recovery", () => {
     expect(overlay).toContain("if (thinking) { cancelDismiss(); clear(); return; }");
     expect(overlay).toContain("const syncKey = (dockPresent ? 1 : 0) | (cardPresent ? 2 : 0);");
     expect(overlay).toContain("useRepereSync(win.id, state.marks, sel, refs, !realTarget, syncKey);");
-    expect(overlay).toContain("useRealRepereSync(win.id, state.marks, sel, refs, realTarget, undefined, syncKey);");
+    expect(overlay).toContain("useRealRepereSync(win.id, state.marks, sel, refs, realTarget, onRelBoundsResize, syncKey);");
+    const hookSrc = readSrc("src/desktop/link/useReperes.ts");
+    const boundsSrc = readSrc("src/desktop/link/realRepereBounds.ts");
+    expect(hookSrc).toContain("reanchorRealMarks(");
+    expect(boundsSrc).not.toContain("askLinkAgent");
+    expect(boundsSrc).not.toContain("/api/live");
     expect(sync).toContain("[marks, sel, enabled, syncKey]");
     expect(realSync).toContain("[marks, sel, enabled, syncKey]");
     expect(css).toContain("@container (max-width: 340px) { .rp:not(.obj) .rp-q { display: none; } }");

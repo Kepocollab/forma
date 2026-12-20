@@ -181,7 +181,7 @@ export function LiquidPromptMorph({
     >
       {active && (
         <div className="forma-lq-dock">
-          {hasSources && composer && (
+          {composer && (
             <div className="forma-lq-sources">
               <SourceComposerBar {...composer} isHome />
             </div>
@@ -191,7 +191,7 @@ export function LiquidPromptMorph({
               className="forma-lq-bar"
               data-multiline={multiline ? "true" : "false"}
               onSubmit={onSubmit}
-              aria-label={fr ? "Invite de Forma" : "Forma prompt"}
+              aria-label={fr ? "Invite de TRAIT" : "TRAIT prompt"}
               aria-busy={isStreaming}
               inert={phase === "closing" || phase === "closed" ? true : undefined}
             >
@@ -206,9 +206,9 @@ export function LiquidPromptMorph({
                 />
               )}
               <textarea
-                ref={inputRef} data-testid="forma-home-input" className="forma-lq-input" rows={1} maxLength={2000}
+                ref={inputRef} data-testid="forma-home-input" className="forma-lq-input forma-field-flat" rows={1} maxLength={2000}
                 value={prompt} disabled={isStreaming} enterKeyHint="send" autoComplete="off" spellCheck={false}
-                placeholder={placeholder ?? (fr ? "Demander…" : "Ask…")} aria-label={fr ? "Demander à Forma" : "Ask Forma"}
+                placeholder={placeholder ?? (fr ? "Demander…" : "Ask…")} aria-label={fr ? "Demander à TRAIT" : "Ask TRAIT"}
                 onChange={(event) => onPromptChange(event.target.value)} onPaste={onPaste}
                 onKeyDown={(event) => {
                   if (event.key === "Escape") { event.preventDefault(); if (persistent) event.currentTarget.blur(); else onClose(); return; }

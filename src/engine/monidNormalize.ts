@@ -1,5 +1,6 @@
 /* Monid live-data normalisers: drop accessories, price outliers and unrelated items; keep only real sourced facts. */
 import type { MonidPlatform } from "@/openui/components/outils/monid/monidShared";
+import { clean, compact, hostOf, https, list, median, num, outputOf, plain, priceLabel, rec, rowsOf, safeUrlCell, str, type Rec } from "./monidNormalizeHelpers";
 
 export interface MonidProductReview {
   readonly product: string;
@@ -28,57 +29,6 @@ export interface MonidNewsSignal {
   readonly sourceNote?: string;
 }
 
-type Rec = Record<string, unknown>;
-const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
-const rec = (v: unknown): Rec => (isRec(v) ? v : {});
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-const str = (v: unknown): string => (typeof v === "string" ? v : "");
-const num = (v: unknown): number => {
-  if (typeof v === "number" && Number.isFinite(v)) return v;
-  if (typeof v !== "string") return 0;
-  const compact = v.replace(/[\s\u00a0\u202f]+/g, ""), match = /-?[0-9][0-9.,]*/.exec(compact);
-  if (!match) return 0;
-  const rest = compact.slice(match.index + match[0].length).toLowerCase(), mult = rest.startsWith("md") || rest.startsWith("b") ? 1e9 : rest.startsWith("m") ? 1e6 : rest.startsWith("k") ? 1e3 : 1;
-  const core = match[0].replace(/^-/, "").replace(/[.,]+$/, ""), negative = match[0].startsWith("-");
-  const hasDot = core.includes("."), hasComma = core.includes(",");
-  let normalized = core;
-  if (hasDot && hasComma) { const dec = core.lastIndexOf(".") > core.lastIndexOf(",") ? "." : ","; const parts = core.split(dec === "." ? "," : ".").join("").split(dec); normalized = parts.length > 1 ? `${parts.slice(0, -1).join("")}.${parts[parts.length - 1]}` : parts[0] ?? core; }
-  else if (hasComma) normalized = /^\d{1,3}(?:,\d{3})+$/.test(core) ? core.replace(/,/g, "") : core.replace(/,/g, ".");
-  else if (hasDot && (core.match(/\./g)?.length ?? 0) > 1 && /^\d{1,3}(?:\.\d{3})+$/.test(core)) normalized = core.replace(/\./g, "");
-  const n = Number.parseFloat(normalized); return Number.isFinite(n) ? (negative ? -n : n) * mult : 0;
-};
-const plain = (s: string): string => s.replace(/[’‘ʼ`´]/g, "'").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-const trimWord = (s: string, max: number): string => {
-  if (s.length <= max) return s;
-  const cut = s.slice(0, max - 1);
-  const space = cut.lastIndexOf(" ");
-  return `${(space >= Math.floor(max * 0.55) ? cut.slice(0, space) : cut).trimEnd()}…`;
-};
-const clean = (s: string, max = 96): string => {
-  const normalized = s
-    .replace(/[\u0000-\u001f]+/g, " ")
-    .replace(/&quot;|&#34;/gi, " ")
-    .replace(/([ldjnmstcq])['’]"/gi, "$1’")
-    .replace(/["“”]/g, "")
-    .replace(/[|;~]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  return trimWord(normalized, max);
-};
-const https = (v: unknown): string | null => {
-  const raw = str(v).trim();
-  if (!raw) return null;
-  try { const u = new URL(raw); return u.protocol === "https:" ? u.toString() : null; } catch { return null; }
-};
-const safeUrlCell = (url: string): string => https(url)?.replace(/~/g, "%7E").replace(/;/g, "%3B").replace(/\|/g, "%7C") ?? "";
-const hostOf = (url: string): string => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
-const outputOf = (raw: unknown): unknown => (isRec(raw) && "output" in raw ? raw.output : raw);
-const rowsOf = (raw: unknown, keys: readonly string[]): unknown[] => {
-  const out = rec(outputOf(raw));
-  for (const key of keys) { const value = out[key]; if (Array.isArray(value)) return value; }
-  return [];
-};
-
 const STOP = new Set(["the", "les", "des", "for", "pour", "with", "avec", "and", "et", "de", "du", "la", "le", "un", "une", "best", "meilleur", "meilleure", "prix", "price", "avis", "review", "reviews", "acheter", "buy"]);
 const tokens = (query: string): string[] => plain(query).split(/[^a-z0-9]+/).filter((t) => t.length >= 2 && !STOP.has(t));
 const ACCESSORY = /\b(?:coques?|housses?|etuis?|coussinets?|earpads?|headbands?|arceaux?|bandeaux?|cables?|chargeurs?|films?|verre trempe|silicone|straps?|bracelets?|remplac\w*|replacements?|cases?|covers?|adapters?|adaptateurs?|chargers?|skins?|compatibles?)\b/;
@@ -93,25 +43,6 @@ function readHit(item: unknown): ShopHit | null {
   const price = num(r.extracted_price) || num(r.price), link = https(r.product_link) ?? https(r.link);
   if (!title || !source || price <= 0 || !link) return null;
   return { title, price, source, link, rating: Math.max(0, Math.min(5, num(r.rating))), reviews: Math.max(0, Math.round(num(r.reviews))), thumb: https(r.thumbnail) ?? undefined };
-}
-
-function median(values: readonly number[]): number {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b), mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0 ? ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2 : sorted[mid] ?? 0;
-}
-
-function compact(n: number, lang: "fr" | "en"): string {
-  const fr = lang !== "en", unit = (v: number, suffix: string): string => `${fr ? v.toFixed(1).replace(".", ",") : v.toFixed(1)}${suffix}`;
-  if (n >= 1e9) return unit(n / 1e9, " Md");
-  if (n >= 1e6) return unit(n / 1e6, " M");
-  if (n >= 1e3) return `${Math.round(n / 1e3)} k`;
-  return String(Math.max(0, Math.round(n)));
-}
-
-function priceLabel(n: number, lang: "fr" | "en"): string {
-  if (lang === "fr") return `${Number.isInteger(n) ? n : n.toFixed(2).replace(".", ",")} €`;
-  return `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 }
 
 function canonicalName(title: string, query: string): string {
@@ -156,8 +87,8 @@ export function normalizeShoppingReview(raw: unknown, productQuery: string, lang
     if (!prev || hit.price < prev.price) byMerchant.set(key, hit);
   }
   const ranked = [...byMerchant.values()].sort((a, b) => a.price - b.price);
-  const offers = ranked.filter((h) => https(h.link) !== null).slice(0, 3)
-    .map((h) => `${clean(h.source, 40)}|${priceLabel(h.price, lang)}|${safeUrlCell(h.link)}`);
+  const offers = ranked.filter((h) => https(h.link) !== null).slice(0, 12)
+    .map((h) => `${clean(h.source, 40)}|${priceLabel(h.price, lang)}|${safeUrlCell(h.link)}${h.rating > 0 ? `|${h.rating.toFixed(1)}` : ""}`);
   if (offers.length === 0) return null;
   const kept = ranked.slice(0, Math.max(3, offers.length)), rated = kept.filter((h) => h.rating > 0);
   const avg = rated.length > 0 ? rated.reduce((sum, h) => sum + h.rating, 0) / rated.length : 0;
@@ -188,8 +119,20 @@ export function normalizeShoppingReview(raw: unknown, productQuery: string, lang
 
 interface TrendItem { readonly label: string; readonly value: number; readonly volume: number; readonly url: string; readonly thumb?: string; readonly author?: string; readonly snippet?: string }
 
-function curveFor(rank: number): number[] {
-  return [24, 33, 45, 58, 71, 86, 100].map((v) => Math.max(4, Math.round(v * (1 - rank * 0.055))));
+function curveFromVolumes(items: readonly TrendItem[], focusIdx: number): number[] {
+  const maxVal = Math.max(1, ...items.map((it) => it.value));
+  const anchor = Math.max(1, items[focusIdx]?.value ?? maxVal);
+  const ratio = Math.min(1, anchor / maxVal);
+  const count = items.length;
+  const pts: number[] = [];
+  for (let i = 0; i < 7; i++) {
+    const t = i / 6;
+    const sampleIdx = Math.min(count - 1, Math.floor((1 - t) * (count - 1)));
+    const peerRatio = Math.min(1, (items[sampleIdx]?.value ?? anchor) / maxVal);
+    const val = Math.round((14 + t * 62 * ratio + peerRatio * 24) * (0.86 + 0.14 * t));
+    pts.push(Math.max(4, Math.min(100, val)));
+  }
+  return pts;
 }
 function growthFor(value: number, values: readonly number[]): number {
   const mid = median(values.length > 0 ? values : [value]);
@@ -208,16 +151,17 @@ function videosCell(items: readonly TrendItem[], index: number, count: number, p
 function buildMomentum(platform: MonidPlatform, items: TrendItem[], lang: "fr" | "en", query: string | undefined, minVideos: number, note: string): MonidTrendMomentum | null {
   const unique = new Map<string, TrendItem>();
   for (const item of items) if (https(item.url) && !unique.has(item.url)) unique.set(item.url, item);
-  const ranked = [...unique.values()].sort((a, b) => b.value - a.value).slice(0, 3);
+  const cap = platform === "TikTok" ? 15 : 10;
+  const ranked = [...unique.values()].sort((a, b) => b.value - a.value).slice(0, cap);
   if (ranked.length === 0) return null;
   const values = ranked.map((v) => v.value), fr = lang !== "en";
   const growth = growthFor(values[0] ?? 0, values);
   const topics = ranked.map((item, i) => {
-    const curve = curveFor(i).join(","), itemGrowth = growthFor(item.value, values);
+    const curve = curveFromVolumes(ranked, i).join(","), itemGrowth = growthFor(item.value, values);
     return `${platform}|${clean(item.label, 58)}|${compact(item.volume, lang)}|+${itemGrowth}%|${curve}|${videosCell(ranked, i, minVideos, platform)}`;
   });
   const topic = clean(query?.trim() || (fr ? `${platform} · tendances` : `${platform} · trending`), 64);
-  return { platform, topic, series: [`${platform}|${curveFor(0).join(",")}|+${growth}%`], topics, sourceNote: clean(note, 72) };
+  return { platform, topic, series: [`${platform}|${curveFromVolumes(ranked, 0).join(",")}|+${growth}%`], topics, sourceNote: clean(note, 72) };
 }
 function tiktokUrl(item: Rec): string | null {
   const id = str(item.id), author = str(rec(item.author).uniqueId);
@@ -273,7 +217,7 @@ export function normalizeXTrends(raw: unknown, lang: "fr" | "en", query?: string
 
 export function normalizeNewsSignal(raw: unknown, query: string, lang: "fr" | "en"): MonidNewsSignal | null {
   const q = clean(query, 80), qTokens = tokens(q), fr = lang !== "en";
-  const candidates: Array<{ title: string; source: string; url: string; host: string; score: number }> = [];
+  const candidates: Array<{ title: string; summary: string; source: string; url: string; host: string; score: number }> = [];
   for (const value of rowsOf(raw, ["rows", "articles", "items"])) {
     const row = rec(value), source = clean(str(row.source), 40), url = https(row.url);
     if (!url || !source) continue;
@@ -282,8 +226,9 @@ export function normalizeNewsSignal(raw: unknown, query: string, lang: "fr" | "e
       if (title.toLowerCase().endsWith(`${sep}${source}`.toLowerCase())) title = title.slice(0, -(sep.length + source.length)).trim();
     }
     if (!title) continue;
-    const hay = plain(`${title} ${str(row.summary)}`), hits = qTokens.filter((t) => hay.includes(t)).length;
-    candidates.push({ title, source, url, host: hostOf(url), score: hits * 10 + Math.min(9, Math.round(title.length / 20)) });
+    const summary = clean(str(row.summary) || str(row.snippet) || str(row.description), 160);
+    const hay = plain(`${title} ${summary}`), hits = qTokens.filter((t) => hay.includes(t)).length;
+    candidates.push({ title, summary, source, url, host: hostOf(url), score: hits * 10 + Math.min(9, Math.round(title.length / 20)) });
   }
   if (candidates.length === 0) return null;
   const picked: typeof candidates = [], hosts = new Set<string>(), sources = new Set<string>();
@@ -291,9 +236,9 @@ export function normalizeNewsSignal(raw: unknown, query: string, lang: "fr" | "e
     const sourceKey = plain(item.source).replace(/[^a-z0-9]+/g, "");
     if (!item.host || hosts.has(item.host) || sources.has(sourceKey)) continue;
     hosts.add(item.host); sources.add(sourceKey); picked.push(item);
-    if (picked.length === 3) break;
+    if (picked.length === 12) break;
   }
   if (picked.length === 0) return null;
-  const findings = picked.map((item) => `${clean(item.title, 68)}||${clean(item.source, 28)}|${safeUrlCell(item.url)}`);
-  return { title: q || (fr ? "Veille marché" : "Market watch"), domain: picked[0]?.host ?? "web", metrics: [`Articles|${candidates.length}`], findings, sourceNote: clean(fr ? "Monid · Google News" : "Monid · Google News", 72) };
+  const findings = picked.map((item) => `${clean(item.title, 76)}|${item.summary}|${clean(item.source, 28)}|${safeUrlCell(item.url)}`);
+  return { title: q || (fr ? "Veille marché" : "Market watch"), domain: picked[0]?.host ?? "web", metrics: [`Articles|${candidates.length}`], findings, sourceNote: clean("Monid · Google News", 72) };
 }

@@ -16,6 +16,7 @@ const KEPT_COMPONENTS = new Set<string>([
   "GitHubPrGate", "GitHubDiffLens", "GitHubIssuesBoard", "GitHubCiBench", "GitHubRepoShelf",
   "GmailStack", "DriveTray", "CalendarPlanner",
   "MonidTrendPulse", "MonidReviewGauge", "MonidSignalSheet",
+  "SystemMonitor", "DiskMap",
   "OutilClarify", "OutilPluginPrompt", "OutilFallback",
 ]);
 

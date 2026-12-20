@@ -3,7 +3,7 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ContextLang, LocalSource, SourceExcerpt } from "@/context/types";
 import { SourceThumbChip } from "./SourceThumbChip";
-import { HtmlPreviewView, SourceBubbleBody } from "./SourceBubbleBody";
+import { HtmlPreviewView, PreviewToggle, SourceBubbleBody } from "./SourceBubbleBody";
 import { isExcludedPdfPageText } from "@/context/sources/pdfReader";
 
 const source: LocalSource = {
@@ -52,23 +52,22 @@ function previewSource(overrides: Partial<LocalSource>): LocalSource {
 function renderBody(src: LocalSource, lang: ContextLang = "fr"): string {
   return renderToStaticMarkup(<SourceBubbleBody source={src} excerpts={[]} lang={lang} />);
 }
-type ClickableElement = ReactElement<{ children?: ReactNode; onClick?: () => void }>;
-function findButton(node: ReactNode, label: string): ClickableElement | null {
+type ToggleElement = ReactElement<{ view: "preview" | "code"; onChange: (view: "preview" | "code") => void }>;
+function findPreviewToggle(node: ReactNode): ToggleElement | null {
   if (Array.isArray(node)) {
     for (const child of node as ReadonlyArray<ReactNode>) {
-      const hit = findButton(child, label);
+      const hit = findPreviewToggle(child);
       if (hit) return hit;
     }
     return null;
   }
   if (!isValidElement(node)) return null;
-  const element = node as ClickableElement;
-  if (typeof element.type === "function") {
-    const render = element.type as (props: ClickableElement["props"]) => ReactNode;
-    return findButton(render(element.props), label);
+  if (node.type === PreviewToggle) return node as ToggleElement;
+  if (typeof node.type === "function") {
+    const render = node.type as (props: Record<string, unknown>) => ReactNode;
+    return findPreviewToggle(render(node.props as Record<string, unknown>));
   }
-  if (element.type === "button" && element.props.children === label) return element;
-  return findButton(element.props.children, label);
+  return findPreviewToggle((node.props as { children?: ReactNode }).children);
 }
 
 describe("floating preview bubble renders every real file type without a header bar", () => {
@@ -89,9 +88,12 @@ describe("floating preview bubble renders every real file type without a header 
     const onViewChange = vi.fn();
     const html = "<h1>Hello</h1>";
     const demo = previewSource({ title: "demo.html", rawText: html });
-    const button = findButton(<HtmlPreviewView source={demo} html={html} lang="en" view="preview" onViewChange={onViewChange} />, "Code");
-    expect(button).not.toBeNull();
-    button?.props.onClick?.();
+    const previewMarkup = renderToStaticMarkup(<HtmlPreviewView source={demo} html={html} lang="en" view="preview" onViewChange={onViewChange} />);
+    expect(previewMarkup).toContain('data-testid="bubble-mode-code"');
+    expect(previewMarkup).toContain(">Code</button>");
+    const toggle = findPreviewToggle(<HtmlPreviewView source={demo} html={html} lang="en" view="preview" onViewChange={onViewChange} />);
+    expect(toggle).not.toBeNull();
+    toggle?.props.onChange("code");
     expect(onViewChange).toHaveBeenCalledWith("code");
     const codeMarkup = renderToStaticMarkup(<HtmlPreviewView source={demo} html={html} lang="en" view="code" onViewChange={onViewChange} />);
     expect(codeMarkup).toContain('class="fcb-code"');

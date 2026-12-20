@@ -10,8 +10,10 @@ import { getTraitOutfit } from "@/components/companion/trait/accessories/traitOu
 import type { AccessoryAction } from "@/components/companion/trait/accessories/types";
 import type { TraitActor } from "@/components/companion/trait/traitActor";
 import type { TraitBase, TraitCueKind } from "@/components/companion/trait/traitCues";
+import { matchTraitMemePrompt, triggerTraitMeme } from "@/components/companion/memes/memeTrigger";
 import { HOME_STARTER_PROMPTS } from "@/components/HomeHeroStarters";
 import { isMonidToolId, routeMonidPrompt } from "@/engine/monidIntent";
+import { routeSystemPrompt } from "@/engine/systemOutilsIntent";
 import { isNotebookIntent } from "@/engine/notebookIntent";
 import type { DrawableToolId } from "@/engine/toolCatalog";
 import type { LiveAttachmentPart, LiveErrorInfo } from "@/engine/types";
@@ -49,6 +51,7 @@ export interface CompanionRunnerEnv {
   hasActiveSurface?: boolean;
   activeSurfaceCode?: string;
   attachments?: readonly LiveAttachmentPart[];
+  hasAttachedSources?: boolean;
   isCurrent: () => boolean;
   after: (ms: number, fn: () => void) => void;
   setBase: (base: TraitBase) => void;
@@ -116,10 +119,12 @@ function handleStyleAction(action: AccessoryAction, env: CompanionRunnerEnv): vo
 
 export function executeDesktopPrompt(text: string, extraContext: string, env: CompanionRunnerEnv): void {
   const surfaceActive = Boolean(env.hasActiveSurface || env.activeSurfaceCode?.trim());
-  const intent = classifyDesktopPrompt(text, env.lang, { hasActiveSurface: surfaceActive });
-
   const att = env.attachments?.length ? env.attachments : undefined;
   const hasAtt = Boolean(extraContext.trim() || att);
+  const hasUserAtt = Boolean(att?.length || env.hasAttachedSources);
+  const meme = matchTraitMemePrompt(text);
+  if (meme && triggerTraitMeme(meme)) { env.setBase("idle"); return; }
+  const intent = classifyDesktopPrompt(text, env.lang, { hasActiveSurface: surfaceActive });
   if (intent.kind === "logs") { env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", undefined, att); return; }
   if (intent.kind === "accessory") { handleStyleAction(intent.action, env); return; }
 
@@ -167,6 +172,20 @@ export function executeDesktopPrompt(text: string, extraContext: string, env: Co
   }
 
   const fb = intent.kind === "chat" ? offlineFallbackDesktopIntent(text, env.lang) : null;
+  // Deterministic fast-path for /boost, /disk, and unmistakable system/disk asks (exact 1:1 or combined multi-tool).
+  if (intent.kind === "chat" && !hasUserAtt) {
+    const sysHit = routeSystemPrompt(text, env.lang);
+    if (sysHit) {
+      markOfflinePromptHint(text);
+      env.setBase("idle");
+      if (fb?.kind === "multi" || sysHit.toolIds.length >= 2) {
+        env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "multi", undefined, att);
+      } else {
+        env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", sysHit.toolIds[0], att);
+      }
+      return;
+    }
+  }
   // Explicit notebook / meeting-prep / brain-dump asks open the notebook locally first:
   // unless another tool is also requested in the same sentence ("carnet et minuteur").
   if (intent.kind === "chat" && isNotebookIntent(text) && fb?.kind !== "multi") {

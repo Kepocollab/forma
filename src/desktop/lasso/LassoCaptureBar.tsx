@@ -70,7 +70,7 @@ export function LassoCaptureBar({
       onKeyDown={handleToolbarKeyDown}
       className="lasso-bar"
     >
-      <span className="lasso-bar-label">{label}</span>
+      <span key={label} className="lasso-bar-label forma-tab-enter">{label}</span>
       <button
         ref={crossRef} type="button" data-testid="lasso-bar-cross"
         aria-pressed={crossMode} onClick={onToggleCross} className="lasso-bar-toggle forma-press"

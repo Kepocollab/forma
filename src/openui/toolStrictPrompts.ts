@@ -4,9 +4,11 @@ import { OUTIL_META, type OutilId } from "@/engine/outilsCatalog";
 import { GIT_OUTIL_META, type GitOutilId } from "@/engine/gitOutilsIntent";
 import { WORKSPACE_META, type WorkspaceToolId } from "@/engine/workspaceIntent";
 import { MONID_META, type MonidToolId } from "@/engine/monidIntent";
+import { SYSTEM_META, type SystemToolId } from "@/engine/systemOutilsIntent";
 import { preloadGitOutilChunks } from "@/openui/lazyGitOutils";
 import { preloadWorkspaceChunks } from "@/openui/lazyWorkspaceOutils";
 import { preloadMonidChunks } from "@/openui/lazyMonidOutils";
+import { preloadSystemChunks } from "@/openui/lazySystemOutils";
 
 type Lang = "fr" | "en";
 
@@ -206,10 +208,22 @@ const TOOL_SPECS: Readonly<Record<DrawableToolId, ToolPromptSpec>> = {
     note: 'metrics: "Label|Value"; findings: "Headline|Detail|Source|https://…"; domain: "web"|"news"|"market".',
     call: (l, s) => `MonidSignalSheet(${J(l === "fr" ? "Veille marché" : "Market watch")}, "market", [], [], "", ${s}, ${J(l)})`,
   },
+  /* ── System (2) ── */
+  "sys-monitor": {
+    sig: "SystemMonitor(metric, $state, lang)",
+    note: 'metric: "ram" | "cpu" | "gpu"; lang: "fr" | "en".',
+    call: (l, s) => `SystemMonitor("ram", ${s}, ${J(l)})`,
+  },
+  "disk-map": {
+    sig: "DiskMap(focus, $state, lang)",
+    note: 'focus: "root" | "caches" | "downloads" | "media" | "apps"; lang: "fr" | "en".',
+    call: (l, s) => `DiskMap("root", ${s}, ${J(l)})`,
+  },
 };
 
 function stmtIdFor(toolId: DrawableToolId): string {
   const family = TOOL_CATALOG_BY_ID[toolId].family;
+  if (family === "system") return SYSTEM_META[toolId as SystemToolId].stmtId;
   if (family === "monid") return MONID_META[toolId as MonidToolId].stmtId;
   if (family === "workspace") return WORKSPACE_META[toolId as WorkspaceToolId].stmtId;
   if (family === "git" || family === "github") return GIT_OUTIL_META[toolId as GitOutilId].stmtId;
@@ -249,6 +263,7 @@ export { buildDesktopCompareFallback } from "./desktopCompareFallback";
 /** Warms the lazy chunk that renders the given tool so streaming paints on the first frame. */
 export function preloadToolChunk(toolId: DrawableToolId): void {
   const family = TOOL_CATALOG_BY_ID[toolId].family;
+  if (family === "system") { preloadSystemChunks(); return; }
   if (family === "monid") { preloadMonidChunks(); return; }
   if (family === "workspace") { preloadWorkspaceChunks(); return; }
   if (family === "git" || family === "github") { preloadGitOutilChunks(); return; }

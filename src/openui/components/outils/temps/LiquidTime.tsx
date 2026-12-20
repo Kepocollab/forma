@@ -1,5 +1,6 @@
 /* Affichage liquide des chiffres (slot vertical + fondu optique + masque doux, 0 re-render 60fps). */
 import { useEffect, useRef, useState, type JSX } from "react";
+import { prefersReduced } from "../cadre/outilKit";
 
 interface DigitSlotProps {
   readonly char: string;
@@ -38,7 +39,16 @@ export interface LiquidTimeProps {
 }
 
 export function LiquidTime({ text, running, done }: LiquidTimeProps): JSX.Element {
-  if (done) return <span className="tm-done-lbl">{text}</span>;
+  if (done) {
+    return (
+      <span
+        className="tm-done-lbl"
+        style={prefersReduced() ? undefined : { display: "inline-block", animation: "tm-liquid-in 380ms var(--ease-settle) backwards" }}
+      >
+        {text}
+      </span>
+    );
+  }
   return (
     <span className={`tm-liquid${running ? " is-running" : ""}`} aria-label={text}>
       {Array.from(text).map((ch, i) =>

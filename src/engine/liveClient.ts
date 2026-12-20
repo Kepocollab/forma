@@ -245,8 +245,9 @@ export async function streamLiveOpenUi(options: LiveStreamOptions): Promise<Stre
   const consumed = consumeNextLiveAttachments();
   const explicit = options.attachments && options.attachments.length > 0 ? options.attachments.map((part) => ({ ...part })) : undefined;
   const mergedAttachments = explicit ?? consumed;
-  // Linked (demo) accounts travel read-only with the questions that are about them.
-  const mailed = { ...options, prompt: withConnectors(options.prompt) };
+  const skipConnectors = Boolean(mergedAttachments?.some((part) => part.purpose === "lasso") || options.systemAddendum?.trimStart().startsWith("STRICT:"));
+  // Linked (demo) accounts travel read-only with workspace prompts, never Lasso/STRICT captures.
+  const mailed = skipConnectors ? options : { ...options, prompt: withConnectors(options.prompt) };
   const request: LiveRequestOptions = mergedAttachments ? { ...mailed, attachments: mergedAttachments } : mailed;
   const first = await streamLiveOnce(request.reviewedSelection ? { ...request, currentCode: undefined } : request);
   const validation = validateOpenUiProgram(first.code);

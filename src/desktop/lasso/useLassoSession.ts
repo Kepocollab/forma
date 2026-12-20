@@ -16,41 +16,19 @@ import {
 } from "./lassoPrompt";
 import {
   captureRegion, CIRCLEABLE_SEL, classifyFallback, cloneLiveState, deriveLabel, extractPatchedSymbols,
-  guardLassoSecretLeak, invalidOpenUiFallback, isAbort, isFallbackCode, MAX_UNDO, mergeLassoPatch,
-  secretBlockMessage, stripImg, stripTuple, validateLassoOpenUi, warmLassoOpenUiRuntime, yieldBrowserFrame,
+  guardLassoSecretLeak, hasUsableLassoCapture, hasUsableLassoTuple, invalidOpenUiFallback, isAbort,
+  isFallbackCode, MAX_UNDO, mergeLassoPatch, secretBlockMessage, stripImg, stripTuple,
+  unreadableCaptureFallback, validateLassoOpenUi, warmLassoOpenUiRuntime, yieldBrowserFrame,
 } from "./lassoSessionHelpers";
 import type {
-  LassoCaptureEntry, LassoPhase, LassoPoint, LassoRegionCapture, LassoRegionTuple, LassoTriggerSource,
+  LassoCaptureEntry, LassoPhase, LassoRegionTuple, LassoSessionController, LassoSessionState,
+  UseLassoSessionOptions, UseLassoSessionResult,
 } from "./lassoTypes";
 
 export { extractPatchedSymbols };
-
-export interface UseLassoSessionOptions {
-  readonly lang: "fr" | "en"; readonly isNative: boolean; readonly hasLiveKey: boolean;
-  readonly onOpenWebFallbackDoc?: () => Promise<boolean> | boolean; readonly onToast?: (msg: string) => void;
-}
-export interface LassoSessionState {
-  readonly phase: LassoPhase; readonly armed: boolean; readonly crossMode: boolean;
-  readonly regions: readonly LassoRegionCapture[]; readonly loopsDetached: boolean;
-  readonly activeEntry: LassoCaptureEntry | null; readonly entries: readonly LassoCaptureEntry[];
-  readonly streamingCode: string; readonly liveState: Record<string, unknown>;
-  readonly patchedSymbols: ReadonlySet<string>; readonly pulseKey: number; readonly rehydrateKey: number;
-  readonly error: string | null; readonly canUndo: boolean;
-}
-export interface LassoSessionActions {
-  readonly setCrossMode: (next: boolean) => void; readonly setLiveState: (next: Record<string, unknown>) => void;
-  readonly arm: (opts?: { readonly cross?: boolean; readonly source?: LassoTriggerSource }) => Promise<void>;
-  readonly disarm: () => void; readonly handleUndo: () => void; readonly dismissResult: () => void;
-  readonly runLocalFallback: () => void; readonly retryActive: () => Promise<void>;
-  readonly handleStrokeComplete: (points: readonly LassoPoint[]) => Promise<LassoRegionCapture | null>;
-  readonly handleRefine: (instruction: string) => Promise<void>;
-  readonly selectEntry: (id: string) => void; readonly removeEntry: (id: string) => void;
-}
-export type UseLassoSessionResult = LassoSessionState & LassoSessionActions;
-export interface LassoSessionController extends LassoSessionActions {
-  readonly subscribe: (fn: () => void) => () => void; readonly getSnapshot: () => LassoSessionState;
-  readonly setOptions: (next: UseLassoSessionOptions) => void; readonly markLoopsDetached: () => void; readonly dispose: () => void;
-}
+export type {
+  LassoSessionActions, LassoSessionController, LassoSessionState, UseLassoSessionOptions, UseLassoSessionResult,
+} from "./lassoTypes";
 interface UndoSnapshot { readonly entryId: string; readonly code: string; readonly state: Record<string, unknown>; readonly regions: LassoRegionTuple; }
 
 const hasDetachableLoops = (s: LassoSessionState): boolean =>
@@ -164,15 +142,24 @@ export function createLassoSessionController(initialOpts: UseLassoSessionOptions
     }
   };
   const dismissResult = () => { nextReq(); abortFlight(); activeId = null; emit({ phase: "idle", armed: false, crossMode: false, regions: [], loopsDetached: false, streamingCode: "", liveState: {}, patchedSymbols: new Set(), error: null }); };
+  const upsertActiveEntry = (code: string, tuple: LassoRegionTuple, phase: LassoPhase, error: string | null) => {
+    const label = deriveLabel(code, tuple, opts.lang);
+    if (st.activeEntry) replaceEntryData(st.activeEntry.id, { code, label, regions: tuple, state: {} });
+    else { const entry: LassoCaptureEntry = { id: `lasso-${++seq}`, createdAt: Date.now(), label, regions: tuple, code, state: {} }; entries = [...entries, entry]; activeId = entry.id; }
+    emit({ phase, armed: false, crossMode: false, regions: tuple, liveState: {}, streamingCode: "", patchedSymbols: new Set(), rehydrateKey: st.rehydrateKey + 1, error });
+  };
   const runLocalFallback = () => {
     const regs = st.regions.length > 0 ? st.regions : st.activeEntry?.regions ?? [];
     if (regs.length === 0) return;
     nextReq(); abortFlight();
     const tuple: LassoRegionTuple = regs.length >= 2 ? [stripImg(regs[0]!), stripImg(regs[1]!)] : [stripImg(regs[0]!)];
-    const code = extractLassoLocalOpenUi(tuple, opts.lang), label = deriveLabel(code, tuple, opts.lang);
-    if (st.activeEntry) replaceEntryData(st.activeEntry.id, { code, label, regions: tuple, state: {} });
-    else { const entry: LassoCaptureEntry = { id: `lasso-${++seq}`, createdAt: Date.now(), label, regions: tuple, code, state: {} }; entries = [...entries, entry]; activeId = entry.id; }
-    emit({ phase: "ready", armed: false, crossMode: false, regions: tuple, liveState: {}, streamingCode: "", patchedSymbols: new Set(), rehydrateKey: st.rehydrateKey + 1, error: null });
+    if (!hasUsableLassoTuple(tuple)) {
+      const fb = unreadableCaptureFallback(tuple[0], opts.lang);
+      upsertActiveEntry(fb.code, tuple, "error", fb.msg);
+      return;
+    }
+    const code = extractLassoLocalOpenUi(tuple, opts.lang);
+    upsertActiveEntry(code, tuple, isFallbackCode(code) ? "error" : "ready", null);
   };
 
   return {
@@ -197,6 +184,10 @@ export function createLassoSessionController(initialOpts: UseLassoSessionOptions
     retryActive: async () => {
       const entry = st.activeEntry;
       if (!entry) return;
+      if (!hasUsableLassoTuple(entry.regions)) {
+        applyGenerateFailure(unreadableCaptureFallback(entry.regions[0], opts.lang), stripTuple(entry.regions), null, entry);
+        return;
+      }
       if (!opts.hasLiveKey) { runLocalFallback(); return; }
       await runLiveGenerateTurn(nextReq(), entry.regions, !isFallbackCode(entry.code) ? entry : null, entry);
     },
@@ -227,14 +218,21 @@ export function createLassoSessionController(initialOpts: UseLassoSessionOptions
       const captured = await captureRegion(points, baseEntry ? "r2" : "r1", opts.isNative, opts.hasLiveKey);
       if (reqSeq !== mySeq || !captured) return null;
       const rawTuple: LassoRegionTuple = baseEntry ? [baseEntry.regions[0], captured] : [captured], stripped = stripTuple(rawTuple);
+      if (!hasUsableLassoCapture(captured)) {
+        abortFlight();
+        const fb = unreadableCaptureFallback(captured, opts.lang);
+        if (baseEntry) restorePatchError(baseEntry, fb.msg);
+        else { opts.onToast?.(fb.msg); addEntry(fb.code, stripped, "error", fb.msg); }
+        return stripImg(captured);
+      }
       if (!opts.hasLiveKey) {
         abortFlight();
-        const code = extractLassoLocalOpenUi(rawTuple, opts.lang);
+        const code = extractLassoLocalOpenUi(rawTuple, opts.lang), phase: LassoPhase = isFallbackCode(code) ? "error" : "ready";
         if (baseEntry) {
           pushUndo(baseEntry, preState);
           replaceEntryData(baseEntry.id, { label: deriveLabel(code, stripped, opts.lang), regions: stripped, code, state: {}, prevCode: baseEntry.code, prevState: cloneLiveState(preState), prevRegions: stripTuple(baseEntry.regions) });
-          emit({ phase: "ready", armed: false, crossMode: false, loopsDetached: false, regions: stripped, streamingCode: "", liveState: {}, patchedSymbols: new Set(), pulseKey: st.pulseKey + 1, rehydrateKey: st.rehydrateKey + 1, error: null });
-        } else addEntry(code, stripped, "ready", null, keepCrossStep2);
+          emit({ phase, armed: false, crossMode: false, loopsDetached: false, regions: stripped, streamingCode: "", liveState: {}, patchedSymbols: new Set(), pulseKey: st.pulseKey + 1, rehydrateKey: st.rehydrateKey + 1, error: null });
+        } else addEntry(code, stripped, phase, null, keepCrossStep2);
         return stripImg(captured);
       }
       if (baseEntry) {

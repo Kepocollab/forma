@@ -69,6 +69,11 @@
 .gt-menu-list { min-width: 248px; max-width: 100%; }
 .gt-menu-list .fs-menu-page { display: flex; flex-direction: column; gap: 2px; }
 .gt-item { gap: 12px; min-height: 44px; font-weight: 520; }
+.gt-menu-list.forma-roving-host .fs-item.gt-item[aria-expanded="true"],
+.gt-menu-list.forma-roving-host .fs-item.gt-item[aria-expanded="true"]:enabled:hover {
+  background-color: var(--surface-alt);
+  font-weight: 520;
+}
 .gt-item-icon { display: grid; place-items: center; width: 22px; height: 22px; flex: none; }
 .gt-item-label { flex: none; }
 .gt-item-sub {
@@ -78,6 +83,16 @@
 }
 .gt-item-sub[data-on] { color: var(--fg); opacity: 0.88; font-weight: 560; }
 .gt-item .gt-item-sub[data-on]::before { display: none; }
+.gt-item-arrow {
+  flex: none;
+  margin-left: -4px;
+  color: var(--fg-muted);
+  transition: transform 200ms var(--ease-morph), color 200ms var(--ease-morph);
+}
+.gt-item[aria-expanded="true"] .gt-item-arrow {
+  transform: rotate(180deg);
+  color: var(--fg);
+}
 
 /* Smooth 120 Hz grid accordion for each drawer: animates both open and close. */
 .gt-drawer-wrap {
@@ -118,22 +133,13 @@
   font-family: var(--font-sans); font-variant-numeric: tabular-nums; font-size: 12px; line-height: 1.3; color: var(--fg-muted);
 }
 
-/* Smooth GPU view swap + height morph inside GitHub/Git drawers (backwards keeps crisp 1:1 Retina vectors at rest). */
+/* Smooth GPU view swap inside GitHub/Git drawers (backwards keeps crisp 1:1 Retina vectors at rest). */
 .gt-anim-panel { overflow: hidden; }
 .gt-view-swap { animation: gt-view-in 240ms var(--ease-morph, cubic-bezier(0.22, 1, 0.36, 1)) backwards; }
 @keyframes gt-view-in {
   from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.985); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
-.gt-sub-drawer {
-  display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden;
-  transition: grid-template-rows 220ms var(--ease-morph, cubic-bezier(0.22, 1, 0.36, 1)), opacity 180ms var(--ease-morph, cubic-bezier(0.22, 1, 0.36, 1)), visibility 0ms linear 220ms;
-}
-.gt-sub-drawer[data-open="true"] {
-  grid-template-rows: 1fr; opacity: 1; visibility: visible;
-  transition: grid-template-rows 220ms var(--ease-morph, cubic-bezier(0.22, 1, 0.36, 1)), opacity 200ms var(--ease-morph, cubic-bezier(0.22, 1, 0.36, 1)), visibility 0ms;
-}
-.gt-sub-inner { overflow: hidden; min-height: 0; }
 .gt-git-actions {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding-top: 8px; border-top: 1px solid var(--line);
@@ -175,8 +181,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .gt-trigger, .gt-trigger .gt-icon-monid, .gt-trigger .gt-icon-git, .gt-trigger .gt-icon-github,
-  .gt-action-btn, .gt-repo-row { animation: none; transition: none; }
-  .gt-drawer-wrap, .gt-drawer-wrap[data-open="true"], .gt-sub-drawer, .gt-sub-drawer[data-open="true"] { transition: none; }
+  .gt-item-arrow, .gt-action-btn, .gt-repo-row { animation: none; transition: none; }
+  .gt-drawer-wrap, .gt-drawer-wrap[data-open="true"] { transition: none; }
   .gt-view-swap { animation: none; }
   .gt-trigger:enabled:not([aria-expanded="true"]):hover,
   .gt-trigger:enabled:active,

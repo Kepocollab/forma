@@ -4,16 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import { z } from "zod";
 import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-argent.css";
-import {
-  UNITS,
-  type ScaleItemData,
-  computeScaleVerdict,
-  formatPerUnit,
-  parseScaleItem,
-  parseScalePaste,
-} from "./argentLogic";
+import { type ScaleItemData, computeScaleVerdict, formatPerUnit, parseScaleItem, parseScalePaste } from "./argentLogic";
 import { useArgentToolState } from "./argentShared";
 import { validateScaleState } from "./argentState";
+import { UnitPickerPopup } from "./UnitPickerPopup";
 import { OutilFrame } from "../cadre/OutilFrame";
 import { CURRENCY_SYMBOL, clamp, detectCurrency, num, parseNum, pop, prefersReduced } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
@@ -62,10 +56,7 @@ export const UnitPriceScale = defineComponent({
     const [model, commit] = useArgentToolState(TOOL_ID, propsSig, field, readOnly, validateScaleState, fallback);
     const [drafts, setDrafts] = useState<Partial<Record<"a:p" | "a:q" | "b:p" | "b:q", string>>>({});
 
-    const { pa, pb, verdict } = useMemo(
-      () => computeScaleVerdict(model.a, model.b, lang),
-      [model.a, model.b, lang],
-    );
+    const { pa, pb, verdict } = useMemo(() => computeScaleVerdict(model.a, model.b, lang), [model.a, model.b, lang]);
     const isIncompatible = Boolean(pa && pb && pa.base !== pb.base);
 
     const rootRef = useRef<HTMLDivElement | null>(null);
@@ -84,7 +75,7 @@ export const UnitPriceScale = defineComponent({
       if (typeof window === "undefined") return;
       const onDown = (e: PointerEvent) => {
         const target = e.target instanceof Element ? e.target : null;
-        if (!target?.closest(".bl-tag, .outil-ctx-menu")) clearSelection();
+        if (!target?.closest(".bl-tag, .outil-ctx-menu, .fs-popup")) clearSelection();
       };
       window.addEventListener("pointerdown", onDown, true);
       return () => window.removeEventListener("pointerdown", onDown, true);
@@ -130,16 +121,9 @@ export const UnitPriceScale = defineComponent({
     }, [readOnly, selection, model, commit]);
 
     return (
-      <OutilFrame
-        toolId={TOOL_ID}
-        title={fr ? "Prix au kilo" : "Unit price"}
-        ink="prussian"
+      <OutilFrame toolId={TOOL_ID} title={fr ? "Prix au kilo" : "Unit price"} ink="prussian"
         collapsedLabel={verdict.winner ? `${verdict.winner.toUpperCase()} −${verdict.diffPct} %` : (fr ? "Balance" : "Scale")}
-        selectedText={selectedText}
-        canPaste={canPaste}
-        onPasteText={onPasteText}
-        onSignature={onSignature}
-      >
+        selectedText={selectedText} canPaste={canPaste} onPasteText={onPasteText} onSignature={onSignature}>
         <div ref={rootRef} className="obj paper bl">
           <svg className="bl-svg" viewBox="0 0 380 112" aria-hidden="true">
             <path className="bl-post" d="M190 28V100M160 104H220" data-sk="" />
@@ -166,51 +150,35 @@ export const UnitPriceScale = defineComponent({
               const qKey = `${k}:q` as const;
               const pStr = drafts[pKey] ?? (item.price > 0 ? num(item.price, 2, lang) : "");
               const qStr = drafts[qKey] ?? (item.qty > 0 ? num(item.qty, 2, lang) : "");
+              const isWin = verdict.winner === k;
               return (
-                <div
-                  key={k}
-                  className={`bl-tag${verdict.winner === k ? " is-win" : ""}`}
-                  data-k={k}
+                <div key={k} className={`bl-tag${isWin ? " is-win" : ""}`} data-k={k}
                   data-selected={selection.isSelected(k) ? "true" : undefined}
                   onClick={(e) => {
                     if ((e.target as HTMLElement).closest("input, button, label")) return;
                     selection.toggleSelect(k, { ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey });
-                  }}
-                >
+                  }}>
                   <div className="bl-tag-h">
-                    <button
-                      type="button"
-                      className="bl-letter"
-                      aria-pressed={selection.isSelected(k)}
+                    <button type="button" className="bl-letter" aria-pressed={selection.isSelected(k)}
                       aria-label={fr ? `Sélectionner ${k.toUpperCase()}` : `Select ${k.toUpperCase()}`}
                       onClick={(e) => {
                         pop(e.currentTarget, 0.9);
                         selection.toggleSelect(k, { ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey });
-                      }}
-                    >
+                      }}>
                       {k.toUpperCase()}
                     </button>
                     <span className="bl-name-wrap">
-                      <input
-                        className="bl-name"
-                        disabled={readOnly}
-                        value={item.name}
-                        maxLength={22}
+                      <input className="bl-name" disabled={readOnly} value={item.name} maxLength={22}
                         aria-label={`${fr ? "Produit" : "Product"} ${k.toUpperCase()}`}
                         onChange={(e) => commit({ ...model, [k]: { ...item, name: e.target.value } })}
-                        onKeyDown={blurOnEnterEsc}
-                      />
+                        onKeyDown={blurOnEnterEsc} />
                     </span>
                   </div>
                   <div className="bl-fields" style={{ gap: 3, margin: "5px 0 4px" }}>
                     <label style={{ gap: 2 }}>
                       {leadingSym ? <span>{sym}</span> : null}
-                      <input
-                        className="num bl-price"
-                        style={{ width: 40, textAlign: leadingSym ? "left" : "right" }}
-                        inputMode="decimal"
-                        disabled={readOnly}
-                        value={pStr}
+                      <input className="num bl-price" style={{ width: 40, textAlign: leadingSym ? "left" : "right" }}
+                        inputMode="decimal" disabled={readOnly} value={pStr}
                         aria-label={`${fr ? "Prix" : "Price"} ${k.toUpperCase()}`}
                         onChange={(e) => {
                           const raw = e.target.value;
@@ -219,18 +187,12 @@ export const UnitPriceScale = defineComponent({
                           commit({ ...model, [k]: { ...item, price: parsed > 0 ? parsed : 0 } });
                         }}
                         onBlur={() => setDrafts((d) => ({ ...d, [pKey]: undefined }))}
-                        onKeyDown={blurOnEnterEsc}
-                      />
+                        onKeyDown={blurOnEnterEsc} />
                       {!leadingSym ? <span>{sym}</span> : null}
                     </label>
                     <span className="bl-sep">{fr ? "pour" : "for"}</span>
                     <label>
-                      <input
-                        className="num bl-q"
-                        style={{ width: 36 }}
-                        inputMode="decimal"
-                        disabled={readOnly}
-                        value={qStr}
+                      <input className="num bl-q" style={{ width: 36 }} inputMode="decimal" disabled={readOnly} value={qStr}
                         aria-label={`${fr ? "Quantité" : "Quantity"} ${k.toUpperCase()}`}
                         onChange={(e) => {
                           const raw = e.target.value;
@@ -239,44 +201,22 @@ export const UnitPriceScale = defineComponent({
                           commit({ ...model, [k]: { ...item, qty: parsed > 0 ? parsed : 0 } });
                         }}
                         onBlur={() => setDrafts((d) => ({ ...d, [qKey]: undefined }))}
-                        onKeyDown={blurOnEnterEsc}
-                      />
+                        onKeyDown={blurOnEnterEsc} />
                     </label>
-                    <button
-                      type="button"
-                      className="chip bl-unit"
-                      disabled={readOnly}
-                      data-u={item.unit}
-                      aria-label={`${fr ? "Changer l'unité" : "Change unit"} (${item.unit === "pièce" && !fr ? "unit" : item.unit})`}
-                      style={{ minWidth: 38, gap: 2, paddingInline: 6 }}
-                      onClick={(e) => {
-                        const nextUnit = UNITS[(UNITS.indexOf(item.unit) + 1) % UNITS.length] ?? "g";
-                        pop(e.currentTarget, 0.9);
-                        commit({ ...model, [k]: { ...item, unit: nextUnit } });
-                      }}
-                    >
-                      <span>{item.unit === "pièce" && !fr ? "unit" : item.unit}</span>
-                      {!readOnly ? <span aria-hidden="true" style={{ fontSize: 12, lineHeight: 1, opacity: 0.72 }}>▾</span> : null}
-                    </button>
+                    <UnitPickerPopup value={item.unit} lang={lang} disabled={readOnly}
+                      onSelect={(nextUnit) => commit({ ...model, [k]: { ...item, unit: nextUnit } })} />
                   </div>
                   <div className="bl-per">
-                    <b className="num" data-ink="">
-                      <LiquidTime text={k === "a" ? perAText : perBText} running={false} done={false} />
-                    </b>
-                    <span className="bl-win">{fr ? "le moins cher" : "best value"}</span>
+                    <b className="num" data-ink=""><LiquidTime text={k === "a" ? perAText : perBText} running={false} done={false} /></b>
+                    <span className="bl-win" aria-hidden={isWin ? undefined : true}>{fr ? "le moins cher" : "best value"}</span>
                   </div>
                 </div>
               );
             })}
           </div>
 
-          <div
-            className="bl-verdict"
-            data-ink=""
-            data-error={isIncompatible ? "true" : undefined}
-            role={isIncompatible ? "alert" : undefined}
-            style={isIncompatible ? { color: "var(--verm)" } : undefined}
-          >
+          <div className="bl-verdict" data-ink="" data-error={isIncompatible ? "true" : undefined}
+            role={isIncompatible ? "alert" : undefined} style={isIncompatible ? { color: "var(--verm)" } : undefined}>
             {verdict.text}
           </div>
         </div>

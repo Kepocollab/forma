@@ -51,7 +51,7 @@ export function WeightedSpotlight() {
     >
       <button
         type="button"
-        className="matrix-details-toggle forma-focus-glow"
+        className="matrix-details-toggle forma-press forma-focus-glow"
         data-testid="matrix-details-toggle"
         aria-expanded={detailsOpen}
         aria-controls={panelId}

@@ -6,7 +6,7 @@ use tauri::App;
 use crate::overlay;
 
 pub fn build(app: &App) -> tauri::Result<()> {
-    let open_app = MenuItemBuilder::with_id("forma-app", "Open Forma").build(app)?;
+    let open_app = MenuItemBuilder::with_id("forma-app", "Open TRAIT").build(app)?;
     let real_desktop = MenuItemBuilder::with_id("forma-real", "Real Desktop").build(app)?;
     let quit = MenuItemBuilder::with_id("forma-quit", "Quit").build(app)?;
     let menu = MenuBuilder::new(app)
@@ -15,7 +15,7 @@ pub fn build(app: &App) -> tauri::Result<()> {
 
     let mut builder = TrayIconBuilder::with_id("forma-tray")
         .menu(&menu)
-        .tooltip("Forma")
+        .tooltip("TRAIT")
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "forma-app" => overlay::show_app(app),

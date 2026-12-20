@@ -1,11 +1,12 @@
-/* Canonical single-source-of-truth catalog for all 36 Trait-drawn OpenUI tools. */
+/* Canonical single-source-of-truth catalog for all 38 Trait-drawn OpenUI tools. */
 import { ALL_OUTIL_IDS, OUTIL_META, type OutilId } from "./outilsCatalog";
 import { ALL_GIT_OUTIL_IDS, GIT_OUTIL_META, type GitOutilId } from "./gitOutilsIntent";
 import { ALL_WORKSPACE_IDS, WORKSPACE_META, type WorkspaceToolId } from "./workspaceIntent";
 import { ALL_MONID_IDS, MONID_META, type MonidToolId } from "./monidIntent";
+import { ALL_SYSTEM_IDS, SYSTEM_META, type SystemToolId } from "./systemOutilsIntent";
 
-export type DrawableToolId = OutilId | GitOutilId | WorkspaceToolId | MonidToolId;
-export type ToolFamily = "temps" | "argent" | "maison" | "vivant" | "git" | "github" | "workspace" | "monid";
+export type DrawableToolId = OutilId | GitOutilId | WorkspaceToolId | MonidToolId | SystemToolId;
+export type ToolFamily = "temps" | "argent" | "maison" | "vivant" | "git" | "github" | "workspace" | "monid" | "system";
 export type ToolInk = "amber" | "prussian" | "terra" | "forest" | "verm";
 
 export interface ToolCatalogEntry {
@@ -173,10 +174,18 @@ const GUIDES: Readonly<Record<DrawableToolId, ToolGuide>> = {
     whenToUse: "Live web & news watch: market, company or tech news, media coverage.",
     notWhen: "Product price comparison or social video trends.",
   },
+  "sys-monitor": {
+    whenToUse: "RAM/CPU/GPU monitor, slow/lagging Mac or PC, loud fans, /boost, heavy processes.",
+    notWhen: "Disk storage full, cache cleanup, hardware buying reviews, or OS shutdown.",
+  },
+  "disk-map": {
+    whenToUse: "Disk/SSD full, out of storage space, large files, /disk, dev caches cleanup.",
+    notWhen: "RAM/CPU lag, Google Drive cloud files, or deleting personal documents.",
+  },
 };
 
 const FAMILY_ORDER: readonly ToolFamily[] = [
-  "temps", "argent", "maison", "vivant", "git", "github", "workspace", "monid",
+  "temps", "argent", "maison", "vivant", "git", "github", "workspace", "monid", "system",
 ];
 
 const dailyEntries: readonly ToolCatalogEntry[] = ALL_OUTIL_IDS.map((id) => {
@@ -230,26 +239,17 @@ const workspaceEntries: readonly ToolCatalogEntry[] = ALL_WORKSPACE_IDS.map((id)
 });
 
 const monidEntries: readonly ToolCatalogEntry[] = ALL_MONID_IDS.map((id) => {
-  const meta = MONID_META[id];
-  return {
-    id,
-    component: meta.component,
-    family: "monid",
-    ink: meta.ink,
-    titleFr: meta.titleFr,
-    titleEn: meta.titleEn,
-    stateVar: meta.stateVar,
-    requiresConnector: "monid",
-    ...GUIDES[id],
-  };
+  const m = MONID_META[id];
+  return { id, component: m.component, family: "monid", ink: m.ink, titleFr: m.titleFr, titleEn: m.titleEn, stateVar: m.stateVar, requiresConnector: "monid", ...GUIDES[id] };
+});
+const systemEntries: readonly ToolCatalogEntry[] = ALL_SYSTEM_IDS.map((id) => {
+  const m = SYSTEM_META[id];
+  return { id, component: m.component, family: "system", ink: m.ink, titleFr: m.titleFr, titleEn: m.titleEn, stateVar: m.stateVar, ...GUIDES[id] };
 });
 
-/** All 36 drawable tools in deterministic family order. */
+/** All 38 drawable tools in deterministic family order. */
 export const TOOL_CATALOG: readonly ToolCatalogEntry[] = [
-  ...dailyEntries,
-  ...gitEntries,
-  ...workspaceEntries,
-  ...monidEntries,
+  ...dailyEntries, ...gitEntries, ...workspaceEntries, ...monidEntries, ...systemEntries,
 ];
 
 function indexCatalog(entries: readonly ToolCatalogEntry[]): Readonly<Record<DrawableToolId, ToolCatalogEntry>> {

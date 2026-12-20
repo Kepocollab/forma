@@ -1,5 +1,5 @@
 /** Desktop shortcuts: click selects, Ctrl/⌘ adds, drag moves freely, double-click or Enter opens. */
-import { useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { DESKTOP_FILE_MIME } from "./desktopTools";
 
 export interface DesktopIconItem {
@@ -51,6 +51,11 @@ export interface DesktopIconsProps {
 const TRASH_SELECTOR = '[data-testid="desktop-icon-trash"]';
 const ORB_SELECTOR = '[data-testid="desktop-companion-orb"]';
 
+function isReducedMotion(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function"
+    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 function hitTest(selector: string, x: number, y: number): boolean {
   const rect = document.querySelector(selector)?.getBoundingClientRect();
   return Boolean(rect && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom);
@@ -68,10 +73,70 @@ export function DesktopIcons({ items, selected, label, onSelect, onDropFileToTra
   const pointer = useRef(false);
   const draggedRef = useRef(false);
   const clickStateRef = useRef<IconClickState>({ lastTap: null, lastRunAt: 0 });
+  const listRef = useRef<HTMLDivElement>(null);
+  const prevRectsRef = useRef<Map<string, DOMRect>>(new Map());
+  const prevIdsRef = useRef<string | null>(null);
+  const flipAnimsRef = useRef<Animation[]>([]);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
   const [offsets, setOffsets] = useState<Record<string, { x: number; y: number }>>({});
+  const offsetsRef = useRef(offsets);
+  offsetsRef.current = offsets;
+  const itemIdsKey = items.map((item) => item.id).join("|");
+
+  useEffect(() => () => {
+    dragCleanupRef.current?.();
+    for (const anim of flipAnimsRef.current) anim.cancel();
+    flipAnimsRef.current = [];
+  }, []);
+
+  useLayoutEffect(() => {
+    const host = listRef.current;
+    if (!host) return;
+    for (const anim of flipAnimsRef.current) anim.cancel();
+    flipAnimsRef.current = [];
+    const listChanged = prevIdsRef.current !== null && prevIdsRef.current !== itemIdsKey;
+    const prevRects = prevRectsRef.current;
+    const nextRects = new Map<string, DOMRect>();
+    const reduced = isReducedMotion();
+    for (const el of host.querySelectorAll<HTMLElement>(".wd-icon[data-id]")) {
+      const id = el.dataset.id;
+      if (!id) continue;
+      const rect = el.getBoundingClientRect();
+      nextRects.set(id, rect);
+      if (!listChanged || reduced || typeof el.animate !== "function") continue;
+      const pos = offsetsRef.current[id];
+      const bx = pos ? pos.x : 0;
+      const by = pos ? pos.y : 0;
+      const prev = prevRects.get(id);
+      if (!prev) {
+        flipAnimsRef.current.push(el.animate(
+          [
+            { opacity: 0, transform: `translate3d(${bx.toFixed(1)}px, ${(by + 6).toFixed(1)}px, 0) scale(0.95)` },
+            { opacity: 1, transform: `translate3d(${bx.toFixed(1)}px, ${by.toFixed(1)}px, 0) scale(1)` },
+          ],
+          { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+        ));
+      } else {
+        const dx = prev.left - rect.left;
+        const dy = prev.top - rect.top;
+        if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1) {
+          flipAnimsRef.current.push(el.animate(
+            [
+              { transform: `translate3d(${(bx + dx).toFixed(1)}px, ${(by + dy).toFixed(1)}px, 0)` },
+              { transform: `translate3d(${bx.toFixed(1)}px, ${by.toFixed(1)}px, 0)` },
+            ],
+            { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+          ));
+        }
+      }
+    }
+    prevRectsRef.current = nextRects;
+    prevIdsRef.current = itemIdsKey;
+  }, [itemIdsKey]);
 
   const startDrag = (item: DesktopIconItem, e: ReactPointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
+    dragCleanupRef.current?.();
     pointer.current = true;
     draggedRef.current = false;
     const id = item.id;
@@ -82,30 +147,50 @@ export function DesktopIcons({ items, selected, label, onSelect, onDropFileToTra
     const baseTransform = saved ? `translate3d(${base.x.toFixed(1)}px, ${base.y.toFixed(1)}px, 0)` : "";
     let moved = false;
     let curX = base.x, curY = base.y;
-    const onMove = (ev: PointerEvent) => {
-      const dx = ev.clientX - startX, dy = ev.clientY - startY;
-      if (!moved && Math.hypot(dx, dy) < 8) return;
-      if (!moved) { moved = true; draggedRef.current = true; btn.style.zIndex = "12"; }
-      curX = base.x + dx; curY = base.y + dy;
+    let raf = 0;
+    const applyTransform = () => {
+      raf = 0;
       btn.style.transform = `translate3d(${curX.toFixed(1)}px, ${curY.toFixed(1)}px, 0)`;
     };
-    const finish = (ev: PointerEvent | null) => {
+    const cleanup = () => {
+      if (raf) { window.cancelAnimationFrame(raf); raf = 0; }
       btn.style.zIndex = "";
+      btn.removeAttribute("data-dragging");
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("blur", onCancel);
+      if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null;
+    };
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX, dy = ev.clientY - startY;
+      if (!moved && Math.hypot(dx, dy) < 8) return;
+      if (!moved) {
+        moved = true;
+        draggedRef.current = true;
+        btn.style.zIndex = "12";
+        btn.setAttribute("data-dragging", "true");
+      }
+      curX = base.x + dx; curY = base.y + dy;
+      if (!raf) raf = window.requestAnimationFrame(applyTransform);
+    };
+    const finish = (ev: PointerEvent | null) => {
+      cleanup();
       if (!moved) return;
       if (ev && item.fileId) {
         if (hitTest(TRASH_SELECTOR, ev.clientX, ev.clientY)) { btn.style.transform = baseTransform; onDropFileToTrash?.(item.fileId); return; }
         if (hitTest(ORB_SELECTOR, ev.clientX, ev.clientY)) { btn.style.transform = baseTransform; onDropFileToAvatar?.(item.fileId); return; }
       }
+      btn.style.transform = `translate3d(${curX.toFixed(1)}px, ${curY.toFixed(1)}px, 0)`;
       setOffsets((prev) => ({ ...prev, [id]: { x: curX, y: curY } }));
     };
     const onUp = (ev: PointerEvent) => finish(ev);
     const onCancel = () => finish(null);
+    dragCleanupRef.current = cleanup;
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("blur", onCancel);
   };
 
   const onTrashDragOver = (e: ReactDragEvent<HTMLButtonElement>) => {
@@ -121,14 +206,13 @@ export function DesktopIcons({ items, selected, label, onSelect, onDropFileToTra
   };
 
   return (
-    <div className="wd-icons" role="listbox" aria-label={label} aria-multiselectable="true">
-      {items.map((item, index) => {
+    <div ref={listRef} className="wd-icons" role="listbox" aria-label={label} aria-multiselectable="true">
+      {items.map((item) => {
         const on = selected.has(item.id);
         const pos = offsets[item.id];
-        const style: CSSProperties = {
-          "--i": index,
-          ...(pos ? { transform: `translate3d(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px, 0)` } : {}),
-        } as CSSProperties;
+        const style: CSSProperties | undefined = pos
+          ? { transform: `translate3d(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px, 0)` }
+          : undefined;
         return (
           <button
             key={item.id}

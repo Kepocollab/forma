@@ -1,6 +1,5 @@
 /* Forma · Monid atelier — vague héros, fiche produit, fiche index (épuré, encre seule). */
-:root { --mnd-muted: #565047; }
-:root.dark, [data-theme="dark"] { --mnd-muted: #C6C0B4; }
+:root { --mnd-muted: var(--fg-muted); }
 
 /* ───────── 00 · Surfaces, focus encre & sélection ───────── */
 .obj.mnd-trend, .obj.mnd-review, .obj.mnd-sheet {
@@ -31,7 +30,7 @@
 }
 .mnd-delta {
   flex: none; display: inline-flex; align-items: baseline; color: var(--ink);
-  font: 600 24px/1 var(--font-editorial); font-variant-numeric: tabular-nums;
+  font: 600 24px/1 var(--font-sans); letter-spacing: -.03em; font-variant-numeric: tabular-nums;
 }
 .mnd-chart-wrap {
   position: relative; margin: 10px 0; width: 100%; aspect-ratio: 408 / 104; max-height: 104px;
@@ -106,25 +105,30 @@
 .mnd-xpost {
   flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px;
   border-radius: 9px; background: var(--chip); color: var(--fg); text-decoration: none;
-  box-shadow: inset 0 0 0 1px var(--line);
-  transition: transform 200ms var(--ease-settle), background-color 180ms var(--ease-tactile);
+  border: 1px solid var(--line);
+  transition: transform 200ms var(--ease-settle), background-color 180ms var(--ease-tactile), border-color 180ms var(--ease-tactile);
 }
 .mnd-xpost-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--mnd-muted); }
 .mnd-xpost-author { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mnd-xpost-mark { flex: none; font-size: 12px; font-weight: 700; opacity: 0.85; }
 .mnd-xpost-text { font-size: 12px; line-height: 1.3; color: var(--fg); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .mnd-xpost:active { transform: scale(0.98); }
-.mnd-vid[data-tone="0"] { background: radial-gradient(120% 95% at 20% 15%, #3A4A78, #1A2038 52%, #0C0E18); }
-.mnd-vid[data-tone="1"] { background: radial-gradient(120% 95% at 80% 15%, #6A3A52, #2A1A2A 52%, #100C14); }
-.mnd-vid[data-tone="2"] { background: radial-gradient(120% 95% at 25% 85%, #2C5A58, #13282E 52%, #0A1217); }
-.mnd-vid[data-tone="3"] { background: radial-gradient(120% 95% at 75% 80%, #6E5330, #2A2118 52%, #110E0B); }
+.mnd-vid::after {
+  content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px var(--ink); opacity: 0; pointer-events: none;
+  transition: opacity 180ms var(--ease-tactile);
+}
+.mnd-vid[data-tone="0"] { background: radial-gradient(120% 95% at 20% 15%, color-mix(in srgb, var(--prussian) 42%, var(--surface)), color-mix(in srgb, var(--prussian) 18%, var(--surface)) 58%, color-mix(in srgb, var(--fg) 8%, var(--surface))); }
+.mnd-vid[data-tone="1"] { background: radial-gradient(120% 95% at 80% 15%, color-mix(in srgb, var(--terra) 42%, var(--surface)), color-mix(in srgb, var(--terra) 18%, var(--surface)) 58%, color-mix(in srgb, var(--fg) 8%, var(--surface))); }
+.mnd-vid[data-tone="2"] { background: radial-gradient(120% 95% at 25% 85%, color-mix(in srgb, var(--forest) 42%, var(--surface)), color-mix(in srgb, var(--forest) 18%, var(--surface)) 58%, color-mix(in srgb, var(--fg) 8%, var(--surface))); }
+.mnd-vid[data-tone="3"] { background: radial-gradient(120% 95% at 75% 80%, color-mix(in srgb, var(--amber) 42%, var(--surface)), color-mix(in srgb, var(--amber) 18%, var(--surface)) 58%, color-mix(in srgb, var(--fg) 8%, var(--surface))); }
 .mnd-vid-thumb {
   position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%;
   object-fit: cover; object-position: center;
 }
 .mnd-vid-play {
   position: relative; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 999px;
-  background: rgba(12, 12, 16, 0.52); color: #FFFDF8; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+  background: rgba(24, 22, 19, 0.62); color: var(--forma-ink); box-shadow: inset 0 0 0 1px var(--rim-top);
   transition: transform 220ms var(--ease-settle), background-color 180ms var(--ease-tactile);
 }
 .mnd-vid-play svg { display: block; margin-left: 1px; fill: currentColor; }
@@ -152,7 +156,7 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .mnd-prod-score-row { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-variant-numeric: tabular-nums; }
-.mnd-prod-score { font: 600 28px/1 var(--font-editorial); letter-spacing: -.03em; color: var(--ink); }
+.mnd-prod-score { font: 600 28px/1 var(--font-sans); letter-spacing: -.035em; font-variant-numeric: tabular-nums; color: var(--ink); }
 .mnd-prod-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--mnd-muted); }
 .mnd-prod-pills { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
 .mnd-prod-line { display: flex; align-items: center; gap: 5px; font-size: 12px; line-height: 1.25; color: var(--fg); min-width: 0; }
@@ -184,7 +188,7 @@
 .mnd-sheet-title {
   margin: 0; font: 600 19px/1.2 var(--font-editorial); color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.mnd-hero-stat { flex: none; font: 600 26px/1 var(--font-editorial); letter-spacing: -.025em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.mnd-hero-stat { flex: none; font: 600 26px/1 var(--font-sans); letter-spacing: -.03em; color: var(--ink); font-variant-numeric: tabular-nums; }
 .mnd-rule {
   height: 1px; width: 100%; margin: 12px 0 8px; border: 0; background: var(--line-strong);
   transform-origin: left center; animation: mnd-rule-draw 420ms var(--ease-settle) both;
@@ -223,8 +227,8 @@ a.mnd-fact:active { transform: scale(0.985); }
 }
 :root.dark .mnd-area, [data-theme="dark"] .mnd-area { fill: color-mix(in srgb, var(--ink) 22%, transparent); }
 :root.dark .mnd-site-fallback, [data-theme="dark"] .mnd-site-fallback { color: var(--ink); }
-:root.dark .mnd-sign-pro, [data-theme="dark"] .mnd-sign-pro { color: var(--forest, var(--ink-teal, #57B894)); }
-:root.dark .mnd-sign-con, [data-theme="dark"] .mnd-sign-con { color: var(--verm, var(--ink-coral, #E87478)); }
+:root.dark .mnd-sign-pro, [data-theme="dark"] .mnd-sign-pro { color: var(--forest, var(--positive)); }
+:root.dark .mnd-sign-con, [data-theme="dark"] .mnd-sign-con { color: var(--verm, var(--prism-warm)); }
 :root.dark .mnd-seg-btn, [data-theme="dark"] .mnd-seg-btn { color: var(--fg); opacity: 0.78; }
 :root.dark .mnd-seg-btn[aria-pressed="true"], [data-theme="dark"] .mnd-seg-btn[aria-pressed="true"],
 :root.dark .mnd-seg-btn.is-active, [data-theme="dark"] .mnd-seg-btn.is-active {
@@ -234,21 +238,19 @@ a.mnd-fact:active { transform: scale(0.985); }
 @media (hover: hover) {
   :root.dark .mnd-seg-btn:hover, [data-theme="dark"] .mnd-seg-btn:hover { opacity: 1; }
   .mnd-offer:hover .mnd-offer-arrow { color: var(--fg); }
-  .mnd-xpost:hover { background: var(--chip-hover); box-shadow: inset 0 0 0 1px var(--ink); transform: translateY(-1px); }
-  .mnd-vid:hover { box-shadow: 0 0 0 1.5px var(--ink), 0 4px 10px rgba(0, 0, 0, 0.22); }
-  .mnd-vid:hover .mnd-vid-play { background: rgba(12, 12, 16, 0.68); }
+  .mnd-xpost:hover { background: var(--chip-hover); border-color: var(--ink); transform: translateY(-1px); }
+  .mnd-vid:hover::after { opacity: 1; }
+  .mnd-vid:hover .mnd-vid-play { background: rgba(24, 22, 19, 0.78); }
 }
 .mnd-vid:active { transform: scale(0.96); transition-duration: 85ms; }
 @media (max-width: 639px), (pointer: coarse) {
   .mnd-title, .mnd-seg-btn, .mnd-t3-row, .mnd-xpost, .mnd-vid, .mnd-offer, a.mnd-fact { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mnd-rule, .mnd-title, .mnd-scrub-layer, .mnd-seg-btn, .mnd-seg .forma-roving-pill,
-  .mnd-top3 .forma-roving-pill, .mnd-t3-row, .mnd-vids-reveal, .mnd-vid, .mnd-vid-play, .mnd-xpost,
-  .mnd-prod-frame, .mnd-prod-img, .mnd-offers .forma-roving-pill, .mnd-offer, .mnd-offer-arrow,
-  .mnd-facts .forma-roving-pill, .mnd-fact, a.mnd-fact {
+  .obj[class*="mnd-"], .obj[class*="mnd-"] *, .obj[class*="mnd-"] *::before, .obj[class*="mnd-"] *::after {
     animation: none !important; transition: none !important;
   }
+  .obj[class*="mnd-"] :active { transform: none !important; }
 }
 @media (max-width: 360px) {
   .obj.mnd-trend { padding: 14px 14px 12px; }

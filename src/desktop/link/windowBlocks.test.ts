@@ -1,5 +1,6 @@
-import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
+import { parseSync } from "vite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { DesktopFileNode } from "../desktopTypes";
 import { buildExplorerLinkSummary } from "../explorerLink";
@@ -7,22 +8,11 @@ import { createInitialFs } from "../explorerFs";
 import { collectBlocks, reveal } from "./windowBlocks";
 
 interface Rect { left: number; top: number; right: number; bottom: number; width: number; height: number }
-interface FakeStyle {
-  display: string; visibility: string; opacity?: string;
-  clip?: string; clipPath?: string; fontSize?: string; color?: string;
-  textIndent?: string; overflow?: string; overflowX?: string; overflowY?: string;
-}
+interface FakeStyle { display: string; visibility: string; opacity?: string; clip?: string; clipPath?: string; fontSize?: string; color?: string; textIndent?: string; overflow?: string; overflowX?: string; overflowY?: string }
 interface WalkerFilter { acceptNode(node: WalkerNode): number }
-interface FakeDocument {
-  createTreeWalker(root: FakeEl, what: number, filter: WalkerFilter): { nextNode(): WalkerNode | null };
-  querySelector(selector: string): FakeEl | null;
-}
+interface FakeDocument { createTreeWalker(root: FakeEl, what: number, filter: WalkerFilter): { nextNode(): WalkerNode | null }; querySelector(selector: string): FakeEl | null }
 
-class FakeText {
-  readonly nodeType = 3;
-  parentElement: FakeEl | null = null;
-  constructor(readonly textContent: string) {}
-}
+class FakeText { readonly nodeType = 3; parentElement: FakeEl | null = null; constructor(readonly textContent: string) {} }
 
 function makeWalker(root: FakeEl, filter: WalkerFilter): { nextNode(): WalkerNode | null } {
   const queue: WalkerNode[] = [];
@@ -40,34 +30,16 @@ function makeWalker(root: FakeEl, filter: WalkerFilter): { nextNode(): WalkerNod
 }
 
 class FakeEl {
-  readonly nodeType = 1;
-  parentElement: FakeEl | null = null;
-  readonly children: WalkerNode[] = [];
-  readonly ownerDocument: FakeDocument;
-  value = "";
-  scrollHeight = 0;
-  clientHeight = 0;
-  scrolled: Array<{ top: number; behavior: string }> = [];
-  style: FakeStyle;
-  private readonly rect: Rect;
-  constructor(
-    readonly tagName: string,
-    private readonly attrs: Record<string, string> = {},
-    rect: Partial<Rect> = {},
-    style: Partial<FakeStyle> = {},
-  ) {
+  readonly nodeType = 1; parentElement: FakeEl | null = null; readonly children: WalkerNode[] = [];
+  readonly ownerDocument: FakeDocument; value = ""; scrollHeight = 0; clientHeight = 0;
+  scrolled: Array<{ top: number; behavior: string }> = []; style: FakeStyle; private readonly rect: Rect;
+  constructor(readonly tagName: string, private readonly attrs: Record<string, string> = {}, rect: Partial<Rect> = {}, style: Partial<FakeStyle> = {}) {
     const left = rect.left ?? 10, top = rect.top ?? 20, width = rect.width ?? 120, height = rect.height ?? 24;
     this.rect = { left, top, width, height, right: left + width, bottom: top + height };
     this.style = { display: "block", visibility: "visible", opacity: "1", ...style };
-    this.ownerDocument = {
-      createTreeWalker: (root, _what, filter) => makeWalker(root, filter),
-      querySelector: () => null,
-    };
+    this.ownerDocument = { createTreeWalker: (root, _what, filter) => makeWalker(root, filter), querySelector: () => null };
   }
-  append(...nodes: WalkerNode[]): this {
-    for (const node of nodes) { node.parentElement = this; this.children.push(node); }
-    return this;
-  }
+  append(...nodes: WalkerNode[]): this { for (const node of nodes) { node.parentElement = this; this.children.push(node); } return this; }
   get textContent(): string { return this.children.map((child) => child.textContent).join(""); }
   get firstChild(): WalkerNode | null { return this.children[0] ?? null; }
   getAttribute(name: string): string | null { return Object.hasOwn(this.attrs, name) ? this.attrs[name] ?? null : null; }
@@ -245,35 +217,56 @@ describe("window blocks: real Chrome overlays, privacy and Explorer provider", (
     expect(outer.scrolled[0]?.behavior).toBe("auto");
   });
 
-  it("builds a read-only Explorer summary with items and selected text file excerpt", () => {
-    const nodes = createInitialFs("fr");
-    const snapshot = JSON.stringify(nodes);
-    const summary = buildExplorerLinkSummary(nodes, "documents", "doc-budget", "fr");
+  it("builds a read-only Explorer summary with selected file content placed first before folder items (FR & EN)", () => {
+    const nodesFr = createInitialFs("fr");
+    const snapshot = JSON.stringify(nodesFr);
+    const summary = buildExplorerLinkSummary(nodesFr, "documents", "doc-budget", "fr");
     expect(summary.place).toBe("Ce PC / Documents");
     expect(Object.keys(summary).sort()).toEqual(["place", "text"]);
     expect(summary.text).toContain("Dossier : Ce PC / Documents");
     expect(summary.text).toContain("Contenu de « Budget_Q4.txt »");
-    expect(JSON.stringify(nodes)).toBe(snapshot);
-  });
+    expect(summary.text.indexOf("Contenu de « Budget_Q4.txt »")).toBeLessThan(summary.text.indexOf("Dossier : Ce PC / Documents"));
+    expect(JSON.stringify(nodesFr)).toBe(snapshot);
 
-  it("exposes csv/json content with redaction and never exposes html or secret files", () => {
-    const nodes = createInitialFs("en");
+    const nodesEn = createInitialFs("en");
     const extra: DesktopFileNode = { id: "note-secret", name: "notes.txt", kind: "file", parentId: "documents", ext: "txt", sizeLabel: "1 Ko", modified: "14/12/2026 10:00", content: `api ${SK} ok` };
-    const withExtra = [...nodes, extra];
+    const privFile: DesktopFileNode = { id: "env-priv", name: ".env.local", kind: "file", parentId: "documents", ext: "txt", sizeLabel: "1 Ko", modified: "14/12/2026 10:00", content: "TOP_SECRET_VALUE" };
+    const withExtra = [...nodesEn, extra, privFile];
     const csv = buildExplorerLinkSummary(withExtra, "documents", "doc-budget-csv", "en");
-    expect(csv.text).toContain('Content of "Budget_Q4.csv":');
+    expect(csv.text.startsWith('Content of "Budget_Q4.csv":')).toBe(true);
+    expect(csv.text).toContain("Total,890,905,+15");
+    expect(csv.text.indexOf("Total,890,905,+15")).toBeLessThan(csv.text.indexOf("Folder: This PC / Documents"));
     const secretSummary = buildExplorerLinkSummary(withExtra, "documents", "note-secret", "en");
     expect(secretSummary.text).toContain("[secret masqué]");
     expect(secretSummary.text).not.toContain(SK);
+    const privSummary = buildExplorerLinkSummary(withExtra, "documents", "env-priv", "en");
+    expect(privSummary.text).not.toContain("TOP_SECRET_VALUE");
     const html = buildExplorerLinkSummary(withExtra, "documents", "doc-portfolio", "en");
-    expect(html.text).not.toContain("Carnet de projets");
+    expect(html.text).toContain("Project book");
+    expect(html.text).not.toContain("<script>");
+    const pdf = buildExplorerLinkSummary(withExtra, "downloads", "dl-installer", "en");
+    expect(pdf.text).toContain("TRAIT for Windows 11");
   });
 
-  it("keeps both real Chrome bridge modules syntactically valid", () => {
+  it("marks significant DOM img, svg, and canvas visuals with [Visuel] while skipping tiny icons", () => {
+    const root = new FakeEl("DIV", {}, { left: 0, top: 0, width: 800, height: 600 });
+    const photo = new FakeEl("IMG", { alt: "Casque audio sans fil" }, { left: 20, top: 40, width: 220, height: 160 });
+    const tinyIcon = new FakeEl("IMG", { alt: "Logo" }, { left: 20, top: 10, width: 24, height: 24 });
+    const chartSvg = new FakeEl("SVG", { role: "img", "aria-label": "Budget Q4 chart" }, { left: 260, top: 40, width: 300, height: 180 }).append(new FakeEl("TEXT").append(new FakeText("Axis 100")));
+    const tinySvg = new FakeEl("SVG", {}, { left: 10, top: 10, width: 16, height: 16 }).append(new FakeEl("TITLE").append(new FakeText("Chevron")));
+    const canvas = new FakeEl("CANVAS", { "aria-label": "Monthly spending curve" }, { left: 20, top: 240, width: 280, height: 160 });
+    root.append(photo, tinyIcon, chartSvg, tinySvg, canvas);
+    const read = collectBlocks(root as unknown as Element);
+    expect(read.blocks.map((b) => b.text)).toEqual(["[Visuel] Casque audio sans fil", "[Visuel] Budget Q4 chart", "[Visuel] Monthly spending curve"]);
+  });
+
+  it("keeps both real Chrome bridge modules syntactically valid in memory (< 500ms)", () => {
     for (const rel of ["server/chromePageExtract.mjs", "server/realChromeBridge.mjs"]) {
-      const result = spawnSync(process.execPath, ["--check", path.resolve(process.cwd(), rel)], { encoding: "utf8" });
-      if (result.status !== 0) throw new Error(`${rel}: ${result.stderr}`);
-      expect(result.status).toBe(0);
+      const fullPath = path.resolve(process.cwd(), rel);
+      const parsed = parseSync(fullPath, fs.readFileSync(fullPath, "utf8"), { lang: "js", sourceType: "module" });
+      expect(parsed.errors).toEqual([]);
+      expect(parsed.program.body.length).toBeGreaterThan(0);
     }
+    expect(parseSync("invalid.mjs", "export const = ;", { lang: "js", sourceType: "module" }).errors.length).toBeGreaterThan(0);
   });
 });

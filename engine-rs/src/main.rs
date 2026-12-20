@@ -3,6 +3,9 @@
 //! `cargo run --manifest-path engine-rs/Cargo.toml`
 //! Binds 127.0.0.1:4319 (override with FORMA_RUST_PORT).
 
+mod disk;
+mod disk_scan;
+mod disk_scan_labels;
 mod env_config;
 mod git;
 mod git_discover;
@@ -20,6 +23,10 @@ mod process_util;
 mod provider_models;
 #[cfg(test)]
 mod sse;
+mod system;
+mod system_brands;
+mod system_icons;
+mod system_parse;
 
 use std::env;
 use std::io;
@@ -102,6 +109,19 @@ fn handle(mut stream: TcpStream) -> io::Result<()> {
             return res;
         }
         if let Some(res) = google_api::handle_route(&mut stream, &request.method, &request.path, query.as_deref(), &request.body, cors_origin) {
+            return res;
+        }
+        if request.method == "GET" && request.path == "/api/system/disk" {
+            return disk::handle_disk_status_with_query(&mut stream, query.as_deref(), cors_origin);
+        }
+        if request.path == "/api/system/icon" {
+            return if request.method == "GET" {
+                system_icons::handle_icon_request(&mut stream, query.as_deref(), cors_origin)
+            } else {
+                http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED, cors_origin)
+            };
+        }
+        if let Some(res) = system::handle_route(&mut stream, &request.method, &request.path, &request.body, cors_origin) {
             return res;
         }
     }

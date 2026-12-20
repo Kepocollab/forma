@@ -1,6 +1,6 @@
 import "@/styles/toast.css";
 import { AlertCircle, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { ContextLang } from "@/context/types";
 import { ModelBrandIcon } from "./AiBrandIcons";
 import { usePanelPresence } from "./Popup";
@@ -84,6 +84,7 @@ export function FormaToast({ toast, lang, onDismiss }: FormaToastProps) {
 
   const closing = !toast;
   const fr = lang === "fr";
+  const durationMs = displayed.durationMs ?? (displayed.undoable ? 5000 : 2800);
 
   return (
     <div
@@ -96,8 +97,8 @@ export function FormaToast({ toast, lang, onDismiss }: FormaToastProps) {
         aria-live="polite"
         data-testid="forma-toast"
         data-tone={displayed.tone === "warn" ? "warn" : undefined}
-        data-closing={closing || undefined}
-        data-paused={paused || undefined}
+        data-closing={closing ? "true" : undefined}
+        data-paused={paused ? "true" : undefined}
         className="forma-toast"
         onPointerEnter={() => setHovered(true)}
         onPointerLeave={() => setHovered(false)}
@@ -106,7 +107,7 @@ export function FormaToast({ toast, lang, onDismiss }: FormaToastProps) {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
         }}
       >
-        <span key={displayed.id} className="forma-toast-icon" aria-hidden="true">
+        <span key={`icon-${displayed.id}`} className="forma-toast-icon" aria-hidden="true">
           {displayed.tone === "warn" ? (
             <AlertCircle size={14} strokeWidth={2.1} />
           ) : (
@@ -126,7 +127,7 @@ export function FormaToast({ toast, lang, onDismiss }: FormaToastProps) {
           )}
         </span>
         {displayed.modelId ? <ModelBrandIcon modelId={displayed.modelId} size={15} /> : null}
-        <span className="forma-toast-msg">{displayed.message}</span>
+        <span key={`msg-${displayed.id}`} className="forma-toast-msg">{displayed.message}</span>
         {displayed.undoable && displayed.onUndo ? (
           <button
             type="button"
@@ -155,6 +156,13 @@ export function FormaToast({ toast, lang, onDismiss }: FormaToastProps) {
         >
           <X size={14} strokeWidth={2} aria-hidden="true" />
         </button>
+        <span className="forma-toast-progress-clip" aria-hidden="true">
+          <span
+            key={displayed.id}
+            className="forma-toast-progress"
+            style={{ "--toast-dur": `${durationMs}ms` } as CSSProperties}
+          />
+        </span>
       </div>
     </div>
   );

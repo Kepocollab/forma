@@ -39,17 +39,24 @@ describe("SavedFolderIcon (Verre Optique Dépoli)", () => {
     expect(emptyHtml).not.toContain("sf-sheet ");
     expect(emptyHtml).not.toContain("saved-folder-count");
 
+    const badgeText = (html: string): string => {
+      const idx = html.indexOf('data-testid="saved-folder-count"');
+      if (idx < 0) return "";
+      const slice = html.slice(idx);
+      return slice.match(/aria-label="([^"]+)"/)?.[1] ?? "";
+    };
     const oneHtml = renderToStaticMarkup(
       <SavedFolderIcon items={[makeCreation("1", "notebook", "amber")]} />,
     );
     expect(oneHtml.match(/class="sf-sheet sf-s\d"/g)).toEqual(['class="sf-sheet sf-s2"']);
-    expect(oneHtml).toContain('data-testid="saved-folder-count">1<');
+    expect(oneHtml).toContain('data-testid="saved-folder-count"');
+    expect(badgeText(oneHtml)).toBe("1");
 
     const twoHtml = renderToStaticMarkup(
       <SavedFolderIcon items={[makeCreation("1", "notebook", "amber"), makeCreation("2", "outil", "prussian")]} />,
     );
     expect(twoHtml.match(/class="sf-sheet sf-s\d"/g)).toEqual(['class="sf-sheet sf-s1"', 'class="sf-sheet sf-s2"']);
-    expect(twoHtml).toContain('data-testid="saved-folder-count">2<');
+    expect(badgeText(twoHtml)).toBe("2");
 
     const fourHtml = renderToStaticMarkup(
       <SavedFolderIcon
@@ -66,7 +73,7 @@ describe("SavedFolderIcon (Verre Optique Dépoli)", () => {
       'class="sf-sheet sf-s3"',
       'class="sf-sheet sf-s2"',
     ]);
-    expect(fourHtml).toContain('data-testid="saved-folder-count">4<');
+    expect(badgeText(fourHtml)).toBe("4");
   });
 
   it("prefixes SVG IDs uniquely across sibling instances", () => {

@@ -19,6 +19,8 @@ interface Drag {
   pointer: number;
 }
 
+const MARQUEE_BASE = 200;
+
 export const STAGE_INTERACTIVE_ZONES =
   ".wd-icon, .wd-win, .ft-win, .rp-card, .rp-dock, .rp-pin, .wd-taskbar, .wd-start, .wd-start-scrim, .wd-menu, .forma-toast-anchor, .sf-modal-panel, .outil-ctx-menu, .outil-dp, .ep-add-pop, .fs-popup, .oui-sheet, [data-forma-portal]";
 
@@ -57,9 +59,9 @@ export function useMarquee(onSelect: (ids: string[]) => void) {
     d.lastBox = b;
     const box = boxRef.current;
     if (box) {
-      box.style.transform = `translate3d(${b.x}px, ${b.y}px, 0)`;
-      box.style.width = `${b.w}px`;
-      box.style.height = `${b.h}px`;
+      const sx = Math.max(0.01, b.w / MARQUEE_BASE);
+      const sy = Math.max(0.01, b.h / MARQUEE_BASE);
+      box.style.transform = `translate3d(${b.x}px, ${b.y}px, 0) scale(${sx}, ${sy})`;
       box.dataset.on = "true";
     }
     commitHit(d, b);

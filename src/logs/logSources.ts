@@ -24,7 +24,7 @@ export interface LogLine {
 }
 
 export const LOG_SOURCE_IDS: readonly LogSourceId[] = ["git", "github", "forma"];
-export const LOG_SOURCE_LABEL: Record<LogSourceId, string> = { git: "Git", github: "GitHub", forma: "Forma" };
+export const LOG_SOURCE_LABEL: Record<LogSourceId, string> = { git: "Git", github: "GitHub", forma: "TRAIT" };
 /** The connector a source needs before it can be read; Forma's own activity needs none. */
 export const LOG_SOURCE_CONNECTOR: Record<LogSourceId, ConnectorId | null> = { git: "git", github: "github", forma: null };
 

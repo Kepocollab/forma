@@ -65,7 +65,7 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.lang = ctx.lang;
-    document.title = "Forma";
+    document.title = "TRAIT";
   }, [ctx.lang]);
 
   useEffect(() => {

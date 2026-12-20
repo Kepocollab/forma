@@ -1,16 +1,20 @@
 /* Outil 06 · Enveloppes de la semaine (encre Bleu de Prusse, rabats animés sans masquer les billets). */
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { z } from "zod";
-import { useFormaHost } from "@/openui/hostContext";
+import { usePanelPresence } from "@/components/studio/Popup";
 import { hasHigherPriorityEscapeTarget } from "@/desktop/desktopOverlayProgramChecks";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-argent.css";
 import { daysLeft, detectEnvelopePeriod, monthDaysLeft, parseEnvelopePaste, parseEnvelopes, perDay } from "./argentLogic";
 import { useArgentToolState } from "./argentShared";
 import { validateEnvelopesState } from "./argentState";
+import { flyEnvelopeBills, runEnvelopeSignature } from "./weeklyEnvelopesMotion";
 import { OutilFrame } from "../cadre/OutilFrame";
 import { SkyNumberInput } from "../cadre/SkyNumberInput";
-import { CURRENCY_SYMBOL, EASE, anim, dayIdx, detectCurrency, formatMoney, parseNum, pop, prefersReduced, shake } from "../cadre/outilKit";
+import { CURRENCY_SYMBOL, dayIdx, detectCurrency, flip, formatMoney, parseNum, pop, shake } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
 import { LiquidTime } from "../temps/LiquidTime";
 
@@ -50,6 +54,7 @@ export const WeeklyEnvelopes = defineComponent({
     const rowRef = useRef<HTMLDivElement | null>(null);
     const inputRef = useRef<HTMLInputElement | null>(null);
     const lastOpenIdxRef = useRef(-1);
+    const lastUndoTextRef = useRef("");
     const period = model.period ?? defaultPeriod;
     const prefixSym = currency !== "EUR" || !fr;
     const D = period === "month" ? monthDaysLeft() : daysLeft(dayIdx());
@@ -59,6 +64,8 @@ export const WeeklyEnvelopes = defineComponent({
 
     const orderedIds = useMemo(() => model.envelopes.map((e) => e.id), [model.envelopes]);
     const selection = useOutilSelection(orderedIds);
+    const periodRoving = useRovingHighlight(".en-period-b");
+    const modeRoving = useRovingHighlight(".en-mode-b");
     const clearSelection = selection.clearSelection;
     useEffect(() => {
       if (typeof window === "undefined") return;
@@ -78,46 +85,29 @@ export const WeeklyEnvelopes = defineComponent({
       window.addEventListener("keydown", onKey);
       return () => { window.removeEventListener("pointerdown", onDown, true); window.removeEventListener("keydown", onKey); };
     }, [clearSelection, openId]);
+
     const todayDisplay = fmt(Math.floor(model.envelopes.reduce((acc, e) => acc + perDay(e.left, D), 0)));
     const openIndex = openId ? model.envelopes.findIndex((e) => e.id === openId) : -1;
     if (openIndex >= 0) lastOpenIdxRef.current = openIndex;
     const drawerOpen = openIndex >= 0;
     const drawerIdx = openIndex >= 0 ? openIndex : (lastOpenIdxRef.current < model.envelopes.length ? lastOpenIdxRef.current : -1);
-    const dayLabel = `${D} ${fr ? `jour${D > 1 ? "s" : ""} restant${D > 1 ? "s" : ""}` : `day${D > 1 ? "s" : ""} left`}`;
-
-    const flyBills = useCallback((idx: number, dir: "out" | "in") => {
-      const pocket = rowRef.current?.children[idx]?.querySelector<HTMLElement>(".en-pocket");
-      if (!pocket || prefersReduced() || typeof document === "undefined") return;
-      for (let k = 0; k < 3; k += 1) {
-        const bill = document.createElement("i");
-        bill.className = "en-fly";
-        bill.dataset.dir = dir;
-        pocket.append(bill);
-        const spread = (k - 1) * 19;
-        const exit: Keyframe[] = [
-          { transform: `translate3d(-50%, -20%, 0) rotate(${-spread * 0.3}deg) scale(0.86)`, opacity: 0 },
-          { transform: `translate3d(calc(-50% + ${spread * 0.5}px), -44%, 0) rotate(${spread}deg) scale(1)`, opacity: 1, offset: 0.35 },
-          { transform: `translate3d(calc(-50% + ${spread}px), -132%, 0) rotate(${spread * 1.4}deg) scale(0.94)`, opacity: 0 },
-        ];
-        const enter: Keyframe[] = [
-          { transform: `translate3d(calc(-50% + ${spread}px), -168%, 0) rotate(${spread}deg) scale(0.94)`, opacity: 0 },
-          { transform: `translate3d(calc(-50% + ${spread * 0.6}px), -82%, 0) rotate(${spread * 0.5}deg) scale(1)`, opacity: 1, offset: 0.3 },
-          { transform: "translate3d(-50%, -16%, 0) rotate(0deg) scale(0.78)", opacity: 0 },
-        ];
-        const a = bill.animate?.(dir === "out" ? exit : enter, {
-          duration: 560, delay: k * 55, easing: dir === "out" ? EASE.settle : EASE.tactile, fill: "backwards",
-        });
-        if (a) a.onfinish = () => bill.remove(); else bill.remove();
-      }
-    }, []);
+    const dayUnit = fr ? `jour${D > 1 ? "s" : ""} restant${D > 1 ? "s" : ""}` : `day${D > 1 ? "s" : ""} left`;
+    const dayLabel = `${D} ${dayUnit}`;
+    const hasUndo = Boolean(model.last && model.last.idx === drawerIdx);
+    const undoPresent = usePanelPresence(hasUndo, 160);
+    if (hasUndo && model.last) {
+      lastUndoTextRef.current = model.last.amount >= 0
+        ? `${fr ? "Annuler" : "Undo"} −${fmt(model.last.amount)}`
+        : `${fr ? "Annuler" : "Undo"} +${fmt(Math.abs(model.last.amount))}`;
+    }
 
     const applyAmount = useCallback((idx: number, amount: number, dir: "out" | "in") => {
       if (readOnly || !(amount > 0) || !model.envelopes[idx]) return;
-      flyBills(idx, dir);
+      flyEnvelopeBills(rowRef.current, idx, dir);
       const delta = dir === "in" ? amount : -amount;
       const nextEnvs = model.envelopes.map((env, i) => (i === idx ? { ...env, left: Math.round((env.left + delta) * 100) / 100 } : env));
       commit({ envelopes: nextEnvs, last: { idx, amount: dir === "out" ? amount : -amount }, period });
-    }, [readOnly, model.envelopes, commit, flyBills, period]);
+    }, [readOnly, model.envelopes, commit, period]);
 
     const submitAmount = useCallback(() => {
       const v = parseNum(draft);
@@ -137,18 +127,7 @@ export const WeeklyEnvelopes = defineComponent({
       commit({ envelopes: nextEnvs, last: null, period });
     }, [model.last, model.envelopes, readOnly, commit, period]);
 
-    const onSignature = useCallback(() => {
-      if (prefersReduced()) return;
-      const nodes = rowRef.current?.querySelectorAll<HTMLElement>(".en-env") ?? [];
-      nodes.forEach((b, k) => {
-        anim(b.querySelector(".en-bills"),
-          [{ transform: "translateY(-24px)", opacity: 0 }, { transform: "translateY(-16px)", opacity: 1, offset: 0.35 }, { transform: "none", opacity: 1 }],
-          { duration: 520, delay: k * 70, easing: EASE.settle, fill: "backwards" });
-        anim(b.querySelector(".en-flap"),
-          [{ transform: "rotateX(180deg)", zIndex: 0 }, { transform: "rotateX(0deg)", zIndex: 3 }],
-          { duration: 360, delay: 260 + k * 70, easing: EASE.morph, fill: "backwards" });
-      });
-    }, []);
+    const onSignature = useCallback(() => runEnvelopeSignature(rowRef.current), []);
 
     const selectedText = useMemo(() => {
       if (!selection.hasSelection) return "";
@@ -166,11 +145,14 @@ export const WeeklyEnvelopes = defineComponent({
     const onPasteText = useCallback((text: string) => {
       const parsed = parseEnvelopePaste(text);
       if (!parsed || readOnly) return;
+      const getEnvs = () => Array.from(rowRef.current?.querySelectorAll<HTMLElement>(".en-env") ?? []);
       if (parsed.kind === "spend") {
         const idx = openIndex >= 0 ? openIndex : 0;
         if (model.envelopes[idx]) {
-          setOpenId(model.envelopes[idx].id);
-          applyAmount(idx, parsed.amount, "out");
+          flip(getEnvs, () => flushSync(() => {
+            setOpenId(model.envelopes[idx]!.id);
+            applyAmount(idx, parsed.amount, "out");
+          }));
         }
         return;
       }
@@ -178,7 +160,7 @@ export const WeeklyEnvelopes = defineComponent({
       const nextEnvs = existingIdx >= 0
         ? model.envelopes.map((e, i) => (i === existingIdx ? { ...e, budget: parsed.budget, left: parsed.left } : e))
         : [...model.envelopes, { id: `env-${Date.now().toString(36)}`, name: parsed.name, budget: parsed.budget, left: parsed.left }];
-      commit({ envelopes: nextEnvs, last: model.last, period });
+      flip(getEnvs, () => flushSync(() => commit({ envelopes: nextEnvs, last: model.last, period })));
     }, [readOnly, openIndex, model.envelopes, model.last, applyAmount, commit, period]);
 
     return (
@@ -195,7 +177,10 @@ export const WeeklyEnvelopes = defineComponent({
         <div className="obj paper en">
           <div className="en-head">
             <div className="en-head-l">
-              <div className="en-period" role="group" aria-label={fr ? "Période" : "Period"} data-no-drag="">
+              <div ref={periodRoving.containerRef} className="en-period forma-roving-host" role="group" aria-label={fr ? "Période" : "Period"} data-no-drag=""
+                onPointerMove={periodRoving.onPointerMove} onPointerLeave={periodRoving.onPointerLeave}
+                onFocusCapture={periodRoving.onFocusCapture} onBlurCapture={periodRoving.onBlurCapture}>
+                <RovingPill style={periodRoving.pillStyle} />
                 {(["week", "month"] as const).map((p) => (
                   <button key={p} type="button" className="en-period-b" aria-pressed={period === p} disabled={readOnly}
                     onClick={() => { if (period !== p) commit({ envelopes: model.envelopes, last: model.last, period: p }); }}>
@@ -203,7 +188,9 @@ export const WeeklyEnvelopes = defineComponent({
                   </button>
                 ))}
               </div>
-              <span className="sec en-days">{dayLabel}</span>
+              <span className="sec en-days" aria-label={dayLabel}>
+                <LiquidTime text={String(D)} running={false} done={false} /> {dayUnit}
+              </span>
             </div>
             <div className="en-today">
               <span className="en-today-v num" data-ink=""><LiquidTime text={todayDisplay} running={false} done={false} /></span>
@@ -263,7 +250,10 @@ export const WeeklyEnvelopes = defineComponent({
               <div className="en-spend" data-no-drag="">
                 {drawerIdx >= 0 ? (
                   <>
-                    <div className="en-mode" role="group" aria-label={fr ? "Mouvement" : "Movement"}>
+                    <div ref={modeRoving.containerRef} className="en-mode forma-roving-host" role="group" aria-label={fr ? "Mouvement" : "Movement"}
+                      onPointerMove={modeRoving.onPointerMove} onPointerLeave={modeRoving.onPointerLeave}
+                      onFocusCapture={modeRoving.onFocusCapture} onBlurCapture={modeRoving.onBlurCapture}>
+                      <RovingPill style={modeRoving.pillStyle} />
                       {(["out", "in"] as const).map((m) => (
                         <button key={m} type="button" className="en-mode-b" aria-pressed={mode === m} disabled={readOnly}
                           onClick={(e) => { pop(e.currentTarget, 0.92); setMode(m); }}>
@@ -277,9 +267,9 @@ export const WeeklyEnvelopes = defineComponent({
                         inputRef={inputRef} />
                       <button type="submit" className="en-ok" disabled={readOnly} aria-label={fr ? "Valider" : "Confirm"}>OK</button>
                     </form>
-                    {model.last && model.last.idx === drawerIdx ? (
-                      <button type="button" className="link en-undo" disabled={readOnly} onClick={undoLast}>
-                        {model.last.amount >= 0 ? `${fr ? "Annuler" : "Undo"} −${fmt(model.last.amount)}` : `${fr ? "Annuler" : "Undo"} +${fmt(Math.abs(model.last.amount))}`}
+                    {undoPresent ? (
+                      <button type="button" className="link en-undo" data-closing={!hasUndo || undefined} inert={!hasUndo || undefined} disabled={readOnly || !hasUndo} onClick={undoLast}>
+                        {lastUndoTextRef.current}
                       </button>
                     ) : null}
                   </>

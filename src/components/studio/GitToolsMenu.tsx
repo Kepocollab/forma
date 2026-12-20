@@ -1,7 +1,9 @@
+import { ChevronDown } from "lucide-react";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import "@/styles/gitMenu.css";
 import { GitIcon, GitHubIcon, MonidIcon } from "./GitBrandIcons";
+import { GridRevealRow } from "./GridRevealRow";
 import { Popup } from "./Popup";
 import { link, unlink, useLinks } from "@/connectors/demo/links";
 import { configureMonidKey, fetchMonidStatus, setMonidEnabled, type MonidStatus } from "@/engine/monidClient";
@@ -27,7 +29,7 @@ const GIT_TOOLS = [
 ] as const;
 const SOFT = "forma-press forma-focus-glow inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[12px] font-medium text-[var(--fg)] transition-colors duration-150 hover:bg-[var(--surface-hover)] disabled:opacity-40";
 const PRIMARY = "forma-press forma-focus-glow inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--accent)] px-3.5 text-[12px] font-medium text-[var(--accent-fg)] disabled:cursor-not-allowed disabled:opacity-40";
-const PANEL = "mx-1.5 mt-2 mb-2.5 flex flex-col gap-2.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface-alt)] p-3";
+const PANEL = "mx-1.5 mt-2 mb-2.5 flex flex-col rounded-[12px] border border-[var(--line)] bg-[var(--surface-alt)] p-3";
 const ROW = "forma-field-flat flex h-8 min-w-0 flex-1 items-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 transition-colors duration-150";
 const INPUT = "w-full min-w-0 border-0 bg-transparent text-[12.5px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]";
 const NOTE = "min-w-0 text-[12px] leading-snug text-[var(--fg-muted)]";
@@ -58,10 +60,7 @@ export function GitToolsMenu({ onBeforeOpen, onLaunchDemo, lang = "en" }: GitToo
   const roving = useRovingHighlight(".fs-item");
   const { clear: clearRoving } = roving;
 
-  const stopPoll = useCallback(() => {
-    if (pollRef.current !== null) { window.clearInterval(pollRef.current); pollRef.current = null; }
-  }, []);
-
+  const stopPoll = useCallback(() => { if (pollRef.current !== null) { window.clearInterval(pollRef.current); pollRef.current = null; } }, []);
   useLayoutEffect(() => { if (!open) clearRoving(); }, [open, clearRoving]);
   useEffect(() => () => stopPoll(), [stopPoll]);
 
@@ -69,8 +68,7 @@ export function GitToolsMenu({ onBeforeOpen, onLaunchDemo, lang = "en" }: GitToo
     setGitLoading(true);
     void discoverLocalGitRepos(signal).then((res) => {
       if (signal?.aborted) return;
-      if (res) { setLocalRepos(res.repos); setGitUnavailable(false); }
-      else { setGitUnavailable(true); }
+      if (res) { setLocalRepos(res.repos); setGitUnavailable(false); } else setGitUnavailable(true);
     }).finally(() => { if (!signal?.aborted) setGitLoading(false); });
   }, []);
 
@@ -79,7 +77,7 @@ export function GitToolsMenu({ onBeforeOpen, onLaunchDemo, lang = "en" }: GitToo
     let alive = true;
     const load = (force: boolean) => { fetchMonidStatus(undefined, force).then((s) => { if (alive) setMonid(s); }).catch(() => { if (alive) setMonid("offline"); }); };
     load(false);
-    const onStatus = (e: Event) => { const detail = (e as CustomEvent<MonidStatus>).detail; if (detail) { if (alive) setMonid(detail); } else load(true); };
+    const onStatus = (e: Event) => { const d = (e as CustomEvent<MonidStatus>).detail; if (d) { if (alive) setMonid(d); } else load(true); };
     window.addEventListener("forma:monid-status-changed", onStatus);
     return () => { alive = false; window.removeEventListener("forma:monid-status-changed", onStatus); };
   }, [open]);
@@ -90,10 +88,7 @@ export function GitToolsMenu({ onBeforeOpen, onLaunchDemo, lang = "en" }: GitToo
     const ac = new AbortController();
     fetchGitHubStatus(ac.signal).then((s) => { if (!alive || !s) return; setGh(s); if (s.connected) link("github"); else unlink("github"); }).catch(() => {});
     refreshLocalGit(ac.signal);
-    const onStatus = (e: Event) => {
-      const detail = (e as CustomEvent<GitHubConnectionStatus>).detail;
-      if (alive && detail) { setGh(detail); if (detail.connected) link("github"); else unlink("github"); }
-    };
+    const onStatus = (e: Event) => { const d = (e as CustomEvent<GitHubConnectionStatus>).detail; if (alive && d) { setGh(d); if (d.connected) link("github"); else unlink("github"); } };
     window.addEventListener("forma:github-status-changed", onStatus);
     return () => { alive = false; ac.abort(); window.removeEventListener("forma:github-status-changed", onStatus); };
   }, [open, refreshLocalGit]);
@@ -120,6 +115,15 @@ export function GitToolsMenu({ onBeforeOpen, onLaunchDemo, lang = "en" }: GitToo
     ? { label: fr ? "Désactiver" : "Disable", run: () => void runMonid(() => setMonidEnabled(false)) }
     : monidStatus?.hasEnvKey ? { label: fr ? "Réactiver" : "Reconnect", run: () => void runMonid(() => setMonidEnabled(true)) } : null;
 
+  const beginDevicePoll = (userCode: string, verificationUri: string, intervalSec: number) => {
+    setGhDevice({ userCode, verificationUri });
+    pollRef.current = window.setInterval(() => {
+      void pollGitHubOAuth().then((p) => {
+        if (p.mode === "connected") { stopPoll(); setGhDevice(null); setGh(p.status); link("github"); }
+        else if (p.mode === "expired") { stopPoll(); setGhDevice(null); setGhError(fr ? "Code expiré, réessaie." : "Code expired, retry."); }
+      });
+    }, intervalSec * 1000);
+  };
   const oneClickGitHub = async (preferBrowser = false) => {
     if (ghBusy) return;
     setGhBusy(true); setGhError(null); stopPoll();
@@ -127,16 +131,7 @@ export function GitToolsMenu({ onBeforeOpen, onLaunchDemo, lang = "en" }: GitToo
       const res = await startGitHubOAuth({ preferBrowser });
       if (!res) { setGhError(fr ? "Moteur injoignable." : "Engine offline."); return; }
       if (res.mode === "connected") { setGh(res.status); link("github"); setGhDevice(null); setGhManual(false); return; }
-      if (res.mode === "device") {
-        setGhDevice({ userCode: res.userCode, verificationUri: res.verificationUri });
-        pollRef.current = window.setInterval(() => {
-          void pollGitHubOAuth().then((p) => {
-            if (p.mode === "connected") { stopPoll(); setGhDevice(null); setGh(p.status); link("github"); }
-            else if (p.mode === "expired") { stopPoll(); setGhDevice(null); setGhError(fr ? "Code expiré, réessaie." : "Code expired, retry."); }
-          });
-        }, res.interval * 1000);
-        return;
-      }
+      if (res.mode === "device") { beginDevicePoll(res.userCode, res.verificationUri, res.interval); return; }
       setGhManual(true);
     } finally { setGhBusy(false); }
   };
@@ -148,17 +143,8 @@ export function GitToolsMenu({ onBeforeOpen, onLaunchDemo, lang = "en" }: GitToo
       if (cleared !== null) setGh(cleared);
       unlink("github"); setGhRepos([]); setGhName("");
       const res = await startGitHubOAuth({ preferBrowser: true });
-      if (res?.mode === "device") {
-        setGhDevice({ userCode: res.userCode, verificationUri: res.verificationUri });
-        pollRef.current = window.setInterval(() => {
-          void pollGitHubOAuth().then((p) => {
-            if (p.mode === "connected") { stopPoll(); setGhDevice(null); setGh(p.status); link("github"); }
-            else if (p.mode === "expired") { stopPoll(); setGhDevice(null); setGhError(fr ? "Code expiré, réessaie." : "Code expired, retry."); }
-          });
-        }, res.interval * 1000);
-      } else {
-        setGhManual(true);
-      }
+      if (res?.mode === "device") beginDevicePoll(res.userCode, res.verificationUri, res.interval);
+      else setGhManual(true);
     } finally { setGhBusy(false); }
   };
   const connectGitHubManual = async () => {
@@ -181,19 +167,13 @@ export function GitToolsMenu({ onBeforeOpen, onLaunchDemo, lang = "en" }: GitToo
     setGhBusy(true);
     try { const status = await configureGitHubConnection({ defaultRepo: repo.fullName }); if (status !== null) setGh(status); } finally { setGhBusy(false); }
   };
-  const selectLocalRepo = async (repo: LocalGitRepo) => {
-    setGitError(null);
-    const picked = await selectLocalGitRepo(repo.path);
-    if (!picked) { setGitError(fr ? "Dépôt Git introuvable." : "Git repo not found."); return; }
-    link("git");
-    setLocalRepos((prev) => prev.map((r) => ({ ...r, active: r.path === picked.activePath })));
-  };
-  const selectCustomLocalPath = async (rawPath: string) => {
+  const pickLocalGit = async (rawPath: string, custom: boolean) => {
     setGitError(null);
     const picked = await selectLocalGitRepo(rawPath);
-    if (!picked) { setGitError(fr ? "Ce dossier n'est pas un dépôt Git." : "Folder is not a Git repository."); return; }
+    if (!picked) { setGitError(custom ? (fr ? "Ce dossier n'est pas un dépôt Git." : "Folder is not a Git repository.") : (fr ? "Dépôt Git introuvable." : "Git repo not found.")); return; }
     link("git");
-    refreshLocalGit();
+    if (custom) refreshLocalGit();
+    else setLocalRepos((prev) => prev.map((r) => ({ ...r, active: r.path === picked.activePath })));
   };
 
   const launchDemo = (prompt: string, el?: HTMLElement | null) => {
@@ -233,6 +213,7 @@ export function GitToolsMenu({ onBeforeOpen, onLaunchDemo, lang = "en" }: GitToo
                   <span className="gt-item-icon"><MonidIcon size={19} className="gt-item-monid-logo gt-monid-mark" /></span>
                   <span className="gt-item-label">Monid</span>
                   <span className="gt-item-sub gt-monid-status" data-on="">{monidLabel}</span>
+                  <ChevronDown size={14} strokeWidth={1.9} aria-hidden="true" className="gt-item-arrow" />
                 </button>
                 <div className="gt-drawer-wrap" data-open={activePanel === "monid" ? "true" : "false"} aria-hidden={activePanel !== "monid"} inert={activePanel !== "monid" ? true : undefined}>
                   <div className="gt-drawer-inner">
@@ -247,7 +228,9 @@ export function GitToolsMenu({ onBeforeOpen, onLaunchDemo, lang = "en" }: GitToo
                           <button type="submit" disabled={activePanel !== "monid" || monidBusy || monidKey.trim().length < 8} className={PRIMARY}>{fr ? "Valider" : "Save"}</button>
                         )}
                       </form>
-                      {monidError && <span role="alert" className={NOTE}>{fr ? "Clé refusée ou serveur injoignable." : "Key rejected or server offline."}</span>}
+                      <GridRevealRow open={monidError} innerClassName="pt-2">
+                        <span role={(monidError && "alert") || undefined} className={`block ${NOTE}`}>{fr ? "Clé refusée ou serveur injoignable." : "Key rejected or server offline."}</span>
+                      </GridRevealRow>
                     </div>
                   </div>
                 </div>
@@ -266,6 +249,7 @@ export function GitToolsMenu({ onBeforeOpen, onLaunchDemo, lang = "en" }: GitToo
                     <span className="gt-item-icon"><Icon size={19} className={ink ? "gt-icon-github" : undefined} /></span>
                     <span className="gt-item-label">{label}</span>
                     <span className="gt-item-sub" data-on={on ? "" : undefined}>{sub}</span>
+                    <ChevronDown size={14} strokeWidth={1.9} aria-hidden="true" className="gt-item-arrow" />
                   </button>
                   <div className="gt-drawer-wrap" data-open={isActive ? "true" : "false"} aria-hidden={!isActive} inert={!isActive ? true : undefined}>
                     <div className="gt-drawer-inner">
@@ -281,8 +265,8 @@ export function GitToolsMenu({ onBeforeOpen, onLaunchDemo, lang = "en" }: GitToo
                           onExitDemo={() => unlink("github")} />
                       ) : (
                         <GitLocalDrawer active={isActive} fr={fr} connected={links.has("git")} unavailable={gitUnavailable} repos={localRepos} loading={gitLoading}
-                          error={gitError} onRefresh={() => refreshLocalGit()} onSelectRepo={(r) => void selectLocalRepo(r)}
-                          onSelectCustomPath={(p) => void selectCustomLocalPath(p)} onDisconnect={() => unlink("git")}
+                          error={gitError} onRefresh={() => refreshLocalGit()} onSelectRepo={(r) => void pickLocalGit(r.path, false)}
+                          onSelectCustomPath={(p) => void pickLocalGit(p, true)} onDisconnect={() => unlink("git")}
                           onTryDemo={(el) => { link("git"); launchDemo(fr ? "préparer un commit" : "git commit", el); }}
                           onOpenDemoGit={(el) => launchDemo(fr ? "préparer un commit" : "git commit", el)} />
                       )}

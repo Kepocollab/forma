@@ -2,11 +2,14 @@
  * WindowsTaskbar — 48px acrylic taskbar + Start flyout.
  * One 15s clock interval, zero animation loops; apps hop when they launch.
  */
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { ArrowLeft, Moon, Power, Search, Sun } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ArrowLeft, Moon, Sun } from "lucide-react";
+import { usePanelPresence } from "@/components/studio/Popup";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import type { DesktopAppId, DesktopWindowState } from "./desktopTypes";
+import { TaskbarStartMenu } from "./TaskbarStartMenu";
 import {
-  ChromeLogoIcon, Win11LogoIcon, WinExplorerIcon, WinFolderIcon, WinTrashIcon,
+  ChromeLogoIcon, Win11LogoIcon, WinExplorerIcon, WinTrashIcon,
   WinTrayBatteryIcon, WinTrayVolumeIcon, WinTrayWifiIcon,
 } from "./WinIcons";
 
@@ -25,6 +28,11 @@ export interface WindowsTaskbarProps {
   autoHide?: boolean;
 }
 
+const isReducedMotion = () =>
+  typeof window !== "undefined"
+  && typeof window.matchMedia === "function"
+  && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 function useClock(fr: boolean) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -38,141 +46,36 @@ function useClock(fr: boolean) {
   };
 }
 
-interface StartMenuProps {
-  lang: "fr" | "en";
-  theme: "light" | "dark";
-  closing: boolean;
-  focusSeq: number;
-  onClose: () => void;
-  onPick: (id: DesktopAppId, from?: DOMRect | null) => void;
-  onToggleTheme: () => void;
-  onExit: () => void;
-  onSearchWeb: (query: string) => void;
-}
-
-function StartMenu({ lang, theme, closing, focusSeq, onClose, onPick, onToggleTheme, onExit, onSearchWeb }: StartMenuProps) {
-  const fr = lang === "fr";
-  const [query, setQuery] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, [focusSeq]);
-
-  const items: Array<{ key: string; label: string; icon: ReactNode; run: (from?: DOMRect) => void }> = [
-    { key: "chrome", label: "Google Chrome", icon: <ChromeLogoIcon size={30} />, run: (from) => onPick("chrome", from) },
-    { key: "explorer", label: fr ? "Explorateur" : "File Explorer", icon: <WinExplorerIcon size={34} />, run: (from) => onPick("explorer", from) },
-    { key: "documents", label: "Documents", icon: <WinFolderIcon size={34} badge="doc" />, run: (from) => onPick("explorer", from) },
-    { key: "theme", label: theme === "dark" ? (fr ? "Mode clair" : "Light mode") : fr ? "Mode sombre" : "Dark mode",
-      icon: <span className="wd-start-glyph">{theme === "dark" ? <Sun size={20} strokeWidth={1.8} /> : <Moon size={20} strokeWidth={1.8} />}</span>, run: onToggleTheme },
-  ];
-  const needle = query.trim().toLowerCase();
-  const matches = needle ? items.filter((item) => item.label.toLowerCase().includes(needle)) : items;
-
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== "Enter" || !needle) return;
-    e.preventDefault();
-    const first = matches[0];
-    if (!first) return onSearchWeb(needle);
-    first.run();
-    if (first.key !== "theme") onClose();
-  };
-
-  return (
-    <section
-      className="wd-start"
-      role="dialog"
-      aria-modal="false"
-      aria-label={fr ? "Menu Démarrer" : "Start menu"}
-      data-closing={closing ? "true" : "false"}
-      aria-hidden={closing || undefined}
-      inert={closing || undefined}
-    >
-      <div className="wd-start-search">
-        <Search size={15} strokeWidth={2} aria-hidden="true" />
-        <input
-          ref={inputRef}
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder={fr ? "Rechercher des applications" : "Search for apps"}
-          aria-label={fr ? "Rechercher des applications" : "Search for apps"}
-          spellCheck={false}
-          autoComplete="off"
-        />
-      </div>
-
-      <p className="wd-start-cap">{fr ? "Épinglées" : "Pinned"}</p>
-      <div className="wd-start-grid">
-        {matches.map((item, index) => (
-          <button
-            key={item.key}
-            type="button"
-            className="wd-start-tile"
-            style={{ "--i": index } as CSSProperties}
-            onClick={(e) => {
-              item.run(e.currentTarget.getBoundingClientRect());
-              if (item.key !== "theme") onClose();
-            }}
-          >
-            <span className="wd-start-tile-icon">{item.icon}</span>
-            <span className="wd-start-tile-label">{item.label}</span>
-          </button>
-        ))}
-        {matches.length === 0 && (
-          <p className="wd-start-empty" role="status">
-            {fr ? "Aucune application." : "No app found."}
-            <span>{fr ? "Entrée pour chercher sur le Web" : "Press Enter to search the web"}</span>
-          </p>
-        )}
-      </div>
-
-      <footer className="wd-start-foot">
-        <span className="wd-start-user">
-          <span className="wd-start-avatar" aria-hidden="true">F</span>
-          <span className="wd-start-user-text">
-            <strong>Forma</strong>
-            <small>{fr ? "Compte local" : "Local account"}</small>
-          </span>
-        </span>
-        <button type="button" className="wd-start-power" onClick={onExit} title={fr ? "Quitter le bureau" : "Exit desktop"}>
-          <Power size={15} strokeWidth={2} aria-hidden="true" />
-          <span>{fr ? "Quitter le bureau" : "Exit desktop"}</span>
-        </button>
-      </footer>
-    </section>
-  );
-}
-
 export function WindowsTaskbar({
   lang, windows, activeApp, startOpen, onToggleStart, onCloseStart,
   onTaskbarAppClick, onOpenApp, onExitDesktop, onToggleTheme, theme, autoHide = false,
 }: WindowsTaskbarProps) {
   const fr = lang === "fr";
   const { time, date } = useClock(fr);
-  const [menuMounted, setMenuMounted] = useState(startOpen);
-  const [menuClosing, setMenuClosing] = useState(false);
-  const [focusSeq] = useState(0);
+  const menuPresent = usePanelPresence(startOpen, 200);
   const closeStartRef = useRef(onCloseStart);
   useEffect(() => { closeStartRef.current = onCloseStart; }, [onCloseStart]);
 
   useEffect(() => {
-    if (startOpen) { setMenuMounted(true); setMenuClosing(false); return; }
-    if (!menuMounted) return;
-    setMenuClosing(true);
-    const timer = window.setTimeout(() => { setMenuMounted(false); setMenuClosing(false); }, 200);
-    return () => window.clearTimeout(timer);
-  }, [startOpen, menuMounted]);
-
-  useEffect(() => {
-    if (!menuMounted) return;
-    const onKey = (e: KeyboardEvent) => { if (!e.isComposing && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeStartRef.current(); } };
+    if (!startOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.isComposing && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeStartRef.current(); }
+    };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [menuMounted]);
+  }, [startOpen]);
+
   const isRunning = (id: DesktopAppId) => windows[id].open && !windows[id].closing;
+  const trashRunning = isRunning("trash");
+  const trashPresent = usePanelPresence(trashRunning, 190);
+
   const barRef = useRef<HTMLElement>(null);
   const wasRunning = useRef<Record<DesktopAppId, boolean>>({ chrome: false, explorer: false, trash: false });
+  const centerRoving = useRovingHighlight(".wd-tb-btn:not([data-closing='true'])");
+  const { containerRef: centerRef, clear: clearCenterRoving } = centerRoving;
+  const prevCenterLeftsRef = useRef<Map<string, number>>(new Map());
+  const prevTrashPresentRef = useRef(trashPresent);
+  const flipAnimsRef = useRef<Animation[]>([]);
   const [revealed, setRevealed] = useState(false);
   const hideTimerRef = useRef(0);
 
@@ -181,35 +84,70 @@ export function WindowsTaskbar({
     if (!autoHide) { setRevealed(false); return; }
     const onMove = (e: PointerEvent) => {
       const h = window.innerHeight;
-      if (e.clientY >= h - 10) {
-        window.clearTimeout(hideTimerRef.current);
-        setRevealed(true);
-      } else if (e.clientY < h - 64 && !startOpen) {
+      if (e.clientY >= h - 10) { window.clearTimeout(hideTimerRef.current); setRevealed(true); }
+      else if (e.clientY < h - 64 && !startOpen) {
         window.clearTimeout(hideTimerRef.current);
         hideTimerRef.current = window.setTimeout(() => setRevealed(false), 260);
       }
     };
     window.addEventListener("pointermove", onMove, { passive: true });
-    return () => {
-      window.clearTimeout(hideTimerRef.current);
-      window.removeEventListener("pointermove", onMove);
-    };
+    return () => { window.clearTimeout(hideTimerRef.current); window.removeEventListener("pointermove", onMove); };
   }, [autoHide, startOpen]);
   const retracted = autoHide && !revealed && !startOpen;
 
   useEffect(() => {
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const syncLefts = () => {
+      const host = centerRef.current;
+      if (!host) return;
+      for (const btn of host.querySelectorAll<HTMLElement>("[data-tb-flip]")) {
+        const key = btn.dataset.tbFlip;
+        if (key) prevCenterLeftsRef.current.set(key, btn.getBoundingClientRect().left);
+      }
+    };
+    window.addEventListener("resize", syncLefts);
+    return () => window.removeEventListener("resize", syncLefts);
+  }, [centerRef]);
+
+  useLayoutEffect(() => {
+    for (const anim of flipAnimsRef.current) anim.cancel();
+    flipAnimsRef.current = [];
+    const host = centerRef.current;
+    const changed = prevTrashPresentRef.current !== trashPresent;
+    prevTrashPresentRef.current = trashPresent;
+    if (!host) return;
+    const reduced = isReducedMotion();
+    for (const btn of host.querySelectorAll<HTMLElement>("[data-tb-flip]")) {
+      const key = btn.dataset.tbFlip;
+      if (!key) continue;
+      const oldLeft = prevCenterLeftsRef.current.get(key);
+      const newLeft = btn.getBoundingClientRect().left;
+      prevCenterLeftsRef.current.set(key, newLeft);
+      if (changed && !reduced && oldLeft !== undefined && typeof btn.animate === "function") {
+        const dx = Math.round(oldLeft - newLeft);
+        if (Math.abs(dx) >= 1) {
+          flipAnimsRef.current.push(btn.animate(
+            [{ transform: `translate3d(${dx}px, 0, 0)` }, { transform: "translate3d(0, 0, 0)" }],
+            { duration: 220, easing: "cubic-bezier(0.45, 0, 0.15, 1)" },
+          ));
+        }
+      }
+    }
+    if (changed) clearCenterRoving();
+    return () => { for (const anim of flipAnimsRef.current) anim.cancel(); flipAnimsRef.current = []; };
+  }, [trashPresent, centerRef, clearCenterRoving]);
+
+  useEffect(() => {
+    const still = isReducedMotion();
     (["chrome", "explorer", "trash"] as const).forEach((id) => {
       const running = windows[id].open && !windows[id].closing;
       if (running && !wasRunning.current[id] && !still) {
-        barRef.current?.querySelector<HTMLElement>(`[data-tb-app="${id}"] .wd-tb-icon`)?.animate(
-          [
-            { transform: "translate3d(0, 0, 0) scale(1)" },
-            { transform: "translate3d(0, -6px, 0) scale(1.08)", offset: 0.36 },
-            { transform: "translate3d(0, 0, 0) scale(1)" },
-          ],
-          { duration: 460, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-        );
+        const iconEl = barRef.current?.querySelector<HTMLElement>(`[data-tb-app="${id}"] .wd-tb-icon`);
+        if (iconEl && typeof iconEl.animate === "function") {
+          iconEl.animate(
+            [{ transform: "translate3d(0, 0, 0) scale(1)" }, { transform: "translate3d(0, -6px, 0) scale(1.08)", offset: 0.36 }, { transform: "translate3d(0, 0, 0) scale(1)" }],
+            { duration: 460, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+          );
+        }
       }
       wasRunning.current[id] = running;
     });
@@ -222,11 +160,15 @@ export function WindowsTaskbar({
     window.dispatchEvent(new CustomEvent("forma:chrome-search", { detail: { query } }));
   };
 
-  const appButton = (id: DesktopAppId, label: string, icon: ReactNode, index: number) => (
-    <button type="button" className="wd-tb-btn" data-tb-app={id} data-running={isRunning(id) ? "true" : "false"}
+  const appButton = (id: DesktopAppId, label: string, icon: ReactNode, index: number, opts?: { flipKey?: string; trash?: boolean; closing?: boolean }) => (
+    <button type="button" className="wd-tb-btn" data-tb-app={id} data-tb-flip={opts?.flipKey}
+      data-tb-trash={opts?.trash ? "true" : undefined} data-closing={opts?.closing ? "true" : undefined}
+      inert={opts?.closing || undefined} tabIndex={opts?.closing ? -1 : undefined}
+      data-running={isRunning(id) ? "true" : "false"}
       data-active={activeApp === id && isRunning(id) && !windows[id].minimized ? "true" : "false"}
       style={{ "--i": index } as CSSProperties}
-      onClick={(e) => onTaskbarAppClick(id, e.currentTarget.getBoundingClientRect())} aria-label={label} title={label}>
+      onClick={(e) => { if (!opts?.closing) onTaskbarAppClick(id, e.currentTarget.getBoundingClientRect()); }}
+      aria-label={label} title={label}>
       <span className="wd-tb-icon">{icon}</span>
       <span className="wd-tb-ind" aria-hidden="true" />
     </button>
@@ -234,21 +176,11 @@ export function WindowsTaskbar({
 
   return (
     <>
-      {menuMounted && <div className="wd-start-scrim" onClick={onCloseStart} aria-hidden="true" />}
-      {menuMounted && (
-        <StartMenu
-          lang={lang}
-          theme={theme}
-          closing={menuClosing}
-          focusSeq={focusSeq}
-          onClose={onCloseStart}
-          onPick={onOpenApp}
-          onToggleTheme={onToggleTheme}
-          onExit={onExitDesktop}
-          onSearchWeb={searchWeb}
-        />
+      {menuPresent && <div className="wd-start-scrim" onClick={onCloseStart} aria-hidden="true" />}
+      {menuPresent && (
+        <TaskbarStartMenu lang={lang} theme={theme} closing={!startOpen} onClose={onCloseStart}
+          onPick={onOpenApp} onToggleTheme={onToggleTheme} onExit={onExitDesktop} onSearchWeb={searchWeb} />
       )}
-
       {autoHide && retracted && (
         <div className="wd-taskbar-hotzone" data-testid="desktop-taskbar-hotzone" aria-hidden="true"
           onPointerEnter={() => { window.clearTimeout(hideTimerRef.current); setRevealed(true); }} />
@@ -258,30 +190,34 @@ export function WindowsTaskbar({
         onPointerEnter={() => { if (autoHide) { window.clearTimeout(hideTimerRef.current); setRevealed(true); } }}
         aria-label={fr ? "Barre des tâches" : "Taskbar"}>
         <div className="wd-tb-left">
-          <button type="button" className="wd-tb-back" onClick={onExitDesktop} aria-label={fr ? "Revenir à Forma" : "Back to Forma"}
-            title={fr ? "Revenir à Forma · aperçu Web" : "Back to Forma · web preview"}>
+          <button type="button" className="wd-tb-back" onClick={onExitDesktop} aria-label={fr ? "Revenir à TRAIT" : "Back to TRAIT"}
+            title={fr ? "Revenir à TRAIT · aperçu Web" : "Back to TRAIT · web preview"}>
             <ArrowLeft size={13} strokeWidth={2.2} aria-hidden="true" />
-            <span>Forma</span>
+            <span>TRAIT</span>
           </button>
         </div>
-
-        <div className="wd-tb-center">
-          <button type="button" className="wd-tb-btn wd-tb-start" data-active={startOpen ? "true" : "false"}
+        <div ref={centerRoving.containerRef} className="wd-tb-center forma-roving-host"
+          onPointerMove={centerRoving.onPointerMove} onPointerLeave={centerRoving.onPointerLeave}
+          onFocusCapture={centerRoving.onFocusCapture} onBlurCapture={centerRoving.onBlurCapture}>
+          <RovingPill style={centerRoving.pillStyle} className="wd-tb-pill" />
+          <button type="button" className="wd-tb-btn wd-tb-start" data-tb-flip="start" data-active={startOpen ? "true" : "false"}
             onClick={onToggleStart} aria-label={fr ? "Démarrer" : "Start"} aria-expanded={startOpen}
             title={fr ? "Démarrer" : "Start"} style={{ "--i": 0 } as CSSProperties}>
             <span className="wd-tb-icon"><Win11LogoIcon size={22} /></span>
             <span className="wd-tb-ind" aria-hidden="true" />
           </button>
-          {appButton("chrome", "Google Chrome", <ChromeLogoIcon size={24} />, 1)}
-          {appButton("explorer", fr ? "Explorateur de fichiers" : "File Explorer", <WinExplorerIcon size={26} />, 2)}
-          {isRunning("trash") && appButton("trash", fr ? "Corbeille" : "Recycle Bin", <WinTrashIcon size={24} />, 3)}
+          {appButton("chrome", "Google Chrome", <ChromeLogoIcon size={24} />, 1, { flipKey: "chrome" })}
+          {appButton("explorer", fr ? "Explorateur de fichiers" : "File Explorer", <WinExplorerIcon size={26} />, 2, { flipKey: "explorer" })}
+          {trashPresent && appButton("trash", fr ? "Corbeille" : "Recycle Bin", <WinTrashIcon size={24} />, 3, { trash: true, closing: !trashRunning })}
         </div>
-
         <div className="wd-tb-right">
           <button type="button" className="wd-tb-theme" onClick={onToggleTheme}
             aria-label={theme === "dark" ? (fr ? "Passer en thème clair" : "Switch to light theme") : fr ? "Passer en thème sombre" : "Switch to dark theme"}
             title={theme === "dark" ? (fr ? "Thème clair" : "Light theme") : fr ? "Thème sombre" : "Dark theme"}>
-            {theme === "dark" ? <Sun size={15} strokeWidth={1.9} aria-hidden="true" /> : <Moon size={15} strokeWidth={1.9} aria-hidden="true" />}
+            <span className="wd-tb-theme-stack" aria-hidden="true">
+              <span className="wd-tb-theme-ico" data-shown={theme === "dark" ? "true" : "false"}><Sun size={15} strokeWidth={1.9} /></span>
+              <span className="wd-tb-theme-ico" data-shown={theme === "light" ? "true" : "false"}><Moon size={15} strokeWidth={1.9} /></span>
+            </span>
           </button>
           <span className="wd-tray" aria-hidden="true">
             <WinTrayWifiIcon />

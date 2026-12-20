@@ -35,11 +35,11 @@ const FR_RE = /\b(?:je|j'ai|mon|ma|mes|des|du|au|les|aujourd'hui|demain|mail|boi
 const detectLang = (clean: string, explicit?: WorkspaceLang): WorkspaceLang => explicit ?? (EN_RE.test(clean) && !FR_RE.test(clean) ? "en" : "fr");
 
 const BLOCKED_CMD_RE = /\b(?:envoie|envoyer|send|redige|ecris|ecrire)\s+(?:un|une|an?)?\s*(?:mail|e-?mail|courriel|message)\b|\b(?:supprime|efface|delete|erase)\s+(?:tous\s+)?(?:mes|mon|ma|my)\s+(?:mails?|e-?mails?|fichiers?|files?)\b|\b(?:fais|faire|wire|transfer)\s+(?:un\s+)?(?:virement|money|payment)\b|\bpaye\s+(?:la|ma|cette)\s+facture\b/;
-const HARD_NON_WS_RE = /\b(?:planning de projet|planning des repas|calendrier d'arrosage|gantt|menu de la semaine|meal plan|routine du matin|morning routine|minuteur|timer|pomodoro|cycles? de sommeil|compte a rebours|enveloppes?|addition|abonnements?|tirelire|prix au kilo|liste de courses|recette|corvees?|prets?|emprunts?|pilulier|hydratation|boire de l'eau|habitudes?|arrosage|plantes?|frigo|carnet|notebook)\b/;
+const HARD_NON_WS_RE = /\b(?:planning de projet|planning des repas|calendrier d'arrosage|gantt|menu de la semaine|meal plan|routine du matin|morning routine|minuteur|timer|pomodoro|cycles? de sommeil|compte a rebours|budget|enveloppes?|d[eé]penses?|spending|expenses?|addition|abonnements?|tirelire|prix au kilo|liste de courses|recette|corvees?|prets?|emprunts?|pilulier|hydratation|boire de l'eau|habitudes?|arrosage|plantes?|frigo|carnet|notebook)\b/;
 
 const BRIEFING_RE = /\b(?:fais le point(?: sur ma journee)?|point sur ma journee|briefing(?: du matin)?|mon briefing|resume(?:r)? ma journee|vue d'ensemble.*journee|tout mon (?:google )?workspace|google workspace|morning briefing|daily briefing)\b/;
 const GMAIL_RE = /\b(?:gmail|e-?mails?|mails?|meils?|courriels?|boite mail|boite de reception|inbox|non lus?|unread|spams?|indesirables?|corbeille|trash|archives?|mes messages?|qui m'a ecrit|on m'a ecrit|des nouvelles dans ma boite|y'? ?a quoi dans ma boite|quoi de neuf\b[^.!?]{0,32}\b(?:mails?|meils?|boite|messages?)|\bj'ai recu (?:quelque chose|un truc|des trucs|des nouvelles|un message)|check (?:my )?(?:mail|inbox|emails?)|any (?:new )?(?:emails?|mails?|messages?)|what(?:'s| is) in my (?:inbox|mail))\b/;
-const GMAIL_CONTENT_RE = /\b(?:(?:ai-je|j'ai|mes|des)\s+factures?|factures?\s+(?:a payer|en attente|recues?)|qu'est[- ]?ce que je dois payer|trucs? urgents? a payer|solde\b[^.!?]{0,24}\b(?:banque|compte)|alerte banque|(?:mon\s+)?vol(?:\s+pour)?|billet d'avion|avenant.*bail|renouvellement.*bail|hausse de loyer|remboursement\b[^.!?]{0,20}\bmutuelle|bulletin de salaire|commande\s+(?:de|d'|du)\b|mes commandes?|echeancier\b[^.!?]{0,20}\belectricite|colis\b[^.!?]{0,12}\bbloque|factures?|banque|bail|colis|salaire|bulletin|impots?|imposition|electricite|mutuelle|echeance|loyer)\b/;
+const GMAIL_CONTENT_RE = /\b(?:(?:ai-je|j'ai)\s+(?:des\s+)?factures?|factures?\s+(?:a payer|en attente|recues?)|coloc\b[^.!?]{0,24}\bfactures?|qu'est[- ]?ce que je dois payer|trucs? urgents? a payer|solde\b[^.!?]{0,24}\b(?:banque|compte)|alerte banque|(?:mon\s+)?vol(?:\s+pour)?|billet d'avion|avenant.*bail|renouvellement.*bail|hausse de loyer|remboursement\b[^.!?]{0,20}\bmutuelle|bulletin de salaire|commande\s+(?:de|d'|du)\b|mes commandes?|echeancier\b[^.!?]{0,20}\belectricite|colis\b[^.!?]{0,12}\bbloque)\b/;
 
 const DRIVE_RE = /\b(?:google drive|gdrive|mon drive|sur drive|dans drive|mes fichiers? drive|google docs?|gdocs?|google sheets?|gsheets?|google slides?|fichiers? (?:sur le |du )?cloud|sur le cloud|mes (?:derniers?|recents?) (?:docs?|documents?)|mes (?:docs?|documents?) recents?|mes fichiers? (?:recents?|partages?)|show me my files|where is my (?:cv|resume|portfolio|budget|spreadsheet|doc)|my recent (?:docs?|files?)|open my spreadsheet|ou est (?:mon|ma|mes) (?:cv|curriculum|portfolio|budget|doc|tableur|fichier)|ou sont (?:mes|les) (?:factures?|fichiers?|docs?)|retrouve(?:r)? (?:mon|ma|mes|les) (?:cv|portfolio|budget|factures?|checklist|etudes? de cas|tableur|pdf|doc|notes?)|trouve(?:r)? (?:mon|ma|mes) (?:cv|portfolio|budget|factures?|checklist|etudes? de cas|tableur|pdf|doc)|j'ai un (?:doc|fichier|tableur|pdf)|j'ai mis ou (?:mon|ma|mes) (?:cv|portfolio|budget|doc|tableur|fichier)|montre(?:[- ]moi)? (?:mon|mes) (?:cv|portfolio|budget\s+\d{4}|etudes? de cas|docs? recents?|fichiers?)|mon (?:cv|portfolio|tableur)|mes etudes? de cas|checklist demenagement)\b/;
 
@@ -138,14 +138,17 @@ export const openWorkspaceToolsInCode = (code: string): WorkspaceToolId[] =>
   ALL_WORKSPACE_IDS.filter((id) => code.includes(`${WORKSPACE_META[id].component}(`));
 
 function detectWorkspaceTools(clean: string): WorkspaceToolId[] {
-  if (clean.length < 3 || BLOCKED_CMD_RE.test(clean) || HARD_NON_WS_RE.test(clean)) return [];
+  const hasAmount = /(?:\d\s*(?:[€$£]|(?:eur|euros?|usd|dollars?)\b)|[€$£]\s*\d)/.test(clean);
+  const hasBudgetFileLookup = DRIVE_RE.test(clean) && !/\b(?:enveloppes?|d[eé]penses?|spending|expenses?)\b/.test(clean) && !hasAmount;
+  const hasExplicitMailLookup = GMAIL_RE.test(clean) && !hasAmount;
+  if (clean.length < 3 || BLOCKED_CMD_RE.test(clean) || (HARD_NON_WS_RE.test(clean) && !hasBudgetFileLookup && !hasExplicitMailLookup)) return [];
   const hasExplicit = GMAIL_RE.test(clean) || DRIVE_RE.test(clean) || CAL_EXPLICIT_RE.test(clean);
   if (/\b(?:github|git status|git log|pull request|commit|repo)\b/.test(clean) && !hasExplicit) return [];
   const hits: Array<{ id: WorkspaceToolId; idx: number }> = [];
   const add = (id: WorkspaceToolId, idx: number) => { if (!hits.some((h) => h.id === id)) hits.push({ id, idx }); };
   const gmExplicit = GMAIL_RE.exec(clean);
   const dr = DRIVE_RE.exec(clean);
-  const gmContent = !dr || /\b(?:mail|e-?mails?|banque|vol|bail|loyer|mutuelle|salaire|electricite|colis|payer)\b/.test(clean) ? GMAIL_CONTENT_RE.exec(clean) : null;
+  const gmContent = !hasAmount && (!dr || /\b(?:mail|e-?mails?|banque|vol|bail|loyer|mutuelle|salaire|electricite|colis|payer)\b/.test(clean)) ? GMAIL_CONTENT_RE.exec(clean) : null;
   const gm = gmExplicit ?? gmContent;
   const ca = CAL_EXPLICIT_RE.exec(clean) ?? CAL_BROAD_RE.exec(clean);
   if (gm) add("gmail", gm.index);

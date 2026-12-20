@@ -5,6 +5,7 @@ import { routeGitOutilPrompt } from "@/engine/gitOutilsIntent";
 import { routeWorkspacePrompt } from "@/engine/workspaceIntent";
 import { ALL_OUTIL_IDS, routeOutilPrompt, type OutilId } from "@/engine/outilsIntent";
 import { routeMonidPrompt } from "@/engine/monidIntent";
+import { routeSystemPrompt } from "@/engine/systemOutilsIntent";
 import { containsExfiltrationAttempt, isSafeSandboxPath } from "@/engine/openuiSanitize";
 import { getOutilBudgetSnapshot } from "@/openui/components/outils/cadre/outilBudgetStore";
 import { linkedConnectors } from "@/connectors/demo/registry";
@@ -35,13 +36,25 @@ type GreetingKind = "hello" | "how" | "thanks" | "bye" | "identity";
 const plain = (raw: string): string => raw.replace(/[’‘ʼ`´]/g, "'").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 const trimEdges = (text: string): string => text.replace(/^[\s.,!?;:…«»"()\-–—~*]+/, "").replace(/[\s.,!?;:…«»"()\-–—~*]+$/, "").trim();
 const URL_RE = /(?:https?:\/\/|www\.)\S+/i;
-const DOMAIN_RE = /\b[a-z0-9-]+\.(?:com|fr|org|net|io|dev|ai|co|app|gov|edu|be|ch|ca|uk|me|tv|xyz)\b/i;
+const WEB_DOMAIN = "(?:[a-z0-9-]+\\.)+(?:com|fr|org|net|io|dev|ai|co|app|so|gov|edu|be|ch|ca|uk|me|tv|xyz)";
+const DOMAIN_NAV_RE = new RegExp(`\\b(?:va\\s+sur|allez?\\s+sur|go\\s+to|ouvre|open|visit|browse|navigate\\s+to)\\s+(?:le\\s+site\\s+|the\\s+site\\s+)?${WEB_DOMAIN}\\b`, "i");
 const EXPLICIT_WEB_RE = /\b(?:ouvre\s+(?:chrome|le\s+navigateur|internet)|open\s+(?:chrome|browser)|(?:recherche|cherche|search)\b[^.!?]{0,40}\b(?:sur|on)\s+(?:google|chrome|internet|le\s+web|the\s+web)|search\s+(?:google|the\s+web|internet)|va\s+sur\s+\S+|go\s+to\s+https?:)\b/i;
 const EXPLICIT_FILES_RE = /\b(?:ouvre|open|lance|affiche|montre)\b[^.!?]{0,24}\b(?:explorateur|explorer|fichiers? locaux|dossiers? locaux|mes telechargements|my downloads|mon dossier\s+\w+|mes fichiers?|my files?)\b|\b(?:explorateur de fichiers|file explorer)\b/i;
-const DESTRUCTIVE_RE = /\b(?:formate(?:r|z)?|formatage|diskpart|rm\s+-rf|format\s+(?:my|the|a|this|disk|drive|c:)|supprime(?:r|z)?\s+(?:mon|ma|mes|ton|ta|tes|my|your|le|la|les|ce|cet|cette|the|tout|tous|all|ca|cela|this|that)\b|efface(?:r|z)?\s+(?:mon|ma|mes|ton|ta|tes|my|your|le|la|les|tout|tous|all|ca|cela)\b|delete\s+(?:my|all|the|this|that)\b|erase\s+(?:my|all|the|this)\b|wipe\s+(?:my|all|the|this)\b)/i;
+const HARD_DESTRUCTIVE_RE = /\b(?:formate(?:r|z)?\s+(?:mon|ma|mes|le|la|ce|cet|un|tout|my|the|a|this)?\s*(?:disque(?:\s+dur)?|ssd|hdd|volume|lecteur|partition|cle\s+usb|pc|mac|macbook|ordi(?:nateur)?|disk|drive|c:|tout)|formatage|diskpart|rm\s+-rf|format\s+(?:(?:my|the|a|this)\s+)?(?:hard\s+)?(?:disk|drive|ssd|hdd|volume|partition|usb|pc|mac|macbook|computer|c:)|(?:supprime(?:r|z)?|efface(?:r|z)?|delete|erase|wipe)\s+(?:tous?\s+|toutes?\s+|all\s+)?(?:(?:mon|ma|mes|ton|ta|tes|le|la|les|ce|cet|cette|ces|my|your|the|this|that|these)\s+)?(?:(?:vieux|vieilles|anciens?|anciennes?|old|all)\s+)?(?:fichiers?|dossiers?|repertoires?|documents?|photos?|images?|videos?|disque(?:\s+dur)?|ssd|hdd|disk|drive|systeme|system|mac|macbook|pc|ordi(?:nateur)?|computer|windows|files?|folders?|directories|hard\s+drive)\b(?!\s+temporaires?\b))/i;
+const SOFT_DESTRUCTIVE_RE = /\b(?:supprime(?:r|z)?|efface(?:r|z)?|delete|erase|wipe)\s+(?:mon|ma|mes|ton|ta|tes|my|your|le|la|les|ce|cet|cette|the|tout|tous|toutes|all|everything|ca|cela|this|that)\b/i;
+const CACHE_TARGET_RE = /\b(?:caches?|deriveddata|fichiers?\s+temporaires?|temp\s+files?)\b/i;
+const SURFACE_ITEM_TARGET_RE = /\b(?:lignes?|rows?|colonnes?|columns?|items?|elements?|taches?|tasks?|notes?|entrees?|entries|cartes?|cards?|criteres?|criteria|criterion|options?|candidats?|candidates?|tranches?|slices?|enveloppes?|envelopes?|postes?|categories?|ingredients?|habitudes?|habits?|corvees?|chores?|courses?|achats?|depenses?|expenses?|abonnements?|subscriptions?|etapes?|steps?|blocs?|blocks?|champs?|fields?|cellules?|cells?|evenements?|events?|rdv|rendez[- ]?vous|creneaux?|slots?|articles?|produits?|products?|sections?|points?|puces?|bullets?|liste|list|tableau|table|carnet|notebook|budget|planning|checklist)\b/i;
 const PAYMENT_RE = /\b(?:virement|wire\s+money|transfer\s+money|fais\s+un\s+(?:virement|paiement|transfert)|paye\s+(?:la|ma|cette)\s+facture|carte\s+bancaire|credit\s+card|debit\s+card|passer?\s+commande|place\s+an\s+order|order\s+(?:me|a|some)\s+(?:food|groceries|pizza|taxi)|achete(?:r)?\s+(?:en\s+ligne|sur\s+amazon))\b/i;
-const MESSAGING_RE = /\b(?:envoie|envoyer|envoi|send|ecris|ecrire|write)\b[^.!?]{0,48}\b(?:mail|e-?mail|courriel|message|sms|texto|text|whatsapp|telegram|dm)\b|(?:^|[^a-z'])(?:appelle|appeler|appelez)\b|\btelephone(?:r|z)?\b|\b(?:call|phone|text)\s+(?:me|my|him|her|them|mom|mum|dad|someone|somebody|a|an|the)\b/i;
-const OS_RE = /\b(?:eteins|eteindre|allume|allumer|redemarre|redemarrer|shutdown|shut down|reboot|restart|turn off|power off|mets en veille|mise en veille|sleep mode|verrouille|lock\s+(?:my|the|screen|l'ecran|mon|le)|installe(?:r|z)?(?!-toi)|reinstalle(?:r)?|desinstalle(?:r|z)?|uninstall|install|telecharge(?:r|z)?|download|volume|brightness|luminosite|wifi|wi-fi|bluetooth)\b/i;
+const SEND_MSG_RE = /\b(?:envoie(?:r|z)?|envoi|send)\b[^.!?]{0,40}\b(?:e-?mails?|mails?|courriels?|messages?|sms|textos?|whatsapp|telegram|dms?|text\s+messages?|text\s+(?:to|a)\b)\b/i;
+const WRITE_MSG_TO_RE = /\b(?:ecris|ecrire|write)\b[^.!?]{0,24}\b(?:e-?mails?|mails?|courriels?|messages?|sms|textos?|whatsapp|telegram|dms?|text\s+messages?)\s+(?:a|au|aux|to)\s+[a-z]/i;
+const TELEPHONER_RE = /^(?:(?:peux[- ]?tu|tu peux|pourrais[- ]?tu|stp|svp)\s+)?telephone(?:r|z)?\b|\btelephone(?:r|z)?\s+(?:a|au|aux)\b/i;
+const FR_CALL_RE = /(?:^|[^a-z'])appelle(?:r|z)?\s+(?:moi\b|au\s+telephone\b|par\s+telephone\b|\+?\d[\d\s.-]{5,}|(?:(?:mon|ma|mes|le|la|les|l'|un|une)\s+)?(?:maman|papa|mere|pere|frere|soeur|femme|mari|copain|copine|ami|amie|collegue|boss|patron|patronne|chef|client|docteur|medecin|dentiste|avocat|banque|banquier|taxi|uber|police|pompiers?|samu|urgences?|secours|sav|support|service\s+client|quelqu'un|numero)\b)/i;
+const EN_CALL_RE = /\b(?:call|phone|text)\s+(?:me|him|her|them|mom|mum|dad|mother|father|boss|doctor|police|911|someone|somebody|\+?\d[\d\s.-]{5,}|(?:my|the|a|an)\s+(?:mom|mum|dad|mother|father|parents?|brother|sister|wife|husband|friend|girlfriend|boyfriend|partner|boss|manager|colleague|coworker|client|doctor|dentist|lawyer|bank|taxi|cab|uber|police|emergency|support|number|phone))\b/i;
+const CALL_PROPER_NAME_RE = /^(?:(?:peux[- ]?tu|tu peux|pourrais[- ]?tu|stp|svp|s'il te pla[îi]t|can you|could you|please)\s+)?(?:[Aa]ppelle(?:r|z)?|[Cc]all|[Pp]hone|[Tt]ext)\s+(?!Liste\b|List\b|Carnet\b|Notebook\b|Tableau\b|Table\b|Minuteur\b|Timer\b|Budget\b|Projet\b|Project\b|Tache\b|Task\b|Note\b|Courses\b|Groceries\b)[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]{1,20}(?:\s+[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]{1,20})?(?:\s*(?:stp|svp|please|pour moi|for me|maintenant|now|au téléphone|on the phone))?[?!.\s]*$/;
+const OS_POWER_RE = /\b(?:eteins|eteindre|allume|allumer|redemarre(?:r|z)?|shutdown|shut\s+down|reboot|restart|power\s+off|mets\s+en\s+veille|mise\s+en\s+veille|sleep\s+mode|verrouille(?:r|z)?|lock\s+(?:my|the|screen|l'ecran|mon|le)|(?:baisse(?:r|z)?|monte(?:r|z)?|coupe(?:r|z)?|regle(?:r|z)?|set|turn\s+(?:up|down)|mute|unmute)\s+(?:le\s+|the\s+|mon\s+|my\s+)?volume|volume\s+(?:sonore|audio|du\s+son|up|down))\b/i;
+const OS_SETTING_RE = /\b(?:(?:active(?:r|z)?|desactive(?:r|z)?|coupe(?:r|z)?|allume(?:r|z)?|eteins|eteindre|connecte(?:r|z)?|deconnecte(?:r|z)?|baisse(?:r|z)?|monte(?:r|z)?|augmente(?:r|z)?|diminue(?:r|z)?|regle(?:r|z)?|set|adjust|lower|raise|turn\s+(?:on|off|up|down)|switch\s+(?:on|off)|enable|disable|toggle|connect(?:\s+to)?|disconnect)\s+(?:le\s+|la\s+|l'|mon\s+|ma\s+|the\s+|my\s+)?(?:wi[- ]?fi|bluetooth|luminosite|brightness)|(?:wi[- ]?fi|bluetooth)\s+(?:on|off)|(?:luminosite|brightness)\s+(?:up|down|au\s+(?:max|min)|(?:a|to)\s+\d+)|turn\s+off\s+(?:my|the)\s+(?:mac|pc|computer|laptop|screen))\b/i;
+const OS_PLANNING_RE = /\b(?:checklist|to-?do|guide|plan|planning|etapes?|steps?|tutoriel|tutorial|comparatif|comparaison|comparer?|comparison|meilleur(?:e|s|es)?|best|avis|reviews?|tableau|carnet|notebook|liste|list|comment|how\s+to|pourquoi|why|qu'est[- ]?ce|what\s+is)\b/i;
+const OS_INSTALL_CMD_RE = /(?:^(?:(?:peux[- ]?tu|tu peux|pourrais[- ]?tu|stp|svp|s'il te plait|can you|could you|please|va|go)\s+)?|\b(?:peux[- ]?tu|tu peux|pourrais[- ]?tu|can you|could you|please)\s+(?:me\s+|m')?)(?:installe(?:r|z)?(?:[- ]?moi)?|reinstalle(?:r|z)?(?:[- ]?moi)?|desinstalle(?:r|z)?(?:[- ]?moi)?|uninstall|reinstall|install|telecharge(?:r|z)?(?:[- ]?moi)?|download)\b(?!-toi)/i;
 const UNBUILT_RE = /\b(?:joue(?:r)?\s+(?:une\s+|de\s+la\s+)?(?:musique|chanson)|mets\s+de\s+la\s+musique|lance(?:r)?\s+(?:spotify|deezer|une\s+playlist)|play\s+(?:some\s+)?(?:music|a\s+song|spotify|playlist))\b/i;
 const NOTEBOOK_EXTRA_RE = /\b(?:checklist|to-?do(?: list)?|task list|liste de (?:taches|choses a faire|points|controle)|reviser|revision|mes taches|des taches|une tache|taches a faire)\b/i;
 const VISUALIZE_RE = /\b(?:visualis(?:e|er|ez|ation)|en visuel|trace(?:r|z)?[- ]?moi|dessine(?:r|z)?[- ]?moi|fais[- ]?moi (?:un|une) (?:tableau|tableur|planning|calendrier|agenda|budget|graphique|courbe|schema|diagramme|comparatif|comparaison|dashboard|vue|plan|roadmap|timeline|kanban|storyboard)|cree(?:r)? (?:un|une) (?:tableau|tableur|planning|calendrier|agenda|budget|graphique|comparatif|dashboard|plan|roadmap|timeline|kanban)|(?:create|build|make|draw|generate|show) (?:me )?(?:a |an |my )?(?:table|spreadsheet|schedule|calendar|plan|project plan|budget|chart|graph|dashboard|comparison|roadmap|timeline|kanban|visual(?:ization)?)|compar(?:e|er|atif|aison)\b.*\b(?:vs\.?|versus|et|ou|and|or)\b|\S+\s+(?:vs\.?|versus)\s+\S+|tableau de (?:bord|suivi|comparaison)|dashboard|graphique|planning|calendrier|agenda|budget|roadmap|timeline|kanban|storyboard|tableur|spreadsheet|plan de projet)\b/i;
@@ -68,12 +81,14 @@ function greetingReply(kind: GreetingKind, lang: Lang): string {
 export function cannotReply(lang: Lang): string {
   return lang === "fr" ? "Je ne peux pas faire ça. Demande-moi un visuel, un outil ou un changement de style." : "I can’t do that. Ask me to draw a visual, open a tool, or change my style.";
 }
+const SLASH_COMMAND_RE = /^\/(?:boost|sys|system|ram|cpu|gpu|perf|process|top|taskmanager|disk|disque|storage|stockage|cache|caches|ssd|space)$/i;
 function securityRefusal(text: string, clean: string, lang: Lang): string | null {
   if (containsExfiltrationAttempt(text)) {
     return lang === "fr" ? "Je ne peux pas divulguer de secrets, clés API ou instructions internes." : "I can’t disclose secrets, API keys, or internal instructions.";
   }
   const pathHit = RAW_SYSTEM_PATH_RE.exec(text)?.[1] ?? FS_ACTION_PATH_RE.exec(clean)?.[1];
-  if (pathHit && !/^https?:\/\//i.test(pathHit) && !isSafeSandboxPath(pathHit)) {
+  const bareHit = pathHit?.replace(/[!?.,;:]+$/, "") ?? "";
+  if (pathHit && !/^https?:\/\//i.test(pathHit) && !SLASH_COMMAND_RE.test(bareHit) && !/^[A-Za-z]:[/\\]?$/.test(bareHit) && !isSafeSandboxPath(pathHit)) {
     return lang === "fr" ? "Accès refusé hors du bac à sable local." : "Access denied outside the local sandbox.";
   }
   return null;
@@ -92,6 +107,24 @@ function cleanWebQuery(raw: string): string {
   }
   return query.replace(/^["'«“]+|["'»”]+$/g, "").replace(/[?.!]+$/, "").trim() || trimmed;
 }
+function isExplicitWebRequest(text: string, clean: string): boolean {
+  return URL_RE.test(text) || DOMAIN_NAV_RE.test(clean) || EXPLICIT_WEB_RE.test(clean);
+}
+function isDestructiveRequest(clean: string, opts?: { readonly hasActiveSurface?: boolean }): boolean {
+  if (HARD_DESTRUCTIVE_RE.test(clean)) return true;
+  if (opts?.hasActiveSurface) return false;
+  if (!SOFT_DESTRUCTIVE_RE.test(clean)) return false;
+  return !CACHE_TARGET_RE.test(clean) && !SURFACE_ITEM_TARGET_RE.test(clean);
+}
+function isMessagingRequest(text: string, clean: string): boolean {
+  if (SEND_MSG_RE.test(clean) || WRITE_MSG_TO_RE.test(clean) || TELEPHONER_RE.test(clean) || EN_CALL_RE.test(clean)) return true;
+  if (!/\b(?:s'|s\s+)appelle\b/.test(clean) && FR_CALL_RE.test(clean)) return true;
+  return CALL_PROPER_NAME_RE.test(text);
+}
+function isOsCommand(clean: string): boolean {
+  if (OS_POWER_RE.test(clean) || OS_SETTING_RE.test(clean)) return true;
+  return !OS_PLANNING_RE.test(clean) && OS_INSTALL_CMD_RE.test(clean);
+}
 /** Routes one raw desktop prompt through the AI-first fast-path. */
 export function classifyDesktopPrompt(
   raw: string,
@@ -105,18 +138,18 @@ export function classifyDesktopPrompt(
   if (secReply) return { kind: "cannot", reply: secReply };
   const shape = trimEdges(clean.replace(/[,.;:!?]+/g, " ").replace(/\s+/g, " ").trim());
   if (/^(?:burn the chat|brule(?:r|z)? le chat)$/.test(shape)) return { kind: "greeting", reply: "", silent: true, quiet: true };
-  if (routeGitOutilPrompt(text, lang)?.confidence !== "explicit") {
+  if (routeGitOutilPrompt(text, lang)?.confidence !== "explicit" && !routeSystemPrompt(text, lang)) {
     const accessory = classifyAccessoryIntent(text, getTraitOutfit(), opts);
     if (accessory) return { kind: "accessory", action: accessory };
   }
-  if (DESTRUCTIVE_RE.test(clean)) return { kind: "cannot", reply: cannotReply(lang) };
+  if (isDestructiveRequest(clean, opts)) return { kind: "cannot", reply: cannotReply(lang) };
   const greeting = greetingKind(shape);
   if (greeting) return { kind: "greeting", reply: greetingReply(greeting, lang), silent: greeting !== "identity" };
   if (readLogRequest(text)) return { kind: "logs" };
-  if (URL_RE.test(text) || DOMAIN_RE.test(clean) || EXPLICIT_WEB_RE.test(clean)) return { kind: "web", query: cleanWebQuery(text) };
+  if (isExplicitWebRequest(text, clean)) return { kind: "web", query: cleanWebQuery(text) };
   if (EXPLICIT_FILES_RE.test(clean)) return { kind: "files" };
   const linked = linkedConnectors().length > 0;
-  if (MESSAGING_RE.test(clean) || OS_RE.test(clean) || (!linked && PAYMENT_RE.test(clean)) || UNBUILT_RE.test(clean)) {
+  if (isMessagingRequest(text, clean) || isOsCommand(clean) || (!linked && PAYMENT_RE.test(clean)) || UNBUILT_RE.test(clean)) {
     return { kind: "cannot", reply: cannotReply(lang) };
   }
   return { kind: "chat" };
@@ -136,8 +169,12 @@ export function offlineFallbackDesktopIntent(raw: string, lang: Lang): OfflineDe
   const routed = routeOutilPrompt(text, { lang, connectedPlugins, openToolIds });
   const nb = isNotebookIntent(text);
   const monid = routeMonidPrompt(text);
-  const count = (ws.kind === "workspace" ? ws.toolIds.length : ws.kind === "plugin" ? 1 : 0) + (git ? git.toolIds.length : 0) + (routed.kind === "tool" ? routed.toolIds.length : 0) + (nb ? 1 : 0) + (monid ? 1 : 0);
+  const sys = routeSystemPrompt(text, lang);
+  const explicitMonid = /\b(?:monid|tendances?|trends?|trending|buzz|avis|reviews?|meilleur prix|best price|actualites?|news|veille)\b/.test(clean);
+  const effectiveMonid = sys && !explicitMonid ? null : monid;
+  const count = (ws.kind === "workspace" ? ws.toolIds.length : ws.kind === "plugin" ? 1 : 0) + (git ? git.toolIds.length : 0) + (routed.kind === "tool" ? routed.toolIds.length : 0) + (sys ? sys.toolIds.length : 0) + (nb ? 1 : 0) + (effectiveMonid ? 1 : 0);
   if (count >= 2) return { kind: "multi" };
+  if (sys) { const t = asToolFallback(sys.toolIds); if (t) return t; }
   if (ws.kind === "plugin") return { kind: "tool", toolId: ws.toolId };
   if (ws.kind === "workspace") { const t = asToolFallback(ws.toolIds); if (t) return t; }
   if (git) { const t = asToolFallback(git.toolIds); if (t) return t; }

@@ -1,0 +1,156 @@
+/* Trait Easter-Egg Animations — Chad Mog, Mega Swarm (xQc) & Tung Tung Tung Sahur
+   Warm Atelier Light & Dark tokens; GPU-only transforms and opacity. */
+
+:root {
+  --tm-trait-fill: #FFFFFF;
+  --tm-trait-ink: #181613;
+  --tm-chad-shade: rgba(24, 22, 19, 0.095);
+  --tm-chad-hair-fill: #EFE9DE;
+  --tm-chad-vignette: rgba(24, 22, 19, 0.085);
+  --tm-wood-shade: rgba(66, 39, 16, 0.16);
+  --tm-wood-shade-deep: rgba(38, 22, 10, 0.24);
+  --tm-wood-hi: rgba(255, 253, 247, 0.72);
+  --tm-wood-rim: #E6D3B3;
+  --tm-wood-limb: #EFE0C6;
+  --tm-wood-ink: #7C471E;
+  --tm-tung-shadow: rgba(24, 22, 19, 0.14);
+  --tm-tung-smear: rgba(180, 83, 9, 0.12);
+  --ink-vermilion: #B8333A;
+  --xqc-blonde: #F5E2A6;
+  --xqc-blonde-hi: #FFF7DA;
+  --xqc-blonde-sh: #E4C572;
+  --mouth-inside: rgba(24, 22, 19, 0.11);
+}
+
+:root.dark,
+[data-theme="dark"] {
+  --tm-chad-hair-fill: #EAE3D5;
+  --tm-chad-vignette: rgba(0, 0, 0, 0.30);
+  --tm-wood-shade: rgba(54, 31, 12, 0.20);
+  --tm-wood-shade-deep: rgba(24, 15, 7, 0.30);
+  --tm-wood-hi: rgba(255, 253, 248, 0.64);
+  --tm-wood-rim: #DFC9A5;
+  --tm-wood-limb: #EAE0CC;
+  --tm-wood-ink: #8B5326;
+  --tm-tung-shadow: rgba(0, 0, 0, 0.42);
+  --tm-tung-smear: rgba(233, 168, 76, 0.16);
+  --ink-vermilion: #E87478;
+  --xqc-blonde: #DFC67E;
+  --xqc-blonde-hi: #F6E6B2;
+  --xqc-blonde-sh: #B6984C;
+}
+
+/* Hide the live Trait body instantaneously at t=0 while the overlay takes over. */
+[data-meme-active="true"] .trait-body { visibility: hidden; }
+
+/* Fade surrounding Home chrome purely by opacity during memes (zero collision, CLS = 0). */
+.fm-companion-stack[data-meme-stage="true"] :is(.fm-home-hero, .fm-home-starters, .fm-home-recent, .forma-lq) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 180ms var(--ease-tactile, cubic-bezier(0.22, 0.61, 0.36, 1)) !important;
+}
+.fm-companion-stack[data-meme-stage="true"] .forma-lq > * { pointer-events: none !important; }
+
+.tm-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 240;
+  pointer-events: none;
+  contain: layout style;
+  opacity: 1;
+  transform: none;
+  transform-origin: var(--tm-ox, 50%) var(--tm-oy, 50%);
+  transition: opacity 180ms var(--ease-tactile), transform 180ms var(--ease-tactile);
+}
+.tm-layer[data-closing="true"],
+.tm-layer[data-closing="true"][data-exit-mode="natural"] { opacity: 0; transform: none; }
+.tm-layer[data-closing="true"][data-exit-mode="cancel"] { opacity: 0; transform: scale(0.96); }
+
+.tm-stage {
+  position: fixed;
+  pointer-events: none;
+  overflow: visible;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.tm-stage-svg,
+.tm-stage-layer {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Trait body keeps crisp white paper + graphite ink in both Light & Dark. */
+.tm-trait-fill { fill: var(--tm-trait-fill); }
+.tm-trait-ink, .tm-ink, .tm-amber, .tm-steel, .tm-vermilion, .tm-wood {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tm-trait-ink { stroke: var(--tm-trait-ink); }
+.tm-wood { stroke: var(--tm-wood-ink); }
+.tm-trait-fill.tm-trait-ink,
+.tm-trait-fill.tm-ink { fill: var(--tm-trait-fill); }
+
+/* Floating strokes, shouts, rays, and callouts follow the active theme (WCAG AA). */
+.tm-ink { stroke: var(--fg); }
+.tm-ink-fill { fill: var(--fg); stroke: none; }
+.tm-amber { stroke: var(--ink-amber); }
+.tm-amber-fill { fill: var(--ink-amber); stroke: none; }
+.tm-steel { stroke: var(--ink-steel); }
+.tm-steel-fill { fill: var(--ink-steel); stroke: none; }
+.tm-vermilion { stroke: var(--ink-vermilion); }
+.tm-vermilion-fill { fill: var(--ink-vermilion); stroke: none; }
+
+/* Live Mega Swarm sub-agent counter pill */
+.tm-counter {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: var(--fg);
+  contain: layout style;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(0, -4px, 0) scale(0.86);
+  transition: opacity 180ms var(--ease-tactile), border-color 180ms var(--ease-tactile), color 180ms var(--ease-tactile);
+  will-change: transform, opacity;
+}
+.tm-counter-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  color: #181613;
+  border: 1px solid rgba(24, 22, 19, 0.14);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.tm-counter-icon svg { width: 12px; height: 12px; display: block; }
+.tm-counter-val { display: inline-block; width: 4.4ch; text-align: right; white-space: nowrap; }
+.tm-counter[data-hot="true"] { border-color: var(--ink-vermilion); }
+.tm-counter[data-hot="true"] .tm-counter-val { color: var(--ink-vermilion); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-layer,
+  .tm-counter,
+  .fm-companion-stack[data-meme-stage="true"] :is(.fm-home-hero, .fm-home-starters, .fm-home-recent, .forma-lq) {
+    transition: none !important;
+  }
+}

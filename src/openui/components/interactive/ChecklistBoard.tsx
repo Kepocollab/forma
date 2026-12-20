@@ -7,6 +7,7 @@ import { useFormaHost } from "../../hostContext";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import { CheckGlyph } from "./CheckGlyph";
 import { ChecklistContext, parseChecklistStored, useChecklist, type ChecklistState } from "./checklistContext";
+import { LiquidValue, useListFlip } from "./interactiveMotion";
 import { useImmediateInstrumentField } from "./useImmediateInstrumentField";
 
 type ProgressRegistry = { registerChecked: (id: string, checked: boolean) => void; removeChecked: (id: string) => void };
@@ -50,9 +51,9 @@ function InlineCheckRename({ initial, ariaLabel, onCommit, onCancel }: {
   );
 }
 
-function CheckRowView({ id, label, meta, checked, readOnly, onToggle, onRename, bindAttrs }: {
+function CheckRowView({ id, label, meta, checked, readOnly, isCustom = false, onToggle, onRename, bindAttrs }: {
   id: string; label: string; meta?: string; checked: boolean; readOnly: boolean;
-  onToggle: () => void; onRename: (next: string) => void; bindAttrs?: Record<string, string | undefined>;
+  isCustom?: boolean; onToggle: () => void; onRename: (next: string) => void; bindAttrs?: Record<string, string | undefined>;
 }) {
   const wave = useOpticalWave("positive");
   const lang = useLang();
@@ -63,7 +64,7 @@ function CheckRowView({ id, label, meta, checked, readOnly, onToggle, onRename, 
     <div
       data-check-id={id}
       {...(bindAttrs ?? {})}
-      className="forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3.5 py-2 transition-colors duration-[180ms] motion-reduce:transition-none [@media(hover:hover)]:hover:bg-[var(--surface-hover)]"
+      className={`forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3.5 py-2 transition-colors duration-[180ms] motion-reduce:transition-none [@media(hover:hover)]:hover:bg-[var(--surface-hover)]${isCustom ? " forma-reveal" : ""}`}
     >
       {!readOnly && editing ? (
         <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5">
@@ -103,7 +104,7 @@ function CheckRowView({ id, label, meta, checked, readOnly, onToggle, onRename, 
               type="button"
               aria-label={lang === "fr" ? `Renommer ${label}` : `Rename ${label}`}
               onClick={() => setEditing(true)}
-              className="forma-focus-glow inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--fg-muted)] opacity-0 transition-opacity duration-150 focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:hover:text-[var(--fg)] [@media(hover:none)]:opacity-60 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+              className="forma-press forma-focus-glow inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--fg-muted)] opacity-0 transition-opacity duration-150 focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:hover:text-[var(--fg)] [@media(hover:none)]:opacity-60 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
             >
               <Pencil size={13} aria-hidden="true" />
             </button>
@@ -164,8 +165,10 @@ export const ChecklistBoard = defineComponent({
     const [checkedById, setCheckedById] = useState<Record<string, boolean>>({});
     const [adding, setAdding] = useState(false);
     const [draft, setDraft] = useState("");
+    const listRef = useRef<HTMLDivElement | null>(null);
     const { value: { customItems, renamed }, edit } =
       useImmediateInstrumentField("ChecklistBoard", `checklist:${props.title}`, bind["data-openui-source"], parseChecklistStored);
+    useListFlip(listRef, customItems.map((item) => item.id).join("|"), "[data-check-id]", "checkId", 260);
 
     const addItem = useCallback((label: string) => {
       const clean = label.trim();
@@ -209,7 +212,9 @@ export const ChecklistBoard = defineComponent({
           <div className="flex items-center justify-between gap-3 px-0.5">
             <div className="flex min-w-0 items-baseline gap-2.5">
               <h3 className="truncate font-[family-name:var(--font-display)] text-[14px] font-semibold tracking-[-0.015em] text-[var(--fg)]">{props.title}</h3>
-              <span className="shrink-0 text-[12px] font-medium tabular-nums text-[var(--fg-muted)]">{`${doneCount} / ${totalCount}`}</span>
+              <span className="shrink-0 text-[12px] font-medium tabular-nums text-[var(--fg-muted)]">
+                <LiquidValue text={`${doneCount} / ${totalCount}`} />
+              </span>
             </div>
             {!readOnly ? (
               <button
@@ -249,10 +254,10 @@ export const ChecklistBoard = defineComponent({
         </div>
         <ChecklistContext.Provider value={value}>
           <ChecklistProgressContext.Provider value={progressValue}>
-            <div data-board-list="" className="divide-y divide-[color:var(--line)] overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
+            <div ref={listRef} data-board-list="" className="divide-y divide-[color:var(--line)] overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
               {renderNode(props.items ?? [])}
               {customItems.map((item) => (
-                <CheckRowView key={item.id} id={item.id} label={renamed[item.id] ?? item.label} meta={item.meta}
+                <CheckRowView key={item.id} id={item.id} label={renamed[item.id] ?? item.label} meta={item.meta} isCustom
                   checked={item.checked} readOnly={readOnly} onToggle={() => toggleCustom(item.id)} onRename={(next) => rename(item.id, next)} />
               ))}
             </div>

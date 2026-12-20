@@ -56,7 +56,7 @@ export function useDesktopStageEvents({
         id: Date.now(),
         prompt: brief,
         extraContext: d.context,
-        mode: d.mode ?? (isNotebookIntent(brief) || /\bchecklist\b/i.test(brief) ? "notebook" : "auto"),
+        mode: d.mode ?? (isNotebookIntent(brief) ? "notebook" : "auto"),
         targetToolId: d.targetToolId,
       });
     };

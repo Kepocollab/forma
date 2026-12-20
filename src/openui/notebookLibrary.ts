@@ -6,6 +6,7 @@ import { ALL_OUTIL_COMPONENTS } from "@/openui/lazyOutils";
 import { ALL_GIT_OUTIL_COMPONENTS } from "@/openui/lazyGitOutils";
 import { ALL_WORKSPACE_COMPONENTS } from "@/openui/lazyWorkspaceOutils";
 import { ALL_MONID_COMPONENTS } from "@/openui/lazyMonidOutils";
+import { ALL_SYSTEM_COMPONENTS } from "@/openui/lazySystemOutils";
 import { LogStream } from "@/openui/lazyLogs";
 
 /**
@@ -24,6 +25,7 @@ export const notebookLibrary = createLibrary({
     ...ALL_GIT_OUTIL_COMPONENTS,
     ...ALL_WORKSPACE_COMPONENTS,
     ...ALL_MONID_COMPONENTS,
+    ...ALL_SYSTEM_COMPONENTS,
   ],
   componentGroups: [
     {
@@ -105,6 +107,13 @@ export const notebookLibrary = createLibrary({
       components: ["MonidTrendPulse", "MonidReviewGauge", "MonidSignalSheet"],
       notes: [
         "Live web intelligence: MonidTrendPulse (TikTok/YouTube/X rising trends), MonidReviewGauge (live web buyer reviews & cheapest store offers for a named product — NOT grocery UnitPriceScale), MonidSignalSheet (web/news market watch).",
+      ],
+    },
+    {
+      name: "System",
+      components: ["SystemMonitor", "DiskMap"],
+      notes: [
+        "Local macOS/Windows diagnostics: SystemMonitor (/boost, RAM/CPU/GPU lag, heavy processes) and DiskMap (/disk, storage full, large files, dev caches).",
       ],
     },
   ],

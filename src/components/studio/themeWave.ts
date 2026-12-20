@@ -104,9 +104,9 @@ export function runThemeWave(nextTheme: "dark" | "light", applyReactState: () =>
   const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)) * 1.38;
   const baseSize = 200;
   const endScale = (radius * 2) / baseSize;
-  const ink = nextTheme === "dark" ? "#06070B" : "#FAF7F2";
-  const edge = nextTheme === "dark" ? "rgba(6, 7, 11, 0.86)" : "rgba(250, 247, 242, 0.88)";
-  const mist = nextTheme === "dark" ? "rgba(6, 7, 11, 0)" : "rgba(250, 247, 242, 0)";
+  const ink = nextTheme === "dark" ? "#12110F" : "#FAF7F2";
+  const edge = nextTheme === "dark" ? "rgba(18, 17, 15, 0.86)" : "rgba(250, 247, 242, 0.88)";
+  const mist = nextTheme === "dark" ? "rgba(18, 17, 15, 0)" : "rgba(250, 247, 242, 0)";
 
   const el = document.createElement("div");
   el.className = "forma-theme-veil";

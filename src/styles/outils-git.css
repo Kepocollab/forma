@@ -1,17 +1,17 @@
 /* Forma — Famille Git (Local : 5 instruments dessinés par Trait, 120 Hz zéro saccade). */
 :root {
-  --git-seg-active: #FFFFFF;
-  --git-seg-shadow: 0 1px 3px rgba(24, 22, 19, 0.11), 0 0 0 1px var(--line);
+  --git-seg-active: var(--surface);
+  --git-seg-shadow: 0 1px 3px color-mix(in srgb, var(--fg) 11%, transparent), 0 0 0 1px var(--line);
 }
 :root.dark, [data-theme="dark"] {
-  --git-seg-active: #35302A;
-  --git-seg-shadow: 0 1px 4px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(245, 241, 233, 0.16);
+  --git-seg-active: color-mix(in srgb, var(--paper) 88%, var(--fg) 12%);
+  --git-seg-shadow: 0 1px 4px color-mix(in srgb, var(--accent-fg) 42%, transparent), inset 0 0 0 1px var(--line-strong);
 }
-:root.dark .gt-badge.is-ok, [data-theme="dark"] .gt-badge.is-ok { color: #86E0B1; background: rgba(74, 155, 111, 0.24); }
-:root.dark .gt-badge.is-err, [data-theme="dark"] .gt-badge.is-err { color: #FCA5A5; background: rgba(220, 90, 74, 0.24); }
-:root.dark .gt-badge.is-warn, [data-theme="dark"] .gt-badge.is-warn { color: #FCD38D; background: rgba(217, 146, 46, 0.24); }
+:root.dark .gt-badge.is-ok, [data-theme="dark"] .gt-badge.is-ok { color: color-mix(in srgb, var(--positive) 68%, var(--fg)); background: color-mix(in srgb, var(--positive) 24%, transparent); }
+:root.dark .gt-badge.is-err, [data-theme="dark"] .gt-badge.is-err { color: color-mix(in srgb, var(--prism-warm) 68%, var(--fg)); background: color-mix(in srgb, var(--prism-warm) 24%, transparent); }
+:root.dark .gt-badge.is-warn, [data-theme="dark"] .gt-badge.is-warn { color: color-mix(in srgb, var(--warning) 68%, var(--fg)); background: color-mix(in srgb, var(--warning) 24%, transparent); }
 :root.dark .gt-badge.is-ink, [data-theme="dark"] .gt-badge.is-ink {
-  color: color-mix(in srgb, var(--ink, var(--fg)) 48%, #FFFFFF);
+  color: color-mix(in srgb, var(--ink, var(--fg)) 48%, var(--fg));
   background: color-mix(in srgb, var(--ink, var(--fg)) 24%, transparent);
 }
 
@@ -48,7 +48,8 @@
   background: var(--ink); transform: scaleX(0); transform-origin: left center;
   transition: transform 260ms var(--ease-settle); pointer-events: none;
 }
-.gt-line-wrap:hover::after, .gt-line-wrap:focus-within::after { transform: scaleX(1); }
+.gt-line-wrap:focus-within::after { transform: scaleX(1); }
+@media (hover: hover) { .gt-line-wrap:hover::after { transform: scaleX(1); } }
 .gt-line-in {
   width: 100%; height: 34px; line-height: 34px; padding: 0; border: 0; background: transparent;
   font-size: 13px; font-weight: 540; color: var(--fg); caret-color: var(--ink);
@@ -63,12 +64,14 @@
   background: var(--chip); overflow-x: auto; scrollbar-width: none;
 }
 .gt-tabs::-webkit-scrollbar { display: none; }
+.gt-tabs > .forma-roving-pill { border-radius: 999px; }
 .gt-tab {
   position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 5px;
   height: 28px; min-height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent;
   color: var(--fg-muted); font-size: 12px; font-weight: 560; cursor: pointer; white-space: nowrap;
-  transition: color 180ms var(--ease-morph), background-color 200ms var(--ease-settle);
+  transition: transform 160ms var(--ease-settle), color 180ms var(--ease-morph), background-color 200ms var(--ease-settle);
 }
+.gt-tab:active:not(:disabled) { transform: scale(0.95); transition-duration: 85ms; }
 .gt-tab[aria-pressed="true"] { color: var(--fg); font-weight: 630; background: var(--git-seg-active); box-shadow: var(--git-seg-shadow); }
 @media (hover: hover) {
   .gt-tab:hover { color: var(--fg); }
@@ -76,11 +79,13 @@
 
 /* Révélation horizontale fluide sans saut de boutons voisins */
 .gt-slot-x {
-  display: inline-grid; grid-template-columns: 0fr; opacity: 0; transform: translate3d(-6px, 0, 0); pointer-events: none;
-  transition: transform 240ms var(--ease-settle), opacity 200ms var(--ease-tactile);
+  display: inline-grid; grid-template-columns: 0fr; min-width: 0; max-width: 100%; opacity: 0; transform: translate3d(-6px, 0, 0); pointer-events: none;
+  transition: grid-template-columns 240ms var(--ease-settle), transform 240ms var(--ease-settle), opacity 200ms var(--ease-tactile);
 }
 .gt-slot-x.is-open { grid-template-columns: 1fr; opacity: 1; transform: translate3d(0, 0, 0); pointer-events: auto; }
-.gt-slot-x > span { overflow: hidden; display: inline-flex; }
+.gt-slot-x > span { overflow: hidden; min-width: 0; max-width: 100%; display: inline-flex; align-items: center; }
+.gt-err-pad { padding-top: 8px; }
+.gt-err-note { padding: 6px 10px; border-radius: 8px; background: var(--prism-warm-soft); color: var(--prism-warm); font-size: 12px; font-weight: 550; }
 
 /* Barré gauche → droite */
 .gt-strike { position: relative; display: inline-block; }
@@ -116,19 +121,24 @@
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
   display: flex; flex-direction: column; gap: 5px; padding-right: 2px; scrollbar-width: thin;
 }
+.gcm-list > .forma-roving-pill { border-radius: 8px; background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.gcm-list > .forma-liquid-expand:not([data-open="true"]) { margin-top: -5px; }
+.gcm-empty-wrap[data-open="true"] { margin: auto 0; }
 .gcm-empty { margin: auto 0; padding: 12px 4px; text-align: center; font-size: 12px; color: var(--fg-muted); }
 .gcm-more { flex: none; padding: 2px 4px 4px; font-size: 12px; font-weight: 540; color: var(--fg-muted); }
 .gcm-file {
   display: flex; flex-direction: column; flex-shrink: 0; padding: 6px 8px; border-radius: 8px;
-  background: var(--paper); box-shadow: 0 1px 2px rgba(24, 22, 19, 0.06);
+  background: var(--paper); box-shadow: 0 1px 2px color-mix(in srgb, var(--fg) 6%, transparent);
   transition: background-color 160ms var(--ease-tactile);
 }
-.gcm-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.gcm-row { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .gcm-name {
   display: block; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; min-width: 0; flex: 1;
   min-height: 28px; line-height: 28px; font-size: 12px; font-weight: 590; color: var(--fg);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: transform 160ms var(--ease-settle), color 160ms var(--ease-tactile);
 }
+.gcm-name:active:not(:disabled) { transform: scale(0.985); transition-duration: 85ms; }
 .gcm-move {
   width: 28px; height: 28px; min-width: 28px; min-height: 28px; border: 0; border-radius: 7px;
   background: var(--chip); color: var(--fg); font-size: 13px; font-weight: 640; cursor: pointer;
@@ -140,7 +150,7 @@
 }
 .gcm-move:active { transform: scale(0.88); }
 .gcm-drawer {
-  display: grid; grid-template-rows: 0fr; opacity: 0;
+  position: relative; z-index: 1; display: grid; grid-template-rows: 0fr; opacity: 0;
   transition: grid-template-rows 200ms var(--ease-settle), opacity 160ms var(--ease-tactile);
 }
 .gcm-file[data-open="true"] .gcm-drawer { grid-template-rows: 1fr; opacity: 1; }
@@ -175,14 +185,22 @@
 /* ── 03 · GitBranchSwitch ── */
 .gbr-box { padding: 6px; border-radius: 10px; background: var(--chip); }
 .gbr-svg { display: block; width: 100%; height: 140px; overflow: visible; }
-.gbr-track { fill: none; stroke: var(--line-strong); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; transition: stroke 260ms var(--ease-morph); }
+.gbr-track { fill: none; stroke: var(--line-strong); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; transition: stroke 260ms var(--ease-morph), opacity 220ms var(--ease-morph); }
 .gbr-track.is-main { stroke: var(--fg); stroke-width: 2.8; }
 .gbr-track.is-active { stroke: var(--prussian); stroke-width: 3; }
 .gbr-track.is-merged { stroke: var(--forest); stroke-width: 2.8; }
 .gbr-track.is-paused { stroke: var(--fg-muted); stroke-dasharray: 5 5; opacity: 0.72; }
-.gbr-dot { fill: var(--paper); stroke: var(--fg); stroke-width: 2.2; cursor: pointer; transition: fill 200ms var(--ease-tactile), stroke 200ms var(--ease-tactile), opacity 240ms var(--ease-tactile); }
+.gbr-svg[data-has-sel="true"] .gbr-track:not(.is-selected) { opacity: 0.44; }
+.gbr-track.is-selected { stroke: var(--prussian); stroke-width: 3.3; opacity: 1; }
+.gbr-dot {
+  fill: var(--paper); stroke: var(--fg); stroke-width: 2.2; cursor: pointer;
+  transform-box: fill-box; transform-origin: center;
+  transition: transform 220ms var(--ease-morph), fill 200ms var(--ease-tactile), stroke 200ms var(--ease-tactile), opacity 240ms var(--ease-tactile);
+}
 .gbr-dot.is-active { fill: var(--prussian); stroke: var(--prussian); }
 .gbr-dot.is-merged { fill: var(--forest); stroke: var(--forest); }
+.gbr-dot.is-sel { transform: scale(1.22); }
+@media (hover: hover) { .gbr-node:hover .gbr-dot:not(.is-sel) { transform: scale(1.12); } }
 .gbr-name { font-size: 12px; font-weight: 600; fill: var(--fg); cursor: pointer; }
 .gbr-sub { font-size: 12px; font-weight: 560; fill: var(--fg-muted); cursor: pointer; }
 .gbr-pin { transition: transform 380ms var(--ease-morph); pointer-events: none; }
@@ -259,5 +277,6 @@
   .gbg-svg { max-width: 180px; height: 56px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .gt-card *, .gt-card *::before, .gt-card *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  .gt-card *, .gt-card *::before, .gt-card *::after, .gt-slot-x { transition: none !important; animation: none !important; }
+  .gt-card :is(button, a, [role="button"]):active { transform: none !important; }
 }

@@ -1,8 +1,9 @@
 import { Check, ChevronDown, Copy, ExternalLink, RefreshCw, X } from "lucide-react";
-import { useEffect, useRef, useState, type JSX, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type JSX, type RefObject } from "react";
 import type { ContextLang } from "@/context/types";
 import { openExternalUrl } from "@/engine/externalUrl";
 import type { DesktopTargetOs } from "@/utils/osPlatform";
+import { GridRevealRow } from "./GridRevealRow";
 import { PlatformOsIcon } from "./OsBrandIcons";
 import { Popup, usePanelPresence } from "./Popup";
 
@@ -49,6 +50,9 @@ export function RealDesktopPopup({
   const notePresent = usePanelPresence(Boolean(statusNote), 200);
   const copyTimerRef = useRef<number>(0);
   const noteTimerRef = useRef<number>(0);
+  const recheckInnerRef = useRef<HTMLSpanElement | null>(null);
+  const prevRecheckCenterRef = useRef<number | null>(null);
+  const recheckFlipAnimRef = useRef<Animation | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -108,6 +112,30 @@ export function RealDesktopPopup({
 
   const ready = bridgeState === "ready" || bridgeState === "launched";
   const openLocalPresent = usePanelPresence(ready, 180);
+
+  useLayoutEffect(() => {
+    const el = recheckInnerRef.current;
+    if (!el || !open || !devOpen) {
+      prevRecheckCenterRef.current = null;
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const center = rect.left + rect.width / 2;
+    const prev = prevRecheckCenterRef.current;
+    prevRecheckCenterRef.current = center;
+    if (prev === null) return;
+    const dx = prev - center;
+    const reduced = typeof window !== "undefined" && typeof window.matchMedia === "function"
+      && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || Math.abs(dx) < 0.5 || typeof el.animate !== "function") return;
+    recheckFlipAnimRef.current?.cancel();
+    recheckFlipAnimRef.current = el.animate(
+      [{ transform: `translate3d(${dx}px, 0, 0)` }, { transform: "translate3d(0, 0, 0)" }],
+      { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    );
+    return () => { recheckFlipAnimRef.current?.cancel(); recheckFlipAnimRef.current = null; };
+  }, [open, devOpen, openLocalPresent]);
   const probing = bridgeState === "probing";
   const trustNote = os === "mac"
     ? (fr ? "1er lancement : Réglages Système → Confidentialité et sécurité → Ouvrir quand même." : "First launch: System Settings → Privacy & Security → Open Anyway.")
@@ -129,7 +157,7 @@ export function RealDesktopPopup({
       anchor={anchor}
       close={close}
       open={open}
-      label="Forma Desktop (Mac & Windows)"
+      label="TRAIT Desktop (Mac & Windows)"
       testId="real-desktop-popup"
       wide
     >
@@ -137,7 +165,7 @@ export function RealDesktopPopup({
         <div className="rd-head">
           <div className="rd-title-wrap">
             <PlatformOsIcon os={os} size={16} className="rd-os-mark" />
-            <span className="rd-title">Forma Desktop (Mac &amp; Windows)</span>
+            <span className="rd-title">TRAIT Desktop (Mac &amp; Windows)</span>
           </div>
           <button
             type="button"
@@ -206,54 +234,62 @@ export function RealDesktopPopup({
                 <button
                   type="button"
                   className="rd-copy forma-press forma-focus-glow"
+                  data-copied={copied ? "true" : "false"}
                   aria-label={fr ? "Copier la commande" : "Copy command"}
                   onClick={copyCommand}
                 >
-                  <span key={copied ? "ok" : "cp"} className="rd-morph">
-                    {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                  <span className="forma-copy-icon" aria-hidden="true">
+                    <Copy size={14} strokeWidth={1.9} className="forma-copy-glyph" aria-hidden="true" />
+                    <Check size={14} strokeWidth={2.1} className="forma-check-glyph" aria-hidden="true" />
                   </span>
                 </button>
               </div>
 
-              <div className="rd-footer">
-                <button
-                  type="button"
-                  className="rd-secondary forma-press forma-focus-glow"
-                  data-testid="real-desktop-recheck"
-                  data-probing={probing ? "true" : "false"}
-                  aria-busy={probing}
-                  onClick={handleRecheckClick}
-                >
-                  <RefreshCw size={13} className="rd-spin-icon" aria-hidden="true" />
-                  <span>{probing ? (fr ? "Vérification…" : "Checking…") : (fr ? "Vérifier la connexion" : "Check connection")}</span>
-                </button>
-                {openLocalPresent && (
+              <div>
+                <div className="rd-footer" data-has-open={ready ? "true" : "false"}>
                   <button
                     type="button"
-                    className="rd-secondary rd-open-local forma-press forma-focus-glow"
-                    data-testid="real-desktop-open-local"
-                    data-closing={!ready ? "true" : undefined}
-                    aria-hidden={!ready || undefined}
-                    tabIndex={ready ? undefined : -1}
-                    disabled={launching || !ready}
-                    onClick={handleOpenLocal}
+                    className="rd-secondary forma-press forma-focus-glow"
+                    data-testid="real-desktop-recheck"
+                    data-probing={probing ? "true" : "false"}
+                    aria-busy={probing}
+                    onClick={handleRecheckClick}
                   >
-                    <PlatformOsIcon os={os} size={13} />
-                    <span>{fr ? "Ouvrir" : "Open app"}</span>
+                    <span ref={recheckInnerRef} className="rd-recheck-inner">
+                      <RefreshCw size={13} className="rd-spin-icon" aria-hidden="true" />
+                      <span>{probing ? (fr ? "Vérification…" : "Checking…") : (fr ? "Vérifier la connexion" : "Check connection")}</span>
+                    </span>
                   </button>
-                )}
-              </div>
-
-              {notePresent && lastNoteRef.current ? (
-                <div
-                  className="rd-status-note"
-                  role="status"
-                  data-testid="real-desktop-status"
-                  data-closing={!statusNote ? "true" : undefined}
-                >
-                  {statusNote ?? lastNoteRef.current}
+                  {openLocalPresent && (
+                    <button
+                      type="button"
+                      className="rd-secondary rd-open-local forma-press forma-focus-glow"
+                      data-testid="real-desktop-open-local"
+                      data-closing={!ready ? "true" : undefined}
+                      aria-hidden={!ready || undefined}
+                      tabIndex={ready ? undefined : -1}
+                      disabled={launching || !ready}
+                      onClick={handleOpenLocal}
+                    >
+                      <PlatformOsIcon os={os} size={13} />
+                      <span>{fr ? "Ouvrir" : "Open app"}</span>
+                    </button>
+                  )}
                 </div>
-              ) : null}
+
+                <GridRevealRow open={Boolean(statusNote)} innerClassName="pt-2">
+                  {notePresent && lastNoteRef.current ? (
+                    <div
+                      className="rd-status-note"
+                      role="status"
+                      data-testid="real-desktop-status"
+                      data-closing={!statusNote ? "true" : undefined}
+                    >
+                      {statusNote ?? lastNoteRef.current}
+                    </div>
+                  ) : null}
+                </GridRevealRow>
+              </div>
             </div>
           </div>
         </div>

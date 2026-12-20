@@ -54,6 +54,7 @@ export const PillBox = defineComponent({
     const pillState = hydratePillState(field.value, slots, t, currentMin, fallback);
     const selection = useOutilSelection(CELL_IDS);
     const cfgRoving = useRovingHighlight(".pl-cfg .chip:not(:disabled)");
+    const gridRoving = useRovingHighlight(".pl-cell:not(:disabled)");
     const clearSelection = selection.clearSelection;
     useEffect(() => {
       if (typeof window === "undefined") return;
@@ -166,7 +167,13 @@ export const PillBox = defineComponent({
               <span />
               {days.map((day, idx) => <span key={idx}>{day}</span>)}
             </div>
-            <div ref={gridRef} className="pl-grid">
+            <div
+              ref={(el) => { gridRef.current = el; gridRoving.containerRef.current = el; }}
+              className="pl-grid forma-roving-host"
+              onPointerMove={gridRoving.onPointerMove} onPointerLeave={gridRoving.onPointerLeave}
+              onFocusCapture={gridRoving.onFocusCapture} onBlurCapture={gridRoving.onBlurCapture}
+            >
+              <RovingPill style={gridRoving.pillStyle} />
               {PILL_SLOTS.map((_, r) => {
                 const label = slotLabel(r, lang);
                 const on = pillState.rowsOn[r];
@@ -199,13 +206,15 @@ export const PillBox = defineComponent({
                           onContextMenu={() => { if (on && !selection.isSelected(key)) selection.toggleSelect(key); }}
                         >
                           <span className="pl-in">
-                            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.4l2.3 2.2L9.6 3.4" /></svg>
+                            <svg viewBox="0 0 12 12" aria-hidden="true">
+                              <path d="M2.5 6.4l2.3 2.2L9.6 3.4" pathLength={1} className={has ? "forma-tick-draw" : "forma-tick"} />
+                            </svg>
                             <span className="num pl-at">{time ?? ""}</span>
                           </span>
                           <span className="pl-lid" aria-hidden="true">
-                            {missed && !has ? (
-                              <svg className="pl-miss" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5" /></svg>
-                            ) : null}
+                            <svg className="pl-miss" data-visible={missed && !has ? "true" : undefined} viewBox="0 0 12 12" aria-hidden="true">
+                              <path d="M3.5 3.5l5 5M8.5 3.5l-5 5" />
+                            </svg>
                           </span>
                         </button>
                       );

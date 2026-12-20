@@ -12,6 +12,7 @@ import { CustomCriterionRow, WeightedAddCriterionForm } from "./WeightedCriterio
 import { WeightedSpotlight } from "./WeightedSpotlight";
 import { useImmediateInstrumentField } from "./useImmediateInstrumentField";
 import { MatrixContributionLegend, useRankFlip } from "./ContributionBars";
+import { useListFlip } from "./interactiveMotion";
 import {
   hasScores, normalizeWeights, parseCriterionLabels, parseCustomCriteria, parseScoreOverrides,
   parseStoredCandidates, rankCandidates, resolveCandidateScores, sameScores, spliceScoreOverrides, upsertEntry,
@@ -223,7 +224,9 @@ export const WeightedMatrix = defineComponent({
     }, [selected, leader?.id, candidates, rankedIds, criteria.length, normalizedWeights]);
 
     const listRef = useRef<HTMLDivElement | null>(null);
+    const criteriaRef = useRef<HTMLDivElement | null>(null);
     useRankFlip(listRef, rankedIds.join("|"));
+    useListFlip(criteriaRef, criteria.map((criterion) => criterion.id).join("|"), "[data-criterion-id]", "criterionId", 280);
 
     return (
       <section {...bind} {...patchAttrs(isPatched, pulseKey)} aria-label={props.title}
@@ -247,7 +250,7 @@ export const WeightedMatrix = defineComponent({
             <div className="matrix-grid">
               <div className="matrix-main">
                 {criterionCount > 0 || canEditUi ? (
-                  <div style={{ contain: "layout style" }} className="matrix-criteria">
+                  <div ref={criteriaRef} style={{ contain: "layout style" }} className="matrix-criteria">
                     {renderNode(props.criteria ?? [])}
                     {customCriteria.map((criterion) => <CustomCriterionRow key={criterion.id} criterion={criterion} />)}
                     {canEditUi ? <WeightedAddCriterionForm /> : null}

@@ -154,7 +154,8 @@ export const GitHubCiBench = defineComponent({
                     const x2 = (X_POS[i + 1] ?? 158) - 20;
                     const cur = svgItems[i]?.st ?? "wait";
                     const nxt = svgItems[i + 1]?.st ?? "wait";
-                    return <line key={i} className={`gci-wire${nxt === "err" ? " is-err" : cur === "ok" && nxt !== "wait" ? " is-ok" : ""}`} x1={x1} y1="34" x2={x2} y2="34" data-sk="struct" />;
+                    const wireCls = nxt === "err" ? " is-err" : cur === "run" || nxt === "run" ? " is-run" : cur === "ok" && nxt !== "wait" ? " is-ok" : "";
+                    return <line key={i} className={`gci-wire${wireCls}`} x1={x1} y1="34" x2={x2} y2="34" data-sk="struct" />;
                   })}
                   {svgItems.map((s, i) => {
                     const cx = X_POS[i] ?? 48;
@@ -176,6 +177,7 @@ export const GitHubCiBench = defineComponent({
                         }}
                       >
                         <circle cx={cx} cy="34" r="24" fill="transparent" />
+                        <circle className={`gci-halo is-${s.st}${selIdx === i ? " is-sel" : ""}`} cx={cx} cy="34" r="18" aria-hidden="true" />
                         <circle className={`gci-ring is-${s.st}${selIdx === i ? " is-sel" : ""}`} cx={cx} cy="34" r="18" data-sk="struct" />
                         {s.st === "wait" ? (
                           <circle cx={cx} cy="34" r="5" fill="none" stroke={colFor(s.st)} strokeWidth="2" pointerEvents="none" />
@@ -240,9 +242,7 @@ export const GitHubCiBench = defineComponent({
               <a href={actionsUrl} target="_blank" rel="noopener noreferrer" className="btn-primary no-underline">
                 {fr ? "Voir sur GitHub ↗" : "View on GitHub ↗"}
               </a>
-            ) : (
-              <span className="gh-ro-text">{fr ? "Lecture seule" : "Read-only"}</span>
-            )}
+            ) : null}
           </div>
         </div>
       </OutilFrame>

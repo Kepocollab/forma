@@ -26,7 +26,7 @@ describe("createInitialFs (clean English desktop without QA artifacts)", () => {
     expect(nodes.find((n) => n.id === "doc-budget")?.content).not.toContain("€");
     expect(nodes.find((n) => n.id === "proj-landing")?.content).toContain("$4,250 / mo");
     const dup = duplicateFsNode(nodes, "doc-roadmap", "documents", "en");
-    expect(dup.some((n) => n.name === "Roadmap_Forma - copy.md")).toBe(true);
+    expect(dup.some((n) => n.name === "Roadmap_TRAIT - copy.md")).toBe(true);
   });
 
   it("re-localizes system nodes on language switch while preserving custom user files", () => {

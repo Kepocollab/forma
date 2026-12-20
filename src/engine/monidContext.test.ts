@@ -12,6 +12,14 @@ const AMAZON_CTX = [
   "</external_data>",
 ].join("\n");
 
+const DYSON_CTX = [
+  "<external_data>",
+  "Dyson V15 Detect Absolute — Fnac",
+  "Google Chrome",
+  "699,00 € · En stock",
+  "</external_data>",
+].join("\n");
+
 const NEWS_CTX = [
   "Mistral AI annonce un nouveau modèle — Les Echos",
   "Safari",
@@ -19,12 +27,17 @@ const NEWS_CTX = [
 ].join("\n");
 
 describe("monidContext linked & wrapper subject resolution", () => {
-  it("flags French and English deictic references", () => {
-    for (const s of ["", "ça", "ce produit", "cet article", "cette page", "ce casque", "ce sujet", "this product", "it"]) {
-      expect(isDeicticMonidSubject(s)).toBe(true);
+  it("flags French and English deictic references and interrogative review/price fillers", () => {
+    for (const s of [
+      "", "ça", "ce produit", "cet article", "cette page", "ce casque", "ce sujet", "this product", "it",
+      "c'est quoi les avis clients ?", "what are the customer reviews?", "quel est le meilleur prix ?",
+      "what's the best price?", "avis clients", "customer reviews", "est-ce que les avis sont bons ?",
+      "are the customer reviews good?", "quels sont les avis ?", "qu'est-ce que les avis disent ?",
+    ]) {
+      expect(isDeicticMonidSubject(s), s).toBe(true);
     }
-    for (const s of ["Sony WH-1000XM5", "AirPods Pro 2", "Mistral AI", "MacBook Air M4"]) {
-      expect(isDeicticMonidSubject(s)).toBe(false);
+    for (const s of ["Sony WH-1000XM5", "Dyson V15 Detect Absolute", "AirPods Pro 2", "Mistral AI", "MacBook Air M4"]) {
+      expect(isDeicticMonidSubject(s), s).toBe(false);
     }
   });
 
@@ -42,6 +55,23 @@ describe("monidContext linked & wrapper subject resolution", () => {
     expect(resolveMonidSubject("avis Monid sur AirPods Pro 2", "monid-review", AMAZON_CTX)).toBe("AirPods Pro 2");
     expect(resolveMonidSubject("fais-moi les avis avec Monid sur MacBook Air M4", "monid-review")).toBe("MacBook Air M4");
     expect(resolveMonidSubject("avis", "monid-review")).toBe("");
+  });
+
+  it("resolves FR/EN interrogative review & price prompts to the linked product page", () => {
+    const linkedAsks = [
+      "c'est quoi les avis clients ?",
+      "what are the customer reviews?",
+      "quel est le meilleur prix ?",
+      "what's the best price?",
+      "avis clients",
+      "customer reviews",
+      "est-ce que les avis sont bons ?",
+      "are the customer reviews good?",
+    ];
+    for (const ask of linkedAsks) {
+      expect(resolveMonidSubject(ask, "monid-review", DYSON_CTX), ask).toBe("Dyson V15 Detect Absolute");
+      expect(resolveMonidSubject(ask, "monid-review"), `unlinked: ${ask}`).toBe("");
+    }
   });
 
   it("routes Monid + avis/prix prompts cleanly to monid-review", () => {

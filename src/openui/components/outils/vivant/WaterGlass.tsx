@@ -12,6 +12,7 @@ import { LiquidTime } from "../temps/LiquidTime";
 import { formatWaterSelection, parseWaterPaste } from "./vivantClipboard";
 import { hydrateWaterState, readToolFallback, writeToolSnapshot } from "./vivantHydrate";
 import { waterLevelY, waterPaceLine, waterTimelineX, type WaterState } from "./vivantLogic";
+import { useRollReveal } from "./vivantMotion";
 import { GLASS_PATH, WAVE_PATH } from "./vivantSvg";
 
 const schema = z.object({
@@ -85,39 +86,39 @@ export const WaterGlass = defineComponent({
     const waveRef = useRef<SVGGElement | null>(null);
     const streamRef = useRef<HTMLSpanElement | null>(null);
     const dotsRef = useRef<HTMLSpanElement | null>(null);
-    const waveTimerRef = useRef<number | null>(null);
-    const [moving, setMoving] = useState(false);
+    const paceRef = useRef<HTMLDivElement | null>(null);
+    const waveAnimRef = useRef<Animation | null>(null);
+    const undoAnimRef = useRef<Animation | null>(null);
+    const undoingRef = useRef(false);
+    const drinksRef = useRef(waterState.drinks);
+    drinksRef.current = waterState.drinks;
 
     const total = waterState.drinks.reduce((acc, d) => acc + d.ml, 0);
     const currentMin = nowMin();
     const volText = formatLiters(total, lang);
     const goalText = formatLiters(goalMl, lang);
     const paceText = waterPaceLine(total, currentMin, goalMl, lang).replace(/\b(glass(?:es)?)\s+(left)\b/i, "$1\u00A0$2");
+    const paceMatch = paceText.match(/^(.*?)(\d+)(.*)$/);
+    useRollReveal(paceRef, paceText.replace(/\d+/g, "#"));
 
-    useEffect(() => {
-      return () => {
-        if (waveTimerRef.current !== null) window.clearTimeout(waveTimerRef.current);
-      };
+    useEffect(() => () => {
+      waveAnimRef.current?.cancel();
+      undoingRef.current = false;
+      undoAnimRef.current?.cancel();
     }, []);
 
     const triggerRipple = useCallback(() => {
-      if (prefersReduced()) return;
-      if (waveTimerRef.current !== null) window.clearTimeout(waveTimerRef.current);
-      setMoving(false);
-      void waveRef.current?.getBoundingClientRect();
-      window.requestAnimationFrame(() => setMoving(true));
-      waveTimerRef.current = window.setTimeout(() => {
-        setMoving(false);
-        waveTimerRef.current = null;
-      }, 2400);
+      const waveEl = waveRef.current;
+      if (prefersReduced() || !waveEl || typeof waveEl.animate !== "function") return;
+      waveAnimRef.current?.cancel();
+      waveAnimRef.current = waveEl.animate(
+        [{ transform: "translateX(0)" }, { transform: "translateX(65px)" }],
+        { duration: 1200, iterations: 2, easing: "linear" },
+      );
     }, []);
 
     const triggerPour = useCallback(() => {
-      anim(
-        streamRef.current,
-        [{ transform: "scaleY(0)", opacity: 1 }, { transform: "scaleY(1)", opacity: 1, offset: 0.45 }, { transform: "scaleY(1)", opacity: 0 }],
-        { duration: 420, easing: EASE.settle },
-      );
+      anim(streamRef.current, [{ transform: "scaleY(0)", opacity: 1 }, { transform: "scaleY(1)", opacity: 1, offset: 0.45 }, { transform: "scaleY(1)", opacity: 0 }], { duration: 420, easing: EASE.settle });
     }, []);
 
     const commit = useCallback(
@@ -130,24 +131,14 @@ export const WaterGlass = defineComponent({
       [field, propsSig, readOnly, streaming],
     );
 
-    const addDrink = useCallback(
-      (ml: number, buttonEl?: HTMLElement | null) => {
-        if (readOnly || streaming) return;
-        const nextDrinks = [...waterState.drinks, { t: nowMin(), ml }];
-        if (buttonEl) pop(buttonEl, 0.92);
-        triggerPour();
-        triggerRipple();
-        commit({ drinks: nextDrinks });
-        window.requestAnimationFrame(() => {
-          const lastDot = dotsRef.current?.lastElementChild;
-          if (lastDot instanceof HTMLElement) pop(lastDot, 0.2);
-        });
-        if (total < goalMl && total + ml >= goalMl) {
-          emitOutilToast(fr ? `${goalText}. Objectif atteint.` : `${goalText}. Goal reached.`);
-        }
-      },
-      [commit, fr, goalMl, goalText, readOnly, streaming, total, triggerPour, triggerRipple, waterState.drinks],
-    );
+    const addDrink = useCallback((ml: number, buttonEl?: HTMLElement | null) => {
+      if (readOnly || streaming) return;
+      const nextDrinks = [...drinksRef.current, { t: nowMin(), ml }];
+      if (buttonEl) pop(buttonEl, 0.92);
+      triggerPour(); triggerRipple(); commit({ drinks: nextDrinks });
+      window.requestAnimationFrame(() => { const lastDot = dotsRef.current?.lastElementChild; if (lastDot instanceof HTMLElement) pop(lastDot, 0.2); });
+      if (total < goalMl && total + ml >= goalMl) emitOutilToast(fr ? `${goalText}. Objectif atteint.` : `${goalText}. Goal reached.`);
+    }, [commit, fr, goalMl, goalText, readOnly, streaming, total, triggerPour, triggerRipple]);
 
     const onSignature = useCallback(() => {
       const waterEl = waterRef.current;
@@ -162,6 +153,28 @@ export const WaterGlass = defineComponent({
         waterEl.style.transform = `translateY(${waterLevelY(total, goalMl).toFixed(1)}px)`;
       });
     }, [goalMl, total, triggerPour, triggerRipple]);
+
+    const undoDrink = () => {
+      if (readOnly || streaming || undoingRef.current || drinksRef.current.length === 0) return;
+      const targetIdx = drinksRef.current.length - 1;
+      triggerRipple();
+      const lastDot = dotsRef.current?.lastElementChild;
+      if (prefersReduced() || !(lastDot instanceof HTMLElement) || typeof lastDot.animate !== "function") {
+        commit({ drinks: drinksRef.current.slice(0, targetIdx) });
+        return;
+      }
+      undoingRef.current = true;
+      const a = lastDot.animate([{ transform: "scale(1)", opacity: 1 }, { transform: "scale(0)", opacity: 0 }], { duration: 160, easing: EASE.tactile, fill: "forwards" });
+      undoAnimRef.current = a;
+      const finish = () => {
+        if (!undoingRef.current) return;
+        undoingRef.current = false;
+        undoAnimRef.current = null;
+        commit({ drinks: drinksRef.current.filter((_, idx) => idx !== targetIdx) });
+      };
+      a.onfinish = finish;
+      a.oncancel = finish;
+    };
 
     const toggleSummary = () => (selection.isSelected("summary") ? selection.clearSelection() : selection.toggleSelect("summary"));
     const selectedText = selection.isSelected("summary") ? formatWaterSelection(total, goalMl, currentMin, lang) : "";
@@ -182,7 +195,7 @@ export const WaterGlass = defineComponent({
       >
         <div
           {...(bindSource ? bindSource() : {})}
-          className={`obj paper wt${moving ? " is-moving" : ""}${total >= goalMl ? " is-full" : ""}`}
+          className={`obj paper wt${total >= goalMl ? " is-full" : ""}`}
           data-testid="outil-eau"
         >
           <div className="wt-glass">
@@ -218,7 +231,11 @@ export const WaterGlass = defineComponent({
                 <span className="num wt-v" data-ink=""><LiquidTime text={volText} running={false} done={false} /></span>
                 <span className="wt-of">{fr ? `sur ${goalText}` : `of ${goalText}`}</span>
               </div>
-              <div className="wt-pace" data-ink="">{paceText}</div>
+              <div ref={paceRef} className="wt-pace" data-ink="">
+                {paceMatch ? (
+                  <>{paceMatch[1]}<span className="num"><LiquidTime text={paceMatch[2] ?? ""} running={false} done={false} /></span>{paceMatch[3]}</>
+                ) : paceText}
+              </div>
             </div>
 
             <div
@@ -233,7 +250,7 @@ export const WaterGlass = defineComponent({
                 type="button"
                 className="link wt-undo"
                 disabled={readOnly || waterState.drinks.length === 0}
-                onClick={() => { if (!readOnly && waterState.drinks.length > 0) { triggerRipple(); commit({ drinks: waterState.drinks.slice(0, -1) }); } }}
+                onClick={undoDrink}
               >
                 {fr ? "Annuler" : "Undo"}
               </button>

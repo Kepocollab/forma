@@ -239,7 +239,7 @@ describe("trend + news normalisers", () => {
       const cells = row.split("|");
       expect(cells).toHaveLength(4);
       expect(cells[0]).not.toMatch(/ - (?:BFM|Le Figaro|Le Parisien)$/);
-      expect(cells[1]).toBe("");
+      expect(cells[1]?.length).toBeGreaterThan(0);
       expect(cells[2]?.length).toBeGreaterThan(0);
       expect(cells[3]).toMatch(/^https:\/\//);
     }

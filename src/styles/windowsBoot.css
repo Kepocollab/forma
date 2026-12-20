@@ -60,9 +60,8 @@ html[data-forma-notebook-drawing="true"] [data-testid="desktop-companion-layer"]
   .wd-win-bar { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .wd-stage *, .wd-stage *::before, .wd-stage *::after, .wd-stage::before, .wd-stage::after {
-    animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important;
+  .wd-stage::before, .wd-stage::after, .wd-icons, .wd-wp-layer {
+    animation: none !important; transition: none !important;
   }
-  .wd-wp-layer { animation: none !important; }
   .wd-win[data-minimized="true"] { transform: none; }
 }

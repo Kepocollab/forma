@@ -145,11 +145,6 @@
     from { opacity: 0; transform: translate3d(0, 16px, 0); }
     to { opacity: 1; transform: translate3d(0, 0, 0); }
   }
-  .forma-home-mark { display: inline-flex; animation: forma-home-mark 460ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
-  @keyframes forma-home-mark {
-    from { opacity: 0; transform: scale(0.95); }
-    to { opacity: 1; transform: scale(1); }
-  }
 }
 
 /* Interactive Send 360deg spin-and-return & organic breathing Stop square. */
@@ -164,11 +159,6 @@
   0% { transform: rotate(0deg) scale(1); }
   55% { transform: rotate(360deg) scale(1.08); }
   100% { transform: rotate(360deg) scale(1); }
-}
-
-.forma-mark--streaming { animation: forma-mark-breathe 2.8s var(--ease-morph) infinite alternate; }
-@keyframes forma-mark-breathe {
-  from { opacity: 0.72; transform: translate3d(0, 0.45px, 0); } to { opacity: 1; transform: translate3d(0, -0.45px, 0); }
 }
 
 .forma-stop-breathe { animation: forma-stop-breathe 1.6s var(--ease-morph) infinite alternate; }
@@ -231,10 +221,10 @@
 
 @media (prefers-reduced-motion: no-preference) {
   details::details-content {
-    block-size: 0; opacity: 0; overflow-y: clip;
-    transition: block-size 280ms var(--ease-morph), opacity 220ms var(--ease-morph), content-visibility 280ms allow-discrete;
+    opacity: 0; overflow-y: clip;
+    transition: opacity 220ms var(--ease-morph), content-visibility 220ms allow-discrete;
   }
-  details[open]::details-content { block-size: auto; opacity: 1; }
+  details[open]::details-content { opacity: 1; }
 }
 
 @media (min-width: 1100px) {
@@ -261,19 +251,32 @@
   contain: strict;
 }
 
+/* Global LiquidTime digits (usable outside outils.css). */
+.tm-liquid { display: inline-flex; align-items: baseline; }
+.tm-dslot { position: relative; display: inline-block; overflow: hidden; height: 1.12em; line-height: 1.12; -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%); }
+.tm-dghost { visibility: hidden; display: inline-block; }
+.tm-dstatic, .tm-din, .tm-dout { position: absolute; inset: 0; display: grid; place-items: center; will-change: transform, opacity; }
+.tm-din { animation: tm-liquid-in 460ms var(--ease-settle) backwards; }
+.tm-dout { animation: tm-liquid-out 440ms var(--ease-settle) both; pointer-events: none; }
+.tm-sep { display: inline-block; padding: 0 0.03em; transition: opacity 320ms var(--ease-morph); }
+.tm-liquid.is-running .tm-sep { animation: tm-sep-breathe 1s ease-in-out infinite; }
+@keyframes tm-liquid-in { 0% { opacity: 0; transform: translate3d(0, -82%, 0) scaleY(0.76); } 55% { opacity: 0.94; } 100% { opacity: 1; transform: translate3d(0, 0, 0) scaleY(1); } }
+@keyframes tm-liquid-out { 0% { opacity: 1; transform: translate3d(0, 0, 0) scaleY(1); } 100% { opacity: 0; transform: translate3d(0, 82%, 0) scaleY(0.76); } }
+@keyframes tm-sep-breathe { 0%, 100% { opacity: 0.92; } 50% { opacity: 0.34; } }
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .forma-reveal, .forma-stream-block, .forma-chart-stroke,
   .forma-chart-endpoint, .forma-chart-fade, .forma-svg-draw-rect, .forma-chart-dot-arrive,
   .forma-home-in, .forma-home-stagger, .forma-home-sub-in,
   .fs-home[data-returning=false] .fs-workshop-heading > p, .forma-bar-unroll,
-  .forma-bar-unroll > :is(textarea, .fc-attach-btn), .forma-orb-arrive, .forma-home-mark,
+  .forma-bar-unroll > :is(textarea, .fc-attach-btn), .forma-orb-arrive,
   .forma-home-mask-roll, .forma-bar-grow, .forma-arrive-dock,
   .forma-tab-enter, .forma-tab-enter[data-closing=true], .forma-tab-exit,
   .forma-backdrop-scrim, .forma-backdrop-scrim[data-closing=true],
   .forma-patch-pulse, .forma-patch-pulse-b,
   .forma-patch-pulse::after, .forma-patch-pulse-b::after,
-  .forma-send-spin svg, .forma-stop-breathe, .forma-mark--streaming,
+  .forma-send-spin svg, .forma-stop-breathe,
   .forma-ember, .forma-caret, .forma-img-reveal { animation: none; }
   .forma-shimmer::after { animation: none; opacity: 0; }
   .forma-patch-pulse, .forma-patch-pulse-b { outline-color: transparent; }
@@ -281,9 +284,6 @@
   .forma-press, .forma-press:not(:disabled):active { transform: none; transition: none; }
   .forma-drawer-enter, .forma-focus-glow,
   .forma-arrive-top, .forma-arrive-stage, .forma-dock-shell, .forma-toast-anchor { transition: none; }
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition: none !important;
-  }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  :active { transform: none !important; }
 }

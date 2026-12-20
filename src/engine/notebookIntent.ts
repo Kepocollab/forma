@@ -9,11 +9,19 @@ const plain = (text: string): string =>
 
 /** Structured tools that own their own native instrument and must not be hijacked. */
 const STRUCTURED_EXCLUDE =
-  /\b(?:vs\.?|versus|compar(?:e|er|aison)|meilleur choix|budget|devis|depenses?|quote|quotes|gantt|jalon|floor ?plan|plan de piece|itineraire|moodboard|galerie|gallery|photos?|laptop|macbook|thinkpad|ordinateur|pc portable|ram|gpu|cpu)\b|[€$£]|\bm[2²]\b|\bdu\s+\d{1,2}\s+au\s+\d{1,2}\b/i;
+  /\b(?:vs\.?|versus|compar(?:e|er|aison)|meilleur choix|budget|devis|depenses?|quote|quotes|gantt|jalon|floor ?plan|plan de piece|itineraire|moodboard|galerie|gallery|photos?|laptop|thinkpad|ordinateur|pc portable|ram|gpu|cpu)\b|[€$£]|\bm[2²]\b|\bdu\s+\d{1,2}\s+au\s+\d{1,2}\b/i;
 
-/** Direct notebook / notes requests (FR & EN). */
+/** Hard visual/workspace instruments that stay excluded even beside a notebook word. */
+const HARD_NOTEBOOK_EXCLUDE =
+  /\b(?:gantt|floor ?plan|plan de piece|moodboard|galerie|gallery|google drive|mon drive|sur drive|gmail)\b|\bm[2²]\b/i;
+
+/** Direct notebook / notes requests (FR & EN). Checklists intentionally excluded for ChecklistBoard. */
 const DIRECT_NOTEBOOK =
-  /\b(?:note\s*bo+k|carnet|cahier|bloc[- ]?notes?|scratchpad|notepad|journal(?: de bord| intime)?|prise de notes?|prendre des notes?|take notes?|quick notes?|mes notes|un carnet|mon carnet|check(?:li|il)st)\b/i;
+  /\b(?:note\s*bo+k|carnet|cahier|bloc[- ]?notes?|scratchpad|notepad|journal(?: de bord| intime)?|prise de notes?|prendre des notes?|take notes?|quick notes?|mes notes|un carnet|mon carnet)\b/i;
+
+/** Explicit notebook/notes requests that override topic/currency exclusions (e.g. MacBook €1500). */
+const EXPLICIT_NOTEBOOK =
+  /\b(?:note\s*bo+k|carnet|cahier|bloc[- ]?notes?|scratchpad|notepad|prise de notes?|prendre des notes?|take notes?|quick notes?|mes notes)\b/i;
 
 /** Ambiguous writing / brainstorming / drafting prompts that never say "notebook". */
 const AMBIGUOUS_NOTEBOOK =
@@ -28,6 +36,8 @@ export type NotebookPaper = "lined" | "grid" | "dotted" | "blank";
 export function isNotebookIntent(prompt: string): boolean {
   const clean = plain(prompt.trim());
   if (clean.length < 3) return false;
+  if (HARD_NOTEBOOK_EXCLUDE.test(clean)) return false;
+  if (EXPLICIT_NOTEBOOK.test(clean)) return true;
   if (STRUCTURED_EXCLUDE.test(clean)) return false;
   return DIRECT_NOTEBOOK.test(clean) || AMBIGUOUS_NOTEBOOK.test(clean);
 }

@@ -4,10 +4,13 @@ import type { TopBarProps } from "../TopBar";
 import { ModelBrandIcon } from "./AiBrandIcons";
 import { formatModelName, modelFamilyKey } from "./FormaModelPicker";
 import { KbdHint } from "./KbdHint";
+import { OpenUiMark } from "./OpenUiMark";
+import { OpenUiProofPanel } from "./OpenUiProofPanel";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { DEFAULT_GATEWAY_MODELS, MAX_PROVIDER_FLASH_MODELS } from "@/engine/providerCatalog";
+import { dispatchOpenUiCode } from "@/openui/openUiProofData";
 
-export type MenuPage = "main" | "models";
+export type MenuPage = "main" | "models" | "openui";
 type Props = {
   header: TopBarProps;
   page: MenuPage;
@@ -54,6 +57,7 @@ export function WorkspaceMenu({ header: h, page, go, close }: Props) {
   const names: Record<MenuPage, string> = {
     main: fr ? "Réglages" : "Settings",
     models: fr ? "Modèle" : "Model",
+    openui: fr ? "Preuve OpenUI" : "OpenUI code",
   };
   const connectionLabel = fr ? "Réglages de connexion IA" : "AI connection settings";
   const rawModels = liveStatus?.models.length ? liveStatus.models : DEFAULT_GATEWAY_MODELS;
@@ -85,7 +89,7 @@ export function WorkspaceMenu({ header: h, page, go, close }: Props) {
     <div
       data-testid="space-menu"
       className="fs-menu forma-roving-host"
-      role="menu"
+      role={page === "openui" ? "region" : "menu"}
       aria-label={names[page]}
       data-page={page}
       ref={roving.containerRef}
@@ -96,16 +100,16 @@ export function WorkspaceMenu({ header: h, page, go, close }: Props) {
     >
       <RovingPill style={roving.pillStyle} />
       <div key={page} className="fs-menu-page">
-        {page === "models" && (
+        {(page === "models" || page === "openui") && (
           <button
             type="button"
             className="fs-item fs-back text-[14px]"
-            role="menuitem"
+            role={page === "openui" ? undefined : "menuitem"}
             aria-label={(fr ? "Retour : " : "Back to ") + names.main}
             onClick={() => go("main")}
           >
             <ArrowLeft size={16} aria-hidden="true" />
-            <span>{names.models}</span>
+            <span>{names[page]}</span>
           </button>
         )}
         {page === "main" && (
@@ -132,7 +136,25 @@ export function WorkspaceMenu({ header: h, page, go, close }: Props) {
             >
               {fr ? "Fournisseur IA" : "AI provider"}
             </Item>
+            <Item
+              test="forma-openui-proof"
+              label={names.openui}
+              arrow
+              onClick={() => go("openui")}
+            >
+              <span className="inline-flex min-w-0 items-center gap-2">
+                <OpenUiMark size={15} />
+                <span className="truncate">{names.openui}</span>
+              </span>
+            </Item>
           </>
+        )}
+        {page === "openui" && (
+          <OpenUiProofPanel
+            lang={lang}
+            compact
+            onInspect={() => { close(); dispatchOpenUiCode(true); }}
+          />
         )}
         {page === "models" && onSelectModel && (
           <>

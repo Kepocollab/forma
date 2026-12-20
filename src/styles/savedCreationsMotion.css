@@ -1,0 +1,130 @@
+/* Saved Creations drawer motion: 0fr<->1fr tab collapse, optical travel lens, liquid count, rename underline & empty entrance. */
+
+@keyframes sf-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sf-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes sf-drawer-in { from { opacity: 0; transform: translate3d(-28px, 0, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@keyframes sf-drawer-out { from { opacity: 1; transform: translate3d(0, 0, 0); } to { opacity: 0; transform: translate3d(-24px, 0, 0); } }
+@keyframes sf-card-in { from { opacity: 0; transform: translate3d(-6px, 0, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@keyframes sf-card-out { from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } to { opacity: 0; transform: translate3d(-12px, 0, 0) scale(0.96); } }
+@keyframes sf-restore-in { from { opacity: 0; transform: scale(0.965) translate3d(0, 6px, 0); } to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); } }
+@keyframes sf-empty-in { from { opacity: 0; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@keyframes sf-rename-ink { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes sf-digit-in {
+  0% { opacity: 0; transform: translate3d(0, -82%, 0) scaleY(0.76); }
+  55% { opacity: 0.94; }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scaleY(1); }
+}
+@keyframes sf-digit-out {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) scaleY(1); }
+  100% { opacity: 0; transform: translate3d(0, 82%, 0) scaleY(0.76); }
+}
+
+/* Smooth CSS Grid 0fr <-> 1fr tab bar collapse (zero ~44px jump on 4 -> 3 deletion). */
+.sf-tabs-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  flex: none;
+  transition: grid-template-rows 240ms var(--ease-morph), opacity 180ms var(--ease-morph);
+}
+.sf-tabs-wrap[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+}
+.sf-tabs-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.sf-tabs .forma-roving-pill {
+  border-radius: 999px;
+  z-index: 0;
+}
+.sf-tabs .forma-travel-lens {
+  border-radius: 999px;
+  z-index: 1;
+}
+.sf-tabs .sf-tab {
+  z-index: 2;
+}
+.sf-tabs[data-has-lens="true"] .sf-tab[aria-selected="true"] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--fg);
+  font-weight: 600;
+}
+
+/* Empty state soft GPU entrance on transition to 0 creations. */
+.sf-empty {
+  animation: sf-empty-in 240ms var(--ease-morph) backwards;
+}
+
+/* Scoped GPU liquid counter digits for .sf-modal-count (self-contained before outils.css loads). */
+.sf-modal-count .tm-liquid { display: inline-flex; align-items: baseline; }
+.sf-modal-count .tm-dslot {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  height: 1.15em;
+  line-height: 1.15;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+}
+.sf-modal-count .tm-dghost { visibility: hidden; display: inline-block; }
+.sf-modal-count .tm-dstatic,
+.sf-modal-count .tm-din,
+.sf-modal-count .tm-dout {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  will-change: transform, opacity;
+}
+.sf-modal-count .tm-din { animation: sf-digit-in 320ms var(--ease-settle) backwards; }
+.sf-modal-count .tm-dout { animation: sf-digit-out 300ms var(--ease-settle) both; pointer-events: none; }
+
+/* Inline rename left-to-right ink hairline under .sf-rename-input (zero focus glow). */
+.sf-rename-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+.sf-rename-wrap::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--line-strong);
+  pointer-events: none;
+}
+.sf-rename-wrap::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1.5px;
+  background: var(--fg);
+  transform: scaleX(0);
+  transform-origin: left center;
+  pointer-events: none;
+  animation: sf-rename-ink 220ms var(--ease-morph) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-tabs-wrap,
+  .sf-empty,
+  .sf-modal-count .tm-din,
+  .sf-modal-count .tm-dout {
+    animation: none !important;
+    transition: none !important;
+  }
+  .sf-rename-wrap::after {
+    animation: none !important;
+    transform: scaleX(1);
+  }
+}

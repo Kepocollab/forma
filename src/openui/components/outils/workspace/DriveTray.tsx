@@ -4,12 +4,14 @@ import { defineComponent, reactive, useStateField } from "@openuidev/react-lang"
 import { z } from "zod";
 import "@/styles/outils-workspace.css";
 import { GoogleDriveIcon } from "@/components/studio/GoogleBrandIcons";
+import { usePanelPresence } from "@/components/studio/Popup";
 import { useFormaHost } from "@/openui/hostContext";
 import { openExternalUrl } from "@/engine/externalUrl";
 import { fetchGoogleDrive, subscribeGoogleScope } from "@/engine/googleBridgeClient";
 import { OutilFrame } from "../cadre/OutilFrame";
 import { loadLastToolState, saveLastToolState } from "../cadre/outilBudgetStore";
 import { EASE, emitOutilToast, prefersReduced } from "../cadre/outilKit";
+import { DriveCopyGlyph, DriveSkeleton, SheetArt, useDriveCopyId } from "./workspaceDriveArt";
 import {
   buildDriveDocs, formatDriveCopy, mapLiveDriveFiles, parseWorkspaceJson,
   type DriveDocItem, type DrivePersistedState, type WorkspaceLang,
@@ -21,64 +23,6 @@ const schema = z.object({
   state: reactive(z.string()),
   lang: z.enum(["fr", "en"]).optional(),
 });
-
-function SheetArt({ doc, fr }: { readonly doc: DriveDocItem; readonly fr: boolean }) {
-  if (doc.kind === "sheet") {
-    const cells = doc.url
-      ? ["A1", "B1", "C1", "—", "—", "✓"]
-      : fr
-        ? ["Rev.", "2 684 €", "+400 €", "Loyer", "1 010 €", "2027"]
-        : ["Rev.", "$2,684", "+$400", "Rent", "$1,010", "2027"];
-    return (
-      <div className="ws-pg-viz">
-        <div className="ws-pg-grid">
-          {cells.map((label, i) => (
-            <span key={i} className={`ws-pg-cell${i === 2 || i === 5 ? " hi" : ""}`}>{label}</span>
-          ))}
-        </div>
-        <div className="ws-pg-bars" aria-hidden="true">
-          <i style={{ height: "44%" }} /><i style={{ height: "62%" }} /><i style={{ height: "78%" }} /><i style={{ height: "96%" }} />
-        </div>
-      </div>
-    );
-  }
-  if (doc.kind === "pdf") {
-    return (
-      <div className="ws-pg-viz">
-        <div className="ws-pg-lines" aria-hidden="true">
-          <span style={{ width: "92%" }} /><span style={{ width: "84%" }} /><span style={{ width: "70%" }} />
-        </div>
-        <div className="ws-pg-pdf-row">
-          <svg viewBox="0 0 80 22" width="64" height="18" aria-hidden="true">
-            <path d="M4 16 Q16 4 28 14 T52 10 T76 15" fill="none" stroke={doc.accent} strokeWidth="1.8" strokeLinecap="round" />
-          </svg>
-          <span className="ws-pg-pdf-tag" style={{ color: doc.accent }}>PDF</span>
-        </div>
-      </div>
-    );
-  }
-  if (doc.kind === "folder") {
-    return (
-      <div className="ws-pg-viz">
-        <div className="ws-pg-banner" style={{ background: `color-mix(in srgb, ${doc.accent} 13%, var(--ws-paper-2))` }}>
-          <div className="ws-pg-banner-t" style={{ color: doc.accent }}>{doc.folder}</div>
-          <div className="ws-pg-banner-bar" style={{ background: doc.accent }} />
-        </div>
-        <div className="ws-pg-lines" aria-hidden="true">
-          <span style={{ width: "82%" }} /><span style={{ width: "58%" }} />
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div className="ws-pg-viz">
-      <div className="ws-pg-lines" aria-hidden="true">
-        <span style={{ width: "88%", background: `color-mix(in srgb, ${doc.accent} 26%, transparent)` }} />
-        <span style={{ width: "76%" }} /><span style={{ width: "90%" }} /><span style={{ width: "62%" }} />
-      </div>
-    </div>
-  );
-}
 
 export const DriveTray = defineComponent({
   name: "DriveTray",
@@ -92,17 +36,25 @@ export const DriveTray = defineComponent({
     const [liveOn, setLiveOn] = useState(false);
     const [liveDocs, setLiveDocs] = useState<readonly DriveDocItem[] | null>(null);
     const [liveTick, setLiveTick] = useState(0);
+    const { copiedId, markCopied } = useDriveCopyId(1200);
+
     useEffect(() => subscribeGoogleScope("drive", (on) => { setLiveOn(on); setLiveTick((n) => n + 1); }), []);
     useEffect(() => {
       if (!liveOn) { setLiveDocs(null); return; }
+      setLiveDocs(null);
       let alive = true; const ac = new AbortController();
       void fetchGoogleDrive(query, ac.signal).then((res) => {
         if (alive && !ac.signal.aborted) setLiveDocs(res ? mapLiveDriveFiles(res.files, lang) : []);
       });
       return () => { alive = false; ac.abort(); };
     }, [liveOn, query, lang, liveTick]);
+
     const demoDocs = useMemo(() => buildDriveDocs(query, lang), [query, lang]);
+    const isLoading = liveOn && liveDocs === null;
     const docs = liveOn ? (liveDocs ?? []) : demoDocs;
+    const isEmpty = !isLoading && docs.length === 0;
+    const loadingPresent = usePanelPresence(isLoading, 180);
+    const emptyPresent = usePanelPresence(isEmpty, 180);
     const seedKey = `${query}::${props.focusFirst ? "1" : "0"}`;
     const [focusId, setFocusId] = useState<string | null>(() => {
       if (props.focusFirst && docs[0]) return docs[0].id;
@@ -112,8 +64,7 @@ export const DriveTray = defineComponent({
       const saved = fromField?.focusId ?? fromDisk?.focusId ?? null;
       return saved && docs.some((d) => d.id === saved) ? saved : null;
     });
-    const focusRef = useRef(focusId);
-    focusRef.current = focusId;
+    const focusRef = useRef(focusId); focusRef.current = focusId;
     const lastSeedRef = useRef(seedKey);
     const stageRef = useRef<HTMLDivElement | null>(null);
     const sheetRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -182,92 +133,97 @@ export const DriveTray = defineComponent({
     }, [focusId, commitFocus]);
 
     const focusedDoc = docs.find((d) => d.id === focusId);
-    const countCopy = focusedDoc
+    const countCopy = isLoading || focusedDoc
       ? ""
       : query.trim()
         ? `“${query.trim()}”`
         : (fr ? `${docs.length} récents` : `${docs.length} recent`);
+    const collapsed = isLoading
+      ? (fr ? "Chargement…" : "Loading…")
+      : (focusedDoc?.shortTitle ?? (fr ? `${docs.length} fichiers` : `${docs.length} files`));
 
-    /* 560 px symétrique : éventail dégagé et bac pilotés par outils-workspace.css (grille 2×2 <= 580 px). */
     return (
-      <OutilFrame
-        toolId="drive"
-        title="Google Drive"
-        ink="prussian"
-        selectedText={formatDriveCopy(focusedDoc ?? docs[0])}
-        collapsedLabel={focusedDoc?.shortTitle ?? (fr ? `${docs.length} fichiers` : `${docs.length} files`)}
-      >
-        <div
-          ref={stageRef}
-          {...(bindSource ? bindSource() : {})}
-          className="obj ws-drv-stage"
-          data-testid="outil-drive-tray"
-          data-sk-nocontour="true"
-        >
-          <div className="ws-drv-sheets" data-focus={focusId ? "true" : "false"}>
-            {docs.map((doc, idx) => {
-              const active = doc.id === focusId;
-              return (
-                <div
-                  key={doc.id}
-                  ref={(el) => { sheetRefs.current[doc.id] = el; }}
-                  role="button"
-                  tabIndex={0}
-                  className="ws-drv-sheet"
-                  data-idx={String(idx)}
-                  data-id={doc.id}
-                  data-active={active ? "true" : "false"}
-                  aria-hidden={focusId && !active ? true : undefined}
-                  inert={Boolean(focusId && !active)}
-                  data-no-drag="true"
-                  data-sk="struct"
-                  onClick={(e) => {
-                    if ((e.target as HTMLElement).closest("button")) return;
-                    e.stopPropagation();
-                    commitFocus(active ? null : doc.id);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
+      <OutilFrame toolId="drive" title="Google Drive" ink="prussian" selectedText={formatDriveCopy(focusedDoc ?? docs[0])} collapsedLabel={collapsed}>
+        <div ref={stageRef} {...(bindSource ? bindSource() : {})} className="obj ws-drv-stage" data-testid="outil-drive-tray" data-sk-nocontour="true">
+          <div className="ws-drv-viewport">
+            <div className="ws-drv-sheets" data-focus={focusId ? "true" : "false"} data-loading={isLoading ? "true" : "false"}>
+              {docs.map((doc, idx) => {
+                const active = doc.id === focusId;
+                const copied = copiedId === doc.id;
+                return (
+                  <div
+                    key={doc.id}
+                    ref={(el) => { sheetRefs.current[doc.id] = el; }}
+                    role="button"
+                    tabIndex={0}
+                    className="ws-drv-sheet"
+                    data-idx={String(idx)}
+                    data-id={doc.id}
+                    data-active={active ? "true" : "false"}
+                    aria-hidden={focusId && !active ? true : undefined}
+                    inert={Boolean(focusId && !active)}
+                    data-no-drag="true"
+                    data-sk="struct"
+                    onClick={(e) => {
+                      if ((e.target as HTMLElement).closest("button")) return;
+                      e.stopPropagation();
                       commitFocus(active ? null : doc.id);
-                    }
-                  }}
-                >
-                  <div className="ws-pg-bar" style={{ background: doc.accent }} />
-                  <div className="ws-pg-kicker" style={{ color: doc.accent }}>{doc.kicker}</div>
-                  <div className="ws-pg-h1">{doc.shortTitle}</div>
-                  <div className="ws-pg-desc">{doc.text}</div>
-                  <SheetArt doc={doc} fr={fr} />
-                  <div className="ws-pg-acts">
-                    <button
-                      type="button"
-                      className="ws-mini-pill done"
-                      tabIndex={focusId && !active ? -1 : 0}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (doc.url) void openExternalUrl(doc.url);
-                        emitOutilToast(fr ? `Ouverture · ${doc.shortTitle}` : `Opening · ${doc.shortTitle}`);
-                      }}
-                    >
-                      {fr ? "Ouvrir ↗" : "Open ↗"}
-                    </button>
-                    <button
-                      type="button"
-                      className="ws-mini-pill"
-                      tabIndex={focusId && !active ? -1 : 0}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (doc.url) void navigator.clipboard?.writeText(doc.url).catch(() => {});
-                        emitOutilToast(fr ? `Lien copié · ${doc.shortTitle}` : `Link copied · ${doc.shortTitle}`);
-                      }}
-                    >
-                      {fr ? "Lien" : "Link"}
-                    </button>
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); commitFocus(active ? null : doc.id); }
+                    }}
+                  >
+                    <div className="ws-pg-bar" style={{ background: doc.accent }} />
+                    <div className="ws-pg-kicker" style={{ color: doc.accent }}>{doc.kicker}</div>
+                    <div className="ws-pg-h1">{doc.shortTitle}</div>
+                    <div className="ws-pg-desc-wrap">
+                      <div className="ws-pg-desc-clip">
+                        <div className="ws-pg-desc">{doc.text}</div>
+                      </div>
+                    </div>
+                    <SheetArt doc={doc} fr={fr} />
+                    <div className="ws-pg-acts">
+                      <button
+                        type="button"
+                        className="ws-mini-pill done"
+                        tabIndex={focusId && !active ? -1 : 0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (doc.url) void openExternalUrl(doc.url);
+                          emitOutilToast(fr ? `Ouverture · ${doc.shortTitle}` : `Opening · ${doc.shortTitle}`);
+                        }}
+                      >
+                        {fr ? "Ouvrir ↗" : "Open ↗"}
+                      </button>
+                      <button
+                        type="button"
+                        className="ws-mini-pill ws-drv-link-btn"
+                        data-copied={copied ? "true" : undefined}
+                        aria-label={copied ? (fr ? "Lien copié" : "Link copied") : (fr ? "Copier le lien" : "Copy link")}
+                        tabIndex={focusId && !active ? -1 : 0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (doc.url) void navigator.clipboard?.writeText(doc.url).catch(() => {});
+                          markCopied(doc.id);
+                          emitOutilToast(fr ? `Lien copié · ${doc.shortTitle}` : `Link copied · ${doc.shortTitle}`);
+                        }}
+                      >
+                        <DriveCopyGlyph />
+                        <span>{fr ? "Lien" : "Link"}</span>
+                      </button>
+                    </div>
+                    <div className="ws-pg-foot"><span>{doc.sub}</span></div>
                   </div>
-                  <div className="ws-pg-foot"><span>{doc.sub}</span></div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+            {loadingPresent ? <DriveSkeleton closing={!isLoading} label={fr ? "Chargement…" : "Loading…"} /> : null}
+            {emptyPresent ? (
+              <div className="ws-drv-empty ws-presence-pop" data-closing={!isEmpty ? "true" : undefined} role="status">
+                <GoogleDriveIcon size={26} />
+                <strong>{fr ? "Aucun fichier" : "No files"}</strong>
+              </div>
+            ) : null}
           </div>
           <div className="ws-drv-tray" data-sk="contour">
             <div className="ws-drv-brand">

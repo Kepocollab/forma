@@ -139,7 +139,7 @@ export async function streamBrowserCompletion(
       if (options.signal.aborted) throw abortError();
       throw new LiveStreamError({
         type: "network_error",
-        message: "Blocked by provider CORS in browser-only mode. Run Forma locally (npm start) or deploy with /api/live proxy.",
+        message: "Blocked by provider CORS in browser-only mode. Run TRAIT locally (npm start) or deploy with /api/live proxy.",
       });
     }
   };

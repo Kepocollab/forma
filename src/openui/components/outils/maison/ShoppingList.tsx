@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
+import { useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { useFormaHost } from "@/openui/hostContext";
 import { z } from "zod";
 import "@/styles/outils-maison.css";
@@ -12,11 +13,12 @@ import {
   useOutilSelection, useSharedShoppingItems,
 } from "../cadre";
 import { writeClipboardSafe } from "../cadre/outilFrameHelpers";
+import { useCopyFeedback } from "./maisonCopyMorph";
 import {
-  CAT_ORDER, aisleLabel, buildInitialShopping, catOf, mergeSharedIntoShopping, normText,
+  CAT_ORDER, buildInitialShopping, catOf, mergeSharedIntoShopping, normText,
   parseShoppingItem, parseShoppingPaste, type ShoppingState,
 } from "./maisonShoppingLogic";
-import { LiquidTime } from "../temps/LiquidTime";
+import { ShoppingListFooter, ShoppingListHeader, ShoppingListRows } from "./ShoppingListRows";
 import { useMaisonState } from "./maisonState";
 
 const propsSchema = z.object({
@@ -48,29 +50,29 @@ export const ShoppingList = defineComponent({
     }, [rawKey, lang]);
 
     const [state, commit] = useMaisonState<ShoppingState>({
-      toolId: "courses",
-      field,
-      seedKey: `${title}::${rawKey}`,
-      hasExplicitSeed: rawItems.length > 0,
-      buildFromProps,
+      toolId: "courses", field, seedKey: `${title}::${rawKey}`, hasExplicitSeed: rawItems.length > 0, buildFromProps,
     });
 
     const [input, setInput] = useState("");
     const [frozenSort, setFrozenSort] = useState<Readonly<Record<string, boolean>>>({});
+    const [removingIds, setRemovingIds] = useState<readonly string[]>([]);
     const sharedItems = useSharedShoppingItems();
+    const { copied, triggerCopy } = useCopyFeedback(1200);
+    const bodyRoving = useRovingHighlight(".cl-it");
 
     const paperRef = useRef<HTMLDivElement | null>(null);
     const magnetRef = useRef<HTMLSpanElement | null>(null);
     const bodyRef = useRef<HTMLDivElement | null>(null);
     const inputRef = useRef<HTMLInputElement | null>(null);
     const sortTimersRef = useRef<Map<string, number>>(new Map());
+    const removeTimersRef = useRef<number[]>([]);
+    const removingRef = useRef<Set<string>>(new Set());
     const stateRef = useRef(state);
     stateRef.current = state;
+    const sharedRef = useRef(sharedItems);
+    sharedRef.current = sharedItems;
 
-    const getFlipEls = useCallback(
-      () => Array.from(bodyRef.current?.querySelectorAll<HTMLElement>("[data-flip-id]") ?? []),
-      [],
-    );
+    const getFlipEls = useCallback(() => Array.from(bodyRef.current?.querySelectorAll<HTMLElement>("[data-flip-id]") ?? []), []);
 
     useEffect(() => {
       const applyShared = () => {
@@ -86,6 +88,8 @@ export const ShoppingList = defineComponent({
     useEffect(() => () => {
       sortTimersRef.current.forEach((t) => window.clearTimeout(t));
       sortTimersRef.current.clear();
+      removeTimersRef.current.forEach((t) => window.clearTimeout(t));
+      removeTimersRef.current = [];
     }, []);
 
     const grouped = useMemo(
@@ -151,16 +155,8 @@ export const ShoppingList = defineComponent({
       return freshIds.length;
     }, [commit, getFlipEls]);
 
-    const submitAdd = () => {
-      if (!input.trim()) { shake(inputRef.current); return; }
-      addParsedItems([parseShoppingItem(input)]);
-      setInput("");
-    };
-
-    const onSubmitAdd = (e: FormEvent) => {
-      e.preventDefault();
-      submitAdd();
-    };
+    const submitAdd = () => { if (!input.trim()) { shake(inputRef.current); return; } addParsedItems([parseShoppingItem(input)]); setInput(""); };
+    const onSubmitAdd = (e: FormEvent) => { e.preventDefault(); submitAdd(); };
 
     const toggleItem = (id: string) => {
       const target = state.items.find((i) => i.id === id);
@@ -184,18 +180,42 @@ export const ShoppingList = defineComponent({
       pop(qtyEl, 0.8);
     };
 
+    const animateRemove = (ids: string[], onDone: (latest: ShoppingState) => void) => {
+      const fresh = ids.filter((id) => !removingRef.current.has(id));
+      if (fresh.length === 0) return;
+      bodyRoving.clear();
+      if (prefersReduced()) { flip(getFlipEls, () => flushSync(() => onDone(stateRef.current))); return; }
+      fresh.forEach((id) => removingRef.current.add(id));
+      setRemovingIds(Array.from(removingRef.current));
+      const timer = window.setTimeout(() => {
+        removeTimersRef.current = removeTimersRef.current.filter((t) => t !== timer);
+        fresh.forEach((id) => removingRef.current.delete(id));
+        setRemovingIds(Array.from(removingRef.current));
+        flip(getFlipEls, () => flushSync(() => onDone(stateRef.current)));
+      }, 160);
+      removeTimersRef.current.push(timer);
+    };
+
     const removeItem = (id: string, e: MouseEvent<HTMLButtonElement>) => {
       e.stopPropagation();
-      const target = state.items.find((i) => i.id === id);
+      const target = stateRef.current.items.find((i) => i.id === id);
       if (!target) return;
-      flip(getFlipEls, () => flushSync(() => commit({ ...state, items: state.items.filter((i) => i.id !== id) })));
-      if (target.sharedId && sharedItems.length > 0) setSharedShoppingItems(sharedItems.filter((s) => s.id !== target.sharedId));
+      animateRemove([id], (latest) => {
+        commit({ ...latest, items: latest.items.filter((i) => i.id !== id) });
+        if (target.sharedId && sharedRef.current.length > 0) setSharedShoppingItems(sharedRef.current.filter((s) => s.id !== target.sharedId));
+      });
     };
     const clearDone = () => {
-      const removedShared = new Set(state.items.filter((i) => i.done && i.sharedId).map((i) => i.sharedId!));
-      const removedNames = new Set(state.items.filter((i) => i.done).map((i) => normText(i.name)));
-      flip(getFlipEls, () => flushSync(() => { setFrozenSort({}); commit({ ...state, items: state.items.filter((i) => !i.done) }); }));
-      if (sharedItems.length > 0) setSharedShoppingItems(sharedItems.filter((s) => !removedShared.has(s.id) && !removedNames.has(normText(s.label))));
+      const doneItems = stateRef.current.items.filter((i) => i.done);
+      if (doneItems.length === 0) return;
+      const doneSet = new Set(doneItems.map((i) => i.id));
+      const removedShared = new Set(doneItems.filter((i) => i.sharedId).map((i) => i.sharedId!));
+      const removedNames = new Set(doneItems.map((i) => normText(i.name)));
+      animateRemove(Array.from(doneSet), (latest) => {
+        setFrozenSort({});
+        commit({ ...latest, items: latest.items.filter((i) => !doneSet.has(i.id)) });
+        if (sharedRef.current.length > 0) setSharedShoppingItems(sharedRef.current.filter((s) => !removedShared.has(s.id) && !removedNames.has(normText(s.label))));
+      });
     };
 
     const selectedText = useMemo(
@@ -222,19 +242,7 @@ export const ShoppingList = defineComponent({
         <div className="obj cl" data-sk-nocontour>
           <span ref={magnetRef} className="cl-magnet" data-sk aria-hidden="true" />
           <div ref={paperRef} className="cl-paper paper" data-sk>
-            <div className="cl-head">
-              {showTitle ? <span className="ttl">{title}</span> : <span />}
-              <span className="cl-count num" data-ink aria-label={countLabel}>
-                {leftCount > 0 ? (
-                  <>
-                    <LiquidTime text={String(leftCount)} running={false} done={false} />
-                    <span className="cl-count-lbl" aria-hidden="true">{" "}{fr ? "à prendre" : "left"}</span>
-                  </>
-                ) : (
-                  <span className="cl-count-lbl">{fr ? "Tout est pris" : "All picked"}</span>
-                )}
-              </span>
-            </div>
+            <ShoppingListHeader showTitle={showTitle} title={title} leftCount={leftCount} countLabel={countLabel} fr={fr} />
             <form className="cl-add" onSubmit={onSubmitAdd}>
               <input
                 ref={inputRef} className="cl-in" value={input} maxLength={32}
@@ -246,47 +254,18 @@ export const ShoppingList = defineComponent({
                 placeholder={fr ? "Ajouter… « 3 avocats »" : "Add… “3 avocados”"} aria-label={fr ? "Ajouter un article" : "Add an item"}
               />
             </form>
-            <div ref={bodyRef} className="cl-body" data-ink>
-              {grouped.map((g) => (
-                <div key={g.cat}>
-                  <div className="cl-sec" data-flip-id={`sec:${g.cat}`} data-c={g.cat}>{aisleLabel(g.cat, lang)}</div>
-                  {g.rows.map((it) => (
-                    <div
-                      key={it.id} data-item-id={it.id} data-flip-id={`it:${it.id}`}
-                      data-selected={selection.isSelected(it.id) ? "true" : undefined}
-                      className={`cl-it ${it.done ? "is-done" : ""}`}
-                      onMouseDown={(e) => { if (e.button === 2 && !selection.isSelected(it.id)) selection.toggleSelect(it.id); }}
-                      onClick={(e) => {
-                        if (e.metaKey || e.ctrlKey || e.shiftKey) { e.preventDefault(); selection.toggleSelect(it.id, e); return; }
-                        if (!(e.target as HTMLElement).closest(".cl-tick, .cl-b")) selection.toggleSelect(it.id, e);
-                      }}
-                    >
-                      <button
-                        type="button" className="cl-tick" role="checkbox" aria-checked={it.done}
-                        onClick={(e) => {
-                          if (e.metaKey || e.ctrlKey || e.shiftKey) { e.preventDefault(); selection.toggleSelect(it.id, e); return; }
-                          e.stopPropagation();
-                          toggleItem(it.id);
-                        }}
-                      >
-                        <span className="cl-n">{it.name}</span>
-                      </button>
-                      {it.src ? <span className="cl-src">{it.src}</span> : null}
-                      <span className="cl-qty">
-                        <button type="button" className="cl-b" aria-label={fr ? "Un de moins" : "One less"} onClick={(e) => stepQty(it.id, -1, e)}>−</button>
-                        <b className="num">{`×${it.q}`}</b>
-                        <button type="button" className="cl-b" aria-label={fr ? "Un de plus" : "One more"} onClick={(e) => stepQty(it.id, 1, e)}>+</button>
-                        <button type="button" className="cl-b cl-x" aria-label={fr ? `Retirer ${it.name}` : `Remove ${it.name}`} onClick={(e) => removeItem(it.id, e)}>×</button>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-            <div className="cl-foot" data-no-drag="">
-              {doneCount > 0 ? <button type="button" className="link cl-clear" onClick={clearDone}>{fr ? `Retirer les cochés (${doneCount})` : `Clear checked (${doneCount})`}</button> : null}
-              <button type="button" className="outil-util-btn" data-testid="shopping-copy-summary" onClick={() => { void writeClipboardSafe(state.items.map((i) => `${i.done ? "[x]" : "[ ]"} ${i.q > 1 ? `${i.q} ` : ""}${i.name}`).join("\n")); emitOutilToast(fr ? "Liste copiée" : "List copied"); }}>{fr ? "Copier" : "Copy"}</button>
-            </div>
+            <ShoppingListRows
+              bodyRef={bodyRef} roving={bodyRoving} grouped={grouped} lang={lang} removingIds={removingIds}
+              isSelected={selection.isSelected} toggleSelect={selection.toggleSelect}
+              toggleItem={toggleItem} stepQty={stepQty} removeItem={removeItem}
+            />
+            <ShoppingListFooter
+              doneCount={doneCount} fr={fr} copied={copied} onClearDone={clearDone}
+              onCopy={() => {
+                void writeClipboardSafe(state.items.map((i) => `${i.done ? "[x]" : "[ ]"} ${i.q > 1 ? `${i.q} ` : ""}${i.name}`).join("\n"));
+                triggerCopy(); emitOutilToast(fr ? "Liste copiée" : "List copied");
+              }}
+            />
           </div>
         </div>
       </OutilFrame>

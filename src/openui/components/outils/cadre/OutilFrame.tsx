@@ -1,6 +1,6 @@
 /* Enveloppe épurée des outils dessinés : objet pur sans double fond, zoom FLIP, Trait, menu clic droit. */
 import {
-  useCallback, useContext, useEffect, useLayoutEffect, useRef, useState,
+  useCallback, useContext, useEffect, useRef, useState,
   type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent, type ReactNode,
 } from "react";
@@ -9,14 +9,15 @@ import "@/styles/outils.css";
 import "@/styles/outils-controls.css";
 import { OUTIL_SCALE_STEPS, OutilContextMenu, type OutilScale } from "./OutilContextMenu";
 import { expandOutil, registerOutil, unregisterOutil, useOutilBudget } from "./outilBudgetStore";
-import { EASE, clamp, emitOutilToast, prefersReduced } from "./outilKit";
+import { clamp, emitOutilToast, prefersReduced } from "./outilKit";
 import {
-  computeEffectiveOutilZoom, computeOutilBudgetBox, createFrameResizeScheduler,
-  dispatchOutilCloseEvent, dispatchOutilSaveEvent, getClipboardMirror, measureOutilFit,
-  readClipboardIfGranted, writeClipboardSafe, type OutilBudgetBox, type OutilInk,
+  computeOutilBudgetBox, createFrameResizeScheduler, dispatchOutilCloseEvent, dispatchOutilSaveEvent,
+  getClipboardMirror, readClipboardIfGranted, writeClipboardSafe, type OutilBudgetBox, type OutilInk,
 } from "./outilFrameHelpers";
 import { cancelOutilDraw, enqueueOutilDraw, type DrawScenario, type DrawState } from "./traitDrawEngine";
 import { clearOutilDragPosition, useOutilDrag } from "./useOutilDrag";
+import { useOutilFrameLayout } from "./useOutilFrameLayout";
+import { useOutilFramePresence } from "./useOutilFramePresence";
 import { playOutilExit } from "./outilExitMotion";
 import { WidgetActionBar } from "./WidgetActionBar";
 
@@ -52,24 +53,21 @@ export function OutilFrame({
   const scale: OutilScale = OUTIL_SCALE_STEPS[scaleIdx] ?? 1;
   const [drawState, setDrawState] = useState<DrawState>(() => (!activeDraw || restored || prefersReduced() ? "drawn" : "pending"));
   const [drawMs, setDrawMs] = useState<number | null>(null);
-  const [viewport, setViewport] = useState(() => (typeof window === "undefined" ? { w: 1440, h: 900 } : { w: window.innerWidth, h: window.innerHeight }));
-  const [fitScale, setFitScale] = useState(1);
   const [menu, setMenu] = useState({ open: false, x: 0, y: 0, canPaste: false });
 
   const frameRef = useRef<HTMLDivElement | null>(null);
+  const { shownCollapsed, vignetteClosing } = useOutilFramePresence(toolId, collapsed, frameRef);
   const vignetteRef = useRef<HTMLButtonElement | null>(null);
   const drag = useOutilDrag(toolId, frameRef);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const objRef = useRef<HTMLDivElement | null>(null);
-  const prevBoxRef = useRef<{ w: number; h: number } | null>(null);
-  const flipAnimRef = useRef<Animation | null>(null);
   const exitCancelRef = useRef<(() => void) | null>(null);
   const menuTriggerRef = useRef<HTMLElement | null>(null);
   const mountedRef = useRef(true);
-  const fitScaleRef = useRef(fitScale); fitScaleRef.current = fitScale;
-  const drawStateRef = useRef(drawState); drawStateRef.current = drawState;
   const sigRef = useRef(onSignature); sigRef.current = onSignature;
   const closingRef = useRef(false);
+
+  const layout = useOutilFrameLayout(scale, scaleIdx, shownCollapsed, drawState, frameRef, stageRef, objRef);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -77,8 +75,6 @@ export function OutilFrame({
       mountedRef.current = false;
       exitCancelRef.current?.();
       exitCancelRef.current = null;
-      flipAnimRef.current?.cancel();
-      flipAnimRef.current = null;
     };
   }, []);
 
@@ -88,7 +84,11 @@ export function OutilFrame({
     closingRef.current = false;
   }, [toolId]);
 
-  useEffect(() => { if (collapsed) setMenu((p) => (p.open ? { ...p, open: false } : p)); }, [collapsed]);
+  useEffect(() => {
+    if (collapsed) { setMenu((p) => (p.open ? { ...p, open: false } : p)); cancelOutilDraw(toolId); }
+  }, [collapsed, toolId]);
+
+  useEffect(() => { if (shownCollapsed) { exitCancelRef.current?.(); exitCancelRef.current = null; closingRef.current = false; } }, [shownCollapsed]);
 
   useEffect(() => {
     registerOutil(toolId, { title, ink });
@@ -98,24 +98,13 @@ export function OutilFrame({
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onFocusTool = (e: Event) => { if ((e as CustomEvent<{ toolId?: string }>).detail?.toolId === toolId) expandOutil(toolId); };
-    const resizeScheduler = createFrameResizeScheduler(() => {
-      setViewport((prev) => {
-        const w = window.innerWidth, h = window.innerHeight;
-        return prev.w === w && prev.h === h ? prev : { w, h };
-      });
-    });
     window.addEventListener("forma:outil-focus", onFocusTool);
-    window.addEventListener("resize", resizeScheduler.schedule);
-    return () => {
-      resizeScheduler.cancel();
-      window.removeEventListener("forma:outil-focus", onFocusTool);
-      window.removeEventListener("resize", resizeScheduler.schedule);
-    };
+    return () => window.removeEventListener("forma:outil-focus", onFocusTool);
   }, [toolId]);
 
   useEffect(() => {
     const frameEl = frameRef.current, stageEl = stageRef.current, objEl = objRef.current;
-    if (collapsed || !activeDraw || restored || !frameEl || !stageEl || !objEl) { if (!activeDraw || restored) setDrawState("drawn"); return; }
+    if (collapsed || shownCollapsed || !activeDraw || restored || !frameEl || !stageEl || !objEl) { if (!activeDraw || restored) setDrawState("drawn"); return; }
     if (drawState === "drawn") return;
     const targetObj = objEl.querySelector<HTMLElement>(".obj") ?? objEl;
     enqueueOutilDraw({
@@ -124,58 +113,21 @@ export function OutilFrame({
       onStateChange: (s, ms) => { setDrawState(s); if (typeof ms === "number") setDrawMs(ms); },
     });
     return () => cancelOutilDraw(toolId);
-  }, [toolId, collapsed, activeDraw, drawScenario, restored]);
-
-  const budgetBox = computeOutilBudgetBox(viewport.w, viewport.h, scale);
-
-  useLayoutEffect(() => {
-    const stageEl = stageRef.current, objEl = objRef.current;
-    if (collapsed || !stageEl || !objEl) return;
-    const measureFit = () => {
-      if (!stageEl.isConnected || !objEl.isConnected || drawStateRef.current === "drawing") return;
-      const nextFit = measureOutilFit(frameRef.current, stageEl, objEl, budgetBox, viewport.w, scale);
-      const eps = drawStateRef.current === "drawn" ? 0.025 : 0.008;
-      if (Math.abs(nextFit - fitScaleRef.current) > eps) {
-        const rect = frameRef.current?.getBoundingClientRect();
-        if (rect && rect.width > 0 && rect.height > 0 && drawStateRef.current === "drawn") prevBoxRef.current = { w: rect.width, h: rect.height };
-        setFitScale(nextFit);
-      }
-    };
-    measureFit();
-    if (typeof ResizeObserver === "undefined") return;
-    const scheduler = createFrameResizeScheduler(measureFit);
-    const ro = new ResizeObserver(scheduler.schedule);
-    ro.observe(stageEl); ro.observe(objEl);
-    return () => { scheduler.cancel(); ro.disconnect(); };
-  }, [collapsed, viewport.w, viewport.h, scale, budgetBox.maxWidth, budgetBox.maxHeight, drawState]);
-
-  useLayoutEffect(() => {
-    const frameEl = frameRef.current, prev = prevBoxRef.current;
-    prevBoxRef.current = null;
-    if (!frameEl || !prev || prefersReduced() || typeof frameEl.animate !== "function") return;
-    const next = frameEl.getBoundingClientRect();
-    if (next.width <= 0 || next.height <= 0) return;
-    flipAnimRef.current?.cancel();
-    flipAnimRef.current = frameEl.animate(
-      [{ transform: `scale(${clamp(prev.w / next.width, 0.5, 1.8).toFixed(4)}, ${clamp(prev.h / next.height, 0.5, 1.8).toFixed(4)})` }, { transform: "scale(1, 1)" }],
-      { duration: 240, easing: EASE.morph },
-    );
-  }, [scaleIdx, fitScale]);
+  }, [toolId, collapsed, shownCollapsed, activeDraw, drawScenario, restored]);
 
   const applyScaleIdx = useCallback((nextIdx: number) => {
     const clamped = clamp(nextIdx, 0, OUTIL_SCALE_STEPS.length - 1);
     if (clamped === scaleIdx || closingRef.current) return;
-    const rect = frameRef.current?.getBoundingClientRect();
-    if (rect && rect.width > 0 && rect.height > 0) prevBoxRef.current = { w: rect.width, h: rect.height };
+    layout.capturePrevBox();
     setScaleIdx(clamped);
     onScaleChange?.(OUTIL_SCALE_STEPS[clamped] ?? 1);
-  }, [scaleIdx, onScaleChange]);
+  }, [scaleIdx, onScaleChange, layout.capturePrevBox]);
   const expanded = scale > 1.05;
   const toggleExpand = useCallback(() => applyScaleIdx(scaleIdx >= 3 ? 2 : 3), [applyScaleIdx, scaleIdx]);
 
   const openMenuAt = useCallback((x: number, y: number) => {
     const activeEl = typeof document !== "undefined" ? document.activeElement : null;
-    const hostEl = collapsed ? vignetteRef.current : frameRef.current;
+    const hostEl = shownCollapsed ? vignetteRef.current : frameRef.current;
     menuTriggerRef.current = activeEl instanceof HTMLElement && hostEl?.contains(activeEl) ? activeEl : hostEl;
     const mirror = getClipboardMirror();
     const syncPaste = Boolean(mirror.trim()) && Boolean(onPasteText) && (canPaste ? canPaste(mirror) : true);
@@ -185,7 +137,7 @@ export function OutilFrame({
       const nextPaste = Boolean(txt.trim()) && Boolean(onPasteText) && (canPaste ? canPaste(txt) : true);
       setMenu((prev) => (prev.open && prev.canPaste !== nextPaste ? { ...prev, canPaste: nextPaste } : prev));
     });
-  }, [canPaste, onPasteText]);
+  }, [canPaste, onPasteText, shownCollapsed]);
 
   const onContextMenu = (e: ReactMouseEvent<HTMLElement>) => { e.preventDefault(); e.stopPropagation(); openMenuAt(e.clientX, e.clientY); };
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
@@ -197,7 +149,7 @@ export function OutilFrame({
   };
 
   const handleCloseClick = () => {
-    if (closingRef.current) return;
+    if (closingRef.current || collapsed) return;
     closingRef.current = true;
     const el = frameRef.current;
     exitCancelRef.current?.();
@@ -223,7 +175,7 @@ export function OutilFrame({
     ? () => { if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("forma:openui-code", { detail: { toggle: true } })); }
     : undefined;
   const hasSelection = Boolean(selectedText.trim());
-  const restoreTarget = menuTriggerRef.current?.isConnected ? menuTriggerRef.current : (collapsed ? vignetteRef.current : frameRef.current);
+  const restoreTarget = menuTriggerRef.current?.isConnected ? menuTriggerRef.current : (shownCollapsed ? vignetteRef.current : frameRef.current);
   const menuNode = (
     <OutilContextMenu open={menu.open} x={menu.x} y={menu.y} scale={scale} lang={host?.lang} hasSelection={hasSelection} canPaste={menu.canPaste}
       restoreFocusTo={restoreTarget} onGrow={() => applyScaleIdx(scaleIdx + 1)} onShrink={() => applyScaleIdx(scaleIdx - 1)}
@@ -235,11 +187,12 @@ export function OutilFrame({
       onClose={() => setMenu((prev) => ({ ...prev, open: false }))} />
   );
 
-  if (collapsed) {
+  if (shownCollapsed) {
     return (
       <>
         <button ref={vignetteRef} type="button" className={`outil-vignette ${className ?? ""}`.trim()}
           data-outil-id={toolId} data-ink={ink} data-scale={String(scale)} data-collapsed="true" data-draw-state={drawState}
+          data-closing={vignetteClosing ? "true" : undefined} inert={vignetteClosing || undefined}
           onClick={() => expandOutil(toolId)} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
           <span className="outil-vignette-title">{title}</span>
           {collapsedLabel ? <span className="outil-vignette-sub">{collapsedLabel}</span> : null}
@@ -249,10 +202,9 @@ export function OutilFrame({
     );
   }
 
-  const effectiveZoom = computeEffectiveOutilZoom(scale, fitScale);
   const frameStyle = {
-    "--outil-scale": String(scale), "--outil-fit": String(fitScale),
-    maxWidth: `${budgetBox.maxWidth}px`, maxHeight: `${budgetBox.maxHeight}px`,
+    "--outil-scale": String(scale), "--outil-fit": String(layout.fitScale),
+    maxWidth: `${layout.budgetBox.maxWidth}px`, maxHeight: `${layout.budgetBox.maxHeight}px`,
     translate: drag.pose.x || drag.pose.y ? `${drag.pose.x}px ${drag.pose.y}px 0px` : undefined,
     zIndex: drag.pose.z > 1 ? drag.pose.z : 1,
   } as CSSProperties;
@@ -267,7 +219,9 @@ export function OutilFrame({
       onLostPointerCapture={drag.onHeaderLostPointerCapture} onDoubleClick={drag.onHeaderDoubleClick}
       onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
       <div ref={stageRef} className="outil-stage">
-        <div ref={objRef} className="outil-obj-wrap" style={{ zoom: effectiveZoom }}>{children}</div>
+        <div className="outil-obj-sizer" style={layout.sizerStyle}>
+          <div ref={objRef} className="outil-obj-wrap" data-scaled={layout.isScaled ? "true" : undefined} style={layout.objStyle}>{children}</div>
+        </div>
       </div>
       <WidgetActionBar
         variant="floating"

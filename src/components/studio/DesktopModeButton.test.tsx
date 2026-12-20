@@ -70,10 +70,10 @@ describe("OS detection & RealDesktopButton", () => {
     expect(css).toContain("@keyframes rd-note-out");
   });
 
-  it("presents Forma Desktop (Mac & Windows) cleanly with GitHub link, OS trust note, smooth status exit, collapsed dev toggle, and no auto localhost probe", () => {
+  it("presents TRAIT Desktop (Mac & Windows) cleanly with GitHub link, OS trust note, smooth status exit, collapsed dev toggle, and no auto localhost probe", () => {
     const popup = readFileSync(new URL("./RealDesktopPopup.tsx", import.meta.url), "utf8");
     const btn = readFileSync(new URL("./DesktopModeButton.tsx", import.meta.url), "utf8");
-    expect(popup).toContain("Forma Desktop (Mac &amp; Windows)");
+    expect(popup).toContain("TRAIT Desktop (Mac &amp; Windows)");
     expect(popup).toContain("https://github.com/Kepocollab/forma");
     expect(popup).toContain("https://github.com/Kepocollab/forma/releases");
     expect(popup).toMatch(/<a\s+href=\{RELEASES_URL\}[^>]*className="rd-primary forma-press forma-focus-glow"[^>]*data-testid="real-desktop-releases-link"/);

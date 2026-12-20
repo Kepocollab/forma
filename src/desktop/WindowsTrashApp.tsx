@@ -15,8 +15,24 @@ export interface WindowsTrashAppProps {
   onDropFile?: (id: string) => void;
 }
 
-const LEAVE_MS = 180;
+interface LeavingEntry {
+  node: DesktopFileNode;
+  nextIds: readonly string[];
+  index: number;
+}
+
+interface TrashRow {
+  node: DesktopFileNode;
+  ghost: boolean;
+}
+
+const LEAVE_MS = 220;
 const MAX_LINK_ITEMS = 24;
+
+function isReducedMotion(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function"
+    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 function glyphFor(node: DesktopFileNode) {
   if (node.kind === "folder") return Folder;
@@ -29,27 +45,50 @@ function glyphFor(node: DesktopFileNode) {
   }
 }
 
+function mergeTrashRows(items: readonly DesktopFileNode[], ghosts: readonly LeavingEntry[]): TrashRow[] {
+  const merged: TrashRow[] = items.map((node) => ({ node, ghost: false }));
+  for (const ghost of ghosts) {
+    let insertAt = -1;
+    for (const nextId of ghost.nextIds) {
+      const idx = merged.findIndex((row) => row.node.id === nextId);
+      if (idx !== -1) { insertAt = idx; break; }
+    }
+    if (insertAt === -1) insertAt = Math.min(ghost.index, merged.length);
+    merged.splice(insertAt, 0, { node: ghost.node, ghost: true });
+  }
+  return merged;
+}
+
 export function WindowsTrashApp({ nodes, lang, onRestore, onDeleteForever, onEmpty, onDropFile }: WindowsTrashAppProps) {
   const fr = lang === "fr";
   const items = useMemo(() => nodes.filter((node) => node.parentId === "trash"), [nodes]);
-  const [leaving, setLeaving] = useState<readonly DesktopFileNode[]>([]);
+  const [leaving, setLeaving] = useState<readonly LeavingEntry[]>([]);
+  const [dragOver, setDragOver] = useState(false);
   const timers = useRef(new Map<string, number>());
+  const dragDepthRef = useRef(0);
 
   useEffect(() => {
     const map = timers.current;
     return () => { map.forEach((timer) => window.clearTimeout(timer)); map.clear(); };
   }, []);
 
+  useEffect(() => {
+    if (!dragOver) return;
+    const resetDrag = () => { dragDepthRef.current = 0; setDragOver(false); };
+    window.addEventListener("dragend", resetDrag, true);
+    return () => window.removeEventListener("dragend", resetDrag, true);
+  }, [dragOver]);
+
   // If an item is restored and re-deleted before LEAVE_MS finishes, drop its stale ghost cleanly.
   const itemIds = useMemo(() => new Set(items.map((node) => node.id)), [items]);
   useEffect(() => {
-    const restoredBack = leaving.filter((node) => itemIds.has(node.id));
+    const restoredBack = leaving.filter((entry) => itemIds.has(entry.node.id));
     if (restoredBack.length === 0) return;
-    for (const node of restoredBack) {
-      const t = timers.current.get(node.id);
-      if (t !== undefined) { window.clearTimeout(t); timers.current.delete(node.id); }
+    for (const entry of restoredBack) {
+      const t = timers.current.get(entry.node.id);
+      if (t !== undefined) { window.clearTimeout(t); timers.current.delete(entry.node.id); }
     }
-    setLeaving((cur) => cur.filter((node) => !itemIds.has(node.id)));
+    setLeaving((cur) => cur.filter((entry) => !itemIds.has(entry.node.id)));
   }, [itemIds, leaving]);
 
   const linkText = useMemo(() => {
@@ -65,35 +104,58 @@ export function WindowsTrashApp({ nodes, lang, onRestore, onDeleteForever, onEmp
   }, [items, fr]);
   useLinkProvider("trash", { place: fr ? "Corbeille" : "Recycle Bin", read: () => linkText });
 
-  const ghostRows = useMemo(() => leaving.filter((node) => !itemIds.has(node.id)), [leaving, itemIds]);
-  const rows = useMemo(() => [
-    ...items.map((node) => ({ node, ghost: false })),
-    ...ghostRows.map((node) => ({ node, ghost: true })),
-  ], [items, ghostRows]);
+  const activeGhosts = useMemo(() => leaving.filter((entry) => !itemIds.has(entry.node.id)), [leaving, itemIds]);
+  const rows = useMemo(() => mergeTrashRows(items, activeGhosts), [items, activeGhosts]);
 
   const leave = (gone: readonly DesktopFileNode[], run: () => void) => {
     if (gone.length === 0) return;
+    if (isReducedMotion()) { run(); return; }
     const goneIds = new Set(gone.map((node) => node.id));
-    setLeaving((current) => [...current.filter((node) => !goneIds.has(node.id)), ...gone]);
+    const snapshotIds = rows.map((row) => row.node.id);
+    const entries: LeavingEntry[] = gone.map((node) => {
+      const idx = snapshotIds.indexOf(node.id);
+      const index = idx >= 0 ? idx : rows.length;
+      const nextIds = idx >= 0 ? snapshotIds.slice(idx + 1) : [];
+      return { node, nextIds, index };
+    });
+    setLeaving((current) => [...current.filter((entry) => !goneIds.has(entry.node.id)), ...entries]);
     run();
     for (const node of gone) {
       const previous = timers.current.get(node.id);
       if (previous !== undefined) window.clearTimeout(previous);
       const timer = window.setTimeout(() => {
         timers.current.delete(node.id);
-        setLeaving((current) => current.filter((item) => item.id !== node.id));
+        setLeaving((current) => current.filter((entry) => entry.node.id !== node.id));
       }, LEAVE_MS);
       timers.current.set(node.id, timer);
     }
   };
 
+  const acceptsDrop = (event: RDragEvent<HTMLDivElement>): boolean =>
+    Boolean(onDropFile) && Array.from(event.dataTransfer.types ?? []).includes(DESKTOP_FILE_MIME);
+
+  const onDragEnter = (event: RDragEvent<HTMLDivElement>) => {
+    if (!acceptsDrop(event)) return;
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    if (dragDepthRef.current === 1) setDragOver(true);
+  };
   const onDragOver = (event: RDragEvent<HTMLDivElement>) => {
-    if (!onDropFile || !Array.from(event.dataTransfer.types ?? []).includes(DESKTOP_FILE_MIME)) return;
+    if (!acceptsDrop(event)) return;
     event.preventDefault();
     event.stopPropagation();
     event.dataTransfer.dropEffect = "move";
+    if (dragDepthRef.current === 0) dragDepthRef.current = 1;
+    if (!dragOver) setDragOver(true);
+  };
+  const onDragLeave = () => {
+    if (dragDepthRef.current <= 0) return;
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDragOver(false);
   };
   const onDrop = (event: RDragEvent<HTMLDivElement>) => {
+    dragDepthRef.current = 0;
+    setDragOver(false);
     if (!onDropFile) return;
     const fileId = event.dataTransfer.getData(DESKTOP_FILE_MIME);
     if (!fileId) return;
@@ -110,7 +172,14 @@ export function WindowsTrashApp({ nodes, lang, onRestore, onDeleteForever, onEmp
   const isEmpty = count === 0 && rows.length === 0;
 
   return (
-    <div className="wd-tr-shell" onDragOver={onDragOver} onDrop={onDrop}>
+    <div
+      className="wd-tr-shell"
+      data-drag-over={dragOver ? "true" : "false"}
+      onDragEnter={onDragEnter}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
       <header className="wd-tr-top">
         <span className="wd-tr-count" role="status">{countLabel}</span>
         <button type="button" className="wd-tr-empty-btn" disabled={count === 0} onClick={() => leave(items, onEmpty)}>
@@ -123,7 +192,6 @@ export function WindowsTrashApp({ nodes, lang, onRestore, onDeleteForever, onEmp
         <div className="wd-tr-empty">
           <span className="wd-tr-halo" aria-hidden="true"><Trash2 size={27} strokeWidth={1.55} /></span>
           <h3>{fr ? "La corbeille est vide" : "Recycle Bin is empty"}</h3>
-          <p>{fr ? "Les fichiers supprimés ou glissés ici apparaissent dans cet espace." : "Deleted files or files dropped here appear in this space."}</p>
         </div>
       ) : (
         <ul className="wd-tr-list" aria-label={fr ? "Éléments dans la corbeille" : "Items in the Recycle Bin"}>
@@ -131,26 +199,36 @@ export function WindowsTrashApp({ nodes, lang, onRestore, onDeleteForever, onEmp
             const Icon = glyphFor(node);
             const priv = node.kind === "file" && isPrivateFileName(node.name);
             return (
-              <li key={node.id} className="wd-tr-row" data-leaving={ghost ? "true" : "false"}
-                aria-hidden={ghost || undefined} inert={ghost || undefined}
-                data-private={priv ? "" : undefined} style={{ "--i": Math.min(index, 8) } as CSSProperties}>
-                <span className="wd-tr-glyph" data-kind={node.kind} data-ext={node.ext ?? "txt"} aria-hidden="true">
-                  <Icon size={17} strokeWidth={1.75} />
-                </span>
-                <span className="wd-tr-copy">
-                  <strong className="wd-tr-name" title={node.name} data-private={priv ? "" : undefined}>{node.name}</strong>
-                  <span className="wd-tr-date">{node.modified}</span>
-                </span>
-                <span className="wd-tr-actions" inert={ghost || undefined}>
-                  <button type="button" className="wd-tr-act" disabled={ghost} onClick={() => leave([node], () => onRestore(node.id))}
-                    aria-label={fr ? `Restaurer ${node.name}` : `Restore ${node.name}`} title={fr ? "Restaurer" : "Restore"}>
-                    <RotateCcw size={14} strokeWidth={1.9} aria-hidden="true" />
-                  </button>
-                  <button type="button" className="wd-tr-act wd-tr-act-danger" disabled={ghost} onClick={() => leave([node], () => onDeleteForever(node.id))}
-                    aria-label={fr ? `Supprimer définitivement ${node.name}` : `Delete ${node.name} forever`} title={fr ? "Supprimer" : "Delete"}>
-                    <X size={14} strokeWidth={2} aria-hidden="true" />
-                  </button>
-                </span>
+              <li
+                key={node.id}
+                className="wd-tr-item"
+                data-leaving={ghost ? "true" : "false"}
+                aria-hidden={ghost || undefined}
+                inert={ghost || undefined}
+                data-private={priv ? "" : undefined}
+                style={{ "--i": Math.min(index, 8) } as CSSProperties}
+              >
+                <div className="wd-tr-item-clip">
+                  <div className="wd-tr-row">
+                    <span className="wd-tr-glyph" data-kind={node.kind} data-ext={node.ext ?? "txt"} aria-hidden="true">
+                      <Icon size={17} strokeWidth={1.75} />
+                    </span>
+                    <span className="wd-tr-copy">
+                      <strong className="wd-tr-name" title={node.name} data-private={priv ? "" : undefined}>{node.name}</strong>
+                      <span className="wd-tr-date">{node.modified}</span>
+                    </span>
+                    <span className="wd-tr-actions" inert={ghost || undefined}>
+                      <button type="button" className="wd-tr-act" disabled={ghost} onClick={() => leave([node], () => onRestore(node.id))}
+                        aria-label={fr ? `Restaurer ${node.name}` : `Restore ${node.name}`} title={fr ? "Restaurer" : "Restore"}>
+                        <RotateCcw size={14} strokeWidth={1.9} aria-hidden="true" />
+                      </button>
+                      <button type="button" className="wd-tr-act wd-tr-act-danger" disabled={ghost} onClick={() => leave([node], () => onDeleteForever(node.id))}
+                        aria-label={fr ? `Supprimer définitivement ${node.name}` : `Delete ${node.name} forever`} title={fr ? "Supprimer" : "Delete"}>
+                        <X size={14} strokeWidth={2} aria-hidden="true" />
+                      </button>
+                    </span>
+                  </div>
+                </div>
               </li>
             );
           })}

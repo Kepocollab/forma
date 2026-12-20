@@ -106,11 +106,11 @@ describe("NativeDock", () => {
     onToggleTheme: () => undefined, onHide: () => undefined,
   };
 
-  it("renders a single native hit target with the Forma handle and no native select", () => {
+  it("renders a single native hit target with the TRAIT handle and no native select", () => {
     const html = renderToStaticMarkup(<NativeDock {...base} />);
     expect(html).toContain('data-native-hit');
     expect(html).toContain('data-creations-target="active"');
-    expect(html).toContain('aria-label="Forma"');
+    expect(html).toContain('aria-label="TRAIT"');
     expect(html).toContain('data-testid="native-dock-handle"');
     expect(html).toContain('data-open="false"');
     expect(html).not.toContain("<select");
@@ -136,10 +136,12 @@ describe("NativeDock", () => {
       onOpenCreations: () => undefined, onToggleTheme: () => undefined, onHide: () => undefined,
     };
     const html = renderToStaticMarkup(<NativeDockPopover {...props} />);
-    for (const label of ["Créations", "Explorateur", "Chrome", "Terminal", "Corbeille", "Réglages IA", "Clair", "Masquer"]) {
+    for (const label of ["TRAIT", "Créations", "Explorateur", "Chrome", "Terminal", "Corbeille", "Réglages IA", "Preuve OpenUI", "Clair", "Masquer"]) {
       expect(html).toContain(label);
     }
     expect(html).toContain('data-testid="native-dock-live-settings"');
+    expect(html).toContain('data-testid="native-dock-openui-proof"');
+    expect(html.indexOf('data-testid="native-dock-openui-proof"')).toBeGreaterThan(html.indexOf('data-testid="native-dock-live-settings"'));
     expect(html).toContain('id="ns-popover"');
     expect(html).toContain('role="dialog"');
     expect(html).toContain("data-native-hit");
@@ -149,6 +151,7 @@ describe("NativeDock", () => {
     const english = renderToStaticMarkup(<NativeDockPopover {...props} fr={false} theme="light" closing />);
     expect(english).toContain("Saved");
     expect(english).toContain("AI Settings");
+    expect(english).toContain("OpenUI code");
     expect(english).toContain("Hide");
     expect(english).toContain("Dark");
     expect(english).toContain('data-closing="true"');
@@ -198,7 +201,7 @@ describe("multi-page desktop entry", () => {
     const html = readFileSync(new URL("../../../overlay.html", import.meta.url), "utf8");
     expect(html).toContain('data-shell="native"');
     expect(html).toContain("background: transparent");
-    expect(html).toContain("<title>Forma Desktop</title>");
+    expect(html).toContain("<title>TRAIT Desktop</title>");
     expect(html).toContain('<div id="root"></div>');
     expect(html).toContain('src="/src/overlay.tsx"');
     expect(html).toContain("forma-theme");

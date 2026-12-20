@@ -16,3 +16,52 @@
     @starting-style { details[open]::details-content { opacity: 0; } }
   }
 }
+
+/* Shared GPU Copy <-> Check icon morph and modal footer cross-fade. */
+.forma-copy-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.forma-copy-icon .forma-copy-glyph,
+.forma-copy-icon .forma-check-glyph {
+  grid-area: 1 / 1;
+  transition: transform 200ms var(--ease-morph), opacity 160ms var(--ease-morph);
+}
+.forma-copy-icon .forma-copy-glyph { opacity: 1; transform: scale(1); }
+.forma-copy-icon .forma-check-glyph { opacity: 0; transform: scale(0.55); }
+[data-copied="true"] .forma-copy-icon .forma-copy-glyph { opacity: 0; transform: scale(0.55); }
+[data-copied="true"] .forma-copy-icon .forma-check-glyph { opacity: 1; transform: scale(1); }
+
+/* Zero-reflow inline-grid label cross-fade (replaces width WAAPI animations). */
+.forma-label-swap { display: inline-grid; place-items: center start; }
+.forma-label-swap-idle,
+.forma-label-swap-active {
+  grid-area: 1 / 1;
+  transition: opacity 160ms var(--ease-morph), transform 200ms var(--ease-morph);
+}
+.forma-label-swap-idle { opacity: 1; transform: translate3d(0, 0, 0); }
+.forma-label-swap-active { opacity: 0; transform: translate3d(0, 4px, 0); pointer-events: none; }
+:is([data-copied="true"], [data-busy="true"]) > .forma-label-swap-idle,
+[data-copied="true"] .forma-label-swap-idle { opacity: 0; transform: translate3d(0, -4px, 0); pointer-events: none; }
+:is([data-copied="true"], [data-busy="true"]) > .forma-label-swap-active,
+[data-copied="true"] .forma-label-swap-active { opacity: 1; transform: translate3d(0, 0, 0); }
+
+.forma-footer-swap {
+  animation: forma-footer-in 200ms var(--ease-morph) backwards;
+}
+@keyframes forma-footer-in {
+  from { opacity: 0; transform: translate3d(0, 3px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .forma-copy-icon .forma-copy-glyph,
+  .forma-copy-icon .forma-check-glyph,
+  .forma-label-swap-idle,
+  .forma-label-swap-active { transition: none; }
+  .forma-footer-swap { animation: none; }
+}

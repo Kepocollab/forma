@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { matrixLabels, type MatrixLanguage } from "./matrixLabels";
-import type { WeightedCriterion } from "./weightedContext";
+import { useWeightedMatrix, type WeightedCriterion } from "./weightedContext";
 
 /**
  * Distinct Encres palette across criteria so stacked segments and legend
@@ -240,28 +241,32 @@ export function MatrixContributionBar({ parts, activeCriterion }: MatrixContribu
 export function MatrixContributionLegend({
   criteria, lang,
 }: { criteria: readonly WeightedCriterion[]; lang: MatrixLanguage }) {
+  const ctx = useWeightedMatrix();
+  const roving = useRovingHighlight(".matrix-legend-item");
   const labels = matrixLabels[lang];
   const mixes = segmentMixLadder(criteria.length);
   if (criteria.length < 2) return null;
+  const activeIdx = ctx?.hoveredCriterionIndex ?? null;
+  const clearIf = (index: number) => { if (ctx?.hoveredCriterionIndex === index) ctx.setHoveredCriterionIndex(null); };
   return (
-    <div
-      data-testid="matrix-contribution"
-      role="group"
-      aria-label={labels.contribution}
-      className="matrix-legend"
-    >
+    <div ref={roving.containerRef} data-testid="matrix-contribution" role="group" aria-label={labels.contribution}
+      className="matrix-legend forma-roving-host"
+      onPointerMove={roving.onPointerMove}
+      onPointerLeave={(e) => { roving.onPointerLeave(e); ctx?.setHoveredCriterionIndex(null); }}
+      onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}>
+      <RovingPill style={roving.pillStyle} className="matrix-legend-roving" />
       {criteria.map((criterion, index) => (
-        <span key={criterion.id} className="matrix-legend-item">
-          <span
-            aria-hidden="true"
-            className="matrix-legend-swatch"
-            style={{
-              "--segment-color": segmentInkToken(index),
-              "--segment-mix": `${(mixes[index] ?? 100).toFixed(1)}%`,
-            } as CSSProperties}
-          />
+        <button key={criterion.id} type="button"
+          className="matrix-legend-item forma-press forma-focus-glow relative z-10"
+          data-active={activeIdx === index ? "true" : "false"}
+          data-muted={activeIdx !== null && activeIdx !== index ? "true" : "false"}
+          onPointerEnter={() => ctx?.setHoveredCriterionIndex(index)} onPointerLeave={() => clearIf(index)}
+          onFocus={() => ctx?.setHoveredCriterionIndex(index)} onBlur={() => clearIf(index)}
+          onClick={() => ctx?.setHoveredCriterionIndex(activeIdx === index ? null : index)}>
+          <span aria-hidden="true" className="matrix-legend-swatch"
+            style={{ "--segment-color": segmentInkToken(index), "--segment-mix": `${(mixes[index] ?? 100).toFixed(1)}%` } as CSSProperties} />
           <span className="matrix-legend-name">{criterion.label}</span>
-        </span>
+        </button>
       ))}
     </div>
   );

@@ -4,6 +4,7 @@
  * DesktopOpenUiOverlay.tsx so the renderer stays a thin, readable surface.
  */
 import type { DrawableToolId } from "@/engine/toolCatalog";
+import { isDeicticMonidSubject, resolveMonidSubject } from "@/engine/monidContext";
 import {
   buildMonidActivationProgram, isMonidToolId, routeMonidPrompt, type MonidToolId,
 } from "@/engine/monidIntent";
@@ -17,8 +18,16 @@ export type MonidLang = "fr" | "en";
 export type MonidPhase = "think" | "work" | "done" | "error";
 
 const MONID_COMP_RE = /Monid(?:TrendPulse|ReviewGauge|SignalSheet)\s*\(/;
+const EXPLICIT_TREND_PLATFORM_RE =
+  /\b(?:tiktok|youtube|twitter)\b|\b(?:top|tendances?|trends?|on|sur)\s+x\b|\bx\s+(?:trends?|trending)\b/i;
+const SURFACE_EDIT_RE =
+  /^\s*(?:add|remove|delete|drop|update|edit|change|rename|set|adjust|sort|filter|reorder|move|replace|ajoute(?:r)?|supprime(?:r)?|retire(?:r)?|modifie(?:r)?|change(?:r)?|renomme(?:r)?|trie(?:r)?|filtre(?:r)?|augmente(?:r)?|baisse(?:r)?)\b|\b(?:criterion|criteria|crit[èe]res?|column|colonne|row|ligne|weight|poids|matrix|matrice|tableau|slice|tranche|slider|curseur|checklist)\b/i;
 
-/** Explicit Monid target first; otherwise fuzzy FR/EN prompt routing (never over open non-Monid surfaces or notebook/multi/rich/clarify modes). */
+/**
+ * Explicit Monid target first; otherwise FR/EN prompt routing.
+ * Allows explicit Monid prompts with a real subject (or explicit trend platform) even over
+ * an open non-Monid surface while blocking follow-up edits and subject-less review guesses.
+ */
 export function resolveMonidTarget(
   activeTargetTool: DrawableToolId | undefined,
   prompt: string,
@@ -26,12 +35,23 @@ export function resolveMonidTarget(
   activeSurfaceCode = "",
 ): MonidToolId | null {
   if (activeTargetTool && isMonidToolId(activeTargetTool)) return activeTargetTool;
-  if (!activeTargetTool && mode !== "notebook" && mode !== "multi" && mode !== "rich" && mode !== "clarify") {
-    const hasOpenNonMonidSurface = Boolean(activeSurfaceCode.trim()) && !MONID_COMP_RE.test(activeSurfaceCode);
-    if (hasOpenNonMonidSurface && !/\bmonid\b/i.test(prompt)) return null;
-    return routeMonidPrompt(prompt)?.toolId ?? null;
+  if (activeTargetTool || mode === "notebook" || mode === "multi" || mode === "rich" || mode === "clarify") {
+    return null;
   }
-  return null;
+  const hit = routeMonidPrompt(prompt);
+  if (!hit) return null;
+  const hasMonidWord = /\bmonid\b/i.test(prompt);
+  const subject = resolveMonidSubject(prompt, hit.toolId);
+  const hasRealSubject = subject.length >= 2 && !isDeicticMonidSubject(subject);
+  const hasOpenNonMonidSurface = Boolean(activeSurfaceCode.trim()) && !MONID_COMP_RE.test(activeSurfaceCode);
+  if (hasOpenNonMonidSurface) {
+    if (hasMonidWord) return hit.toolId;
+    if (hit.confidence !== "explicit" || SURFACE_EDIT_RE.test(prompt)) return null;
+    if (hasRealSubject) return hit.toolId;
+    return hit.toolId === "monid-trend" && EXPLICIT_TREND_PLATFORM_RE.test(prompt) ? hit.toolId : null;
+  }
+  if (hit.toolId === "monid-review" && !hasMonidWord && !hasRealSubject) return null;
+  return hit.toolId;
 }
 
 export interface MonidOverlayTaskOptions {

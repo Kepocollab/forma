@@ -172,17 +172,17 @@ pub fn handle_auth_start(body: &str) -> Result<String, (u16, &'static str)> {
 
 pub fn token_callback_html() -> String {
     concat!(
-        "<!doctype html><meta charset=\"utf-8\"><meta name=\"referrer\" content=\"no-referrer\"><title>Forma · Google</title>",
-        "<body style=\"font-family:system-ui,-apple-system,sans-serif;padding:32px;color:#181613;background:#FAF8F4\"><p id=\"m\">Connexion à Forma…</p><script>",
+        "<!doctype html><meta charset=\"utf-8\"><meta name=\"referrer\" content=\"no-referrer\"><title>TRAIT · Google</title>",
+        "<body style=\"font-family:system-ui,-apple-system,sans-serif;padding:32px;color:#181613;background:#FAF8F4\"><p id=\"m\">Connexion à TRAIT…</p><script>",
         "(async()=>{const m=document.getElementById('m');const h=location.hash.startsWith('#')?location.hash.slice(1):'';",
         "try{history.replaceState(null,'',location.pathname);}catch{}",
         "const p=new URLSearchParams(h),t=(p.get('access_token')||'').trim(),s=(p.get('state')||'').trim(),e=(p.get('error')||'').trim();",
         "if(!t&&!e){m.textContent='Jeton absent. Tu peux fermer cet onglet.';return;}",
         "try{const r=await fetch('/api/google/auth/complete',{method:'POST',headers:{'Content-Type':'application/json'},",
         "body:JSON.stringify({state:s,accessToken:t,expiresIn:Number(p.get('expires_in')||'3600')||3600,scope:p.get('scope')||'',error:e})});",
-        "if(r.ok){m.textContent='Compte Google connecté. Tu peux fermer cet onglet et revenir sur Forma.';try{window.close();}catch{}}",
-        "else{m.textContent='Connexion refusée ou expirée. Relance depuis Forma.';}}",
-        "catch{m.textContent='Impossible de joindre Forma en local.';}})();</script></body>"
+        "if(r.ok){m.textContent='Compte Google connecté. Tu peux fermer cet onglet et revenir sur TRAIT.';try{window.close();}catch{}}",
+        "else{m.textContent='Connexion refusée ou expirée. Relance depuis TRAIT.';}}",
+        "catch{m.textContent='Impossible de joindre TRAIT en local.';}})();</script></body>"
     ).to_string()
 }
 
@@ -209,7 +209,7 @@ pub fn callback_html(ok: bool, err: Option<&str>) -> String {
     let esc_js = |s: &str| quote(s).replace('<', "\\u003c").replace('>', "\\u003e").replace('/', "\\/");
     let (msg, payload) = if ok { ("Google account connected. You can close this window.".to_string(), r#"{type:"forma:google-auth",ok:true}"#.to_string()) }
         else { let code = err.unwrap_or("oauth_failed"); (format!("Google sign-in failed ({}). You can close this window.", esc_html(code)), format!(r#"{{type:"forma:google-auth",ok:false,error:{}}}"#, esc_js(code))) };
-    format!("<!doctype html><meta charset=\"utf-8\"><title>Forma · Google</title><body style=\"font-family:system-ui,sans-serif;padding:24px;color:#111\"><p>{msg}</p><script>if(window.opener){{window.opener.postMessage({payload},\"*\");}}window.close();</script></body>")
+    format!("<!doctype html><meta charset=\"utf-8\"><title>TRAIT · Google</title><body style=\"font-family:system-ui,sans-serif;padding:24px;color:#111\"><p>{msg}</p><script>if(window.opener){{window.opener.postMessage({payload},\"*\");}}window.close();</script></body>")
 }
 
 pub fn handle_auth_callback(query: Option<&str>) -> String {

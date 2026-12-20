@@ -2,7 +2,7 @@
 .forma-toast-anchor, .forma-toast-layer {
   --toast-enter-y: -16px;
   --toast-exit-y: -14px;
-  position: fixed; inset-inline: 0; top: 7px; z-index: 104;
+  position: fixed; inset-inline: 0; top: 7px; z-index: 340;
   display: flex; justify-content: center; padding-inline: 16px; pointer-events: none;
 }
 .forma-toast {
@@ -15,19 +15,16 @@
   box-shadow: var(--shadow-z2);
   will-change: transform, opacity;
   backface-visibility: hidden;
-  transition: transform 240ms var(--ease-hover), border-color 220ms var(--ease-tactile);
+  transition: border-color 220ms var(--ease-tactile);
 }
 @media (hover: hover) {
   .forma-toast:not([data-closing="true"]):hover {
-    transform: translate3d(0, -1px, 0) scale(1.02);
-    box-shadow: var(--shadow-z3);
     border-color: var(--control-edge);
   }
 }
 .forma-toast-icon {
   position: relative; display: inline-grid; place-items: center; width: 22px; height: 22px;
   border-radius: 999px; flex: none; background: var(--positive-soft); color: var(--positive);
-  transition: transform 200ms var(--ease-morph);
 }
 .forma-toast[data-tone="warn"] {
   max-width: min(560px, calc(100vw - 360px));
@@ -44,11 +41,6 @@
   .forma-toast-anchor[data-tone="warn"] { top: calc(var(--header-h, 57px) + 6px); }
   .forma-toast[data-tone="warn"] { max-width: min(560px, calc(100vw - 32px)); }
 }
-@media (hover: hover) {
-  .forma-toast:not([data-closing="true"]):hover .forma-toast-icon {
-    transform: translate3d(0, -1.5px, 0) scale(1.08);
-  }
-}
 .forma-toast-check { display: block; overflow: visible; }
 .forma-toast-check path { stroke-dasharray: 26; stroke-dashoffset: 0; }
 .forma-toast-sparks { position: absolute; inset: 0; pointer-events: none; }
@@ -59,10 +51,27 @@
   content: ""; position: absolute; left: -1.75px; top: -1.75px; width: 3.5px; height: 3.5px;
   border-radius: 999px; background: var(--positive); opacity: 0;
 }
+.forma-toast-progress-clip {
+  position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none;
+}
+.forma-toast-progress {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+  transform-origin: left center;
+  background: var(--positive); opacity: 0.72;
+  will-change: transform;
+}
+.forma-toast[data-tone="warn"] .forma-toast-progress {
+  background: var(--warning);
+}
+.forma-toast[data-paused="true"] .forma-toast-progress {
+  animation-play-state: paused;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .forma-toast-icon { animation: forma-check-float 480ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both; }
-  .forma-toast-check path { animation: forma-check-draw 380ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both; }
-  .forma-toast-sparks i::after { animation: forma-spark-ring 520ms cubic-bezier(0.22, 1, 0.36, 1) 130ms both; }
+  .forma-toast-icon { animation: forma-check-float 480ms var(--ease-hover) 40ms both; }
+  .forma-toast-check path { animation: forma-check-draw 380ms var(--ease-hover) 90ms both; }
+  .forma-toast-sparks i::after { animation: forma-spark-ring 520ms var(--ease-hover) 130ms both; }
+  .forma-toast-msg { animation: forma-toast-msg-in 220ms var(--ease-morph) both; }
+  .forma-toast-progress { animation: forma-toast-drain var(--toast-dur, 2800ms) linear forwards; }
 }
 @keyframes forma-check-float {
   0% { opacity: 0; transform: translate3d(0, 4px, 0) scale(0.72); }
@@ -77,6 +86,14 @@
   0% { opacity: 0; transform: translate3d(0, -8px, 0) scale(0.35); }
   35% { opacity: 0.95; transform: translate3d(0, -14px, 0) scale(1); }
   100% { opacity: 0; transform: translate3d(0, -19px, 0) scale(0.2); }
+}
+@keyframes forma-toast-msg-in {
+  from { opacity: 0; transform: translate3d(0, 3px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes forma-toast-drain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
 }
 .forma-toast-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 639px) {
@@ -107,7 +124,11 @@
   transition: background-color 160ms var(--ease-hover), border-color 160ms var(--ease-hover), transform 140ms var(--ease-tactile);
 }
 .forma-toast-undo:active { transform: scale(0.96); }
-.forma-toast-undo:focus-visible { outline: 2px solid var(--focus-ring-edge); outline-offset: 2px; border-color: var(--focus-ring-edge); }
+.forma-toast-undo:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge);
+  border-color: var(--focus-ring-edge);
+}
 @media (hover: hover) {
   .forma-toast-undo:hover { background: var(--surface-hover); }
 }
@@ -122,8 +143,8 @@
   .forma-toast-close { width: 44px; height: 44px; margin-inline-end: -8px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .forma-toast { animation: forma-toast-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-  .forma-toast[data-closing="true"] { pointer-events: none; animation: forma-toast-out 280ms cubic-bezier(0.32, 0.72, 0, 1) both; }
+  .forma-toast { animation: forma-toast-in 380ms var(--ease-hover) both; }
+  .forma-toast[data-closing="true"] { pointer-events: none; animation: forma-toast-out 280ms var(--ease-glide) both; }
 }
 @keyframes forma-toast-in {
   0% { opacity: 0; transform: translate3d(0, var(--toast-enter-y, -16px), 0) scale(0.94); }
@@ -134,6 +155,11 @@
   100% { opacity: 0; transform: translate3d(0, var(--toast-exit-y, -14px), 0) scale(0.96); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .forma-toast, .forma-toast[data-closing="true"], .forma-toast-icon, .forma-toast-check path, .forma-toast-sparks i::after, .forma-toast-undo, .forma-toast-close { animation: none; transition: none; }
-  .forma-toast:not([data-closing="true"]):hover, .forma-toast:not([data-closing="true"]):hover .forma-toast-icon, .forma-toast-undo:active { transform: none; }
+  .forma-toast, .forma-toast[data-closing="true"], .forma-toast-icon, .forma-toast-check path,
+  .forma-toast-sparks i::after, .forma-toast-msg, .forma-toast-progress, .forma-toast-undo, .forma-toast-close {
+    animation: none;
+    transition: none;
+  }
+  .forma-toast-progress { opacity: 0.35; }
+  .forma-toast-undo:active { transform: none; }
 }

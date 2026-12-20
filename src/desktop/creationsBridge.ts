@@ -4,9 +4,11 @@ import { ALL_OUTIL_IDS, OUTIL_META, type OutilId } from "@/engine/outilsIntent";
 import { GIT_OUTIL_META, openGitToolsInCode, type GitOutilId } from "@/engine/gitOutilsIntent";
 import { WORKSPACE_META, openWorkspaceToolsInCode, type WorkspaceToolId } from "@/engine/workspaceIntent";
 import { MONID_META, openMonidToolsInCode, type MonidToolId } from "@/engine/monidIntent";
+import { SYSTEM_META, openSystemToolsInCode, type SystemToolId } from "@/engine/systemOutilsIntent";
 import { preloadGitOutilChunks } from "@/openui/lazyGitOutils";
 import { preloadWorkspaceChunks } from "@/openui/lazyWorkspaceOutils";
 import { preloadMonidChunks } from "@/openui/lazyMonidOutils";
+import { preloadSystemChunks } from "@/openui/lazySystemOutils";
 import { loadLastToolState } from "@/openui/components/outils/cadre/outilBudgetStore";
 import { animateFlyToCreationsFolder } from "@/openui/components/notebook/notebookSave";
 import { buildCreationPreview, extractSingleToolProgram, inferCreationKind } from "@/storage/creationPreview";
@@ -17,7 +19,7 @@ export const openToolsInCode = (code: string): OutilId[] =>
   ALL_OUTIL_IDS.filter((id) => code.includes(`${OUTIL_META[id].component}(`));
 
 export const hasAnyOutil = (code: string): boolean =>
-  openToolsInCode(code).length > 0 || openGitToolsInCode(code).length > 0 || openWorkspaceToolsInCode(code).length > 0 || openMonidToolsInCode(code).length > 0;
+  openToolsInCode(code).length > 0 || openGitToolsInCode(code).length > 0 || openWorkspaceToolsInCode(code).length > 0 || openMonidToolsInCode(code).length > 0 || openSystemToolsInCode(code).length > 0;
 
 export const isDeskWidgetProgram = (code: string): boolean =>
   hasAnyOutil(code) || /\bNotebookBoard\s*\(/.test(code);
@@ -132,10 +134,7 @@ export function mergeDesktopOutilPrograms(existingCode: string, incomingCode: st
 export function componentNameForToolId(id: string | undefined): string | undefined {
   if (!id) return undefined;
   if (id === "notebook") return "NotebookBoard";
-  return OUTIL_META[id as OutilId]?.component
-    ?? GIT_OUTIL_META[id as GitOutilId]?.component
-    ?? WORKSPACE_META[id as WorkspaceToolId]?.component
-    ?? MONID_META[id as MonidToolId]?.component;
+  return OUTIL_META[id as OutilId]?.component ?? GIT_OUTIL_META[id as GitOutilId]?.component ?? WORKSPACE_META[id as WorkspaceToolId]?.component ?? MONID_META[id as MonidToolId]?.component ?? SYSTEM_META[id as SystemToolId]?.component;
 }
 
 const isStateRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -177,7 +176,7 @@ function bakeWithSnapshotFields(toolId: string, current: unknown, snapshot: unkn
 function firstStateVar(code: string, toolId?: string): string | null {
   const m = /^\s*(\$[A-Za-z_][A-Za-z0-9_]*)\s*=/m.exec(code);
   if (m?.[1]) return m[1];
-  return OUTIL_META[toolId as OutilId]?.stateVar ?? GIT_OUTIL_META[toolId as GitOutilId]?.stateVar ?? WORKSPACE_META[toolId as WorkspaceToolId]?.stateVar ?? MONID_META[toolId as MonidToolId]?.stateVar ?? null;
+  return OUTIL_META[toolId as OutilId]?.stateVar ?? GIT_OUTIL_META[toolId as GitOutilId]?.stateVar ?? WORKSPACE_META[toolId as WorkspaceToolId]?.stateVar ?? MONID_META[toolId as MonidToolId]?.stateVar ?? SYSTEM_META[toolId as SystemToolId]?.stateVar ?? null;
 }
 
 /** Warms lazy chunks for a reopened creation so its tools render on the first frame. */
@@ -185,6 +184,7 @@ export function preloadSavedCreationChunks(code: string): void {
   if (openGitToolsInCode(code).length > 0) preloadGitOutilChunks();
   if (openWorkspaceToolsInCode(code).length > 0) preloadWorkspaceChunks();
   if (openMonidToolsInCode(code).length > 0) preloadMonidChunks();
+  if (openSystemToolsInCode(code).length > 0) preloadSystemChunks();
   const families = new Set(openToolsInCode(code).map((id) => OUTIL_META[id].family));
   if (families.has("temps")) void import("@/openui/components/outils/temps").catch(() => undefined);
   if (families.has("argent")) void import("@/openui/components/outils/argent").catch(() => undefined);

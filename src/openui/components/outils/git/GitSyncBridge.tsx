@@ -4,9 +4,11 @@ import { defineComponent, reactive, useStateField } from "@openuidev/react-lang"
 import { z } from "zod";
 import { fetchGitStatus } from "@/engine/gitBridgeClient";
 import { useFormaHost } from "@/openui/hostContext";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import "@/styles/outils-git.css";
 import { OutilFrame, SmoothHeight, clamp, prefersReduced } from "../cadre";
-import { LiquidTime } from "../temps/LiquidTime";
+import { CopyMorphIcon, useCopyFeedback } from "../maison/maisonCopyMorph";
+import { GitErrorNotice, PresenceSlotX } from "./gitMotionParts";
 import { copyGitCommand, sampleSvgPathPoints, useLiveGit, type BridgePacket } from "./gitShared";
 
 const schema = z.object({
@@ -32,8 +34,10 @@ export const GitSyncBridge = defineComponent({
     const aheadFallback = clamp(Math.round(props.ahead), 0, 4);
     const behindFallback = clamp(Math.round(props.behind), 0, 4);
 
-    const { live, loading, refresh } = useLiveGit(fetchGitStatus);
+    const { live, loading, error, refresh } = useLiveGit(fetchGitStatus);
     const [busy, setBusy] = useState(false);
+    const pullCopy = useCopyFeedback(1200);
+    const pushCopy = useCopyFeedback(1200);
     const pushArcRef = useRef<SVGPathElement | null>(null);
     const pullArcRef = useRef<SVGPathElement | null>(null);
     const pushDotRef = useRef<SVGCircleElement | null>(null);
@@ -117,6 +121,7 @@ export const GitSyncBridge = defineComponent({
     const handlePush = () => {
       if (readOnly || busy) return;
       copyGitCommand("git push", fr);
+      pushCopy.triggerCopy();
       setBusy(true);
       flyParcel(pushArcRef.current, pushDotRef.current, () => setBusy(false));
     };
@@ -124,6 +129,7 @@ export const GitSyncBridge = defineComponent({
     const handlePull = () => {
       if (readOnly || busy) return;
       copyGitCommand("git pull --ff-only", fr);
+      pullCopy.triggerCopy();
       setBusy(true);
       flyParcel(pullArcRef.current, pullDotRef.current, () => setBusy(false));
     };
@@ -150,56 +156,63 @@ export const GitSyncBridge = defineComponent({
           <div className="gt-top">
             <h3 className="ttl" data-ink="">{fr ? "Pont" : "Bridge"} · {activeRepo}</h3>
             <span className={`gt-badge num ${synced ? "is-ok" : "is-ink"}`} data-role="syncBadge">
-              <LiquidTime text={statusLabel} running={false} done={false} />
+              <LiquidValue text={statusLabel} />
             </span>
           </div>
 
-          <SmoothHeight swapKey={`${aheadTotal}-${behindTotal}`}>
-            <div className="gbg-grid">
-              <div className="gbg-pier" data-sk="struct">
-                <span className="gbg-pname">{fr ? "Ton Mac" : "Local"}</span>
-                <span className="gbg-psub">HEAD ({aheadTotal})</span>
-                <div className="gbg-list">
-                  {toPush.length
-                    ? toPush.map((p) => <div key={p.id} className="gbg-pkt" title={p.label}>{p.label}</div>)
-                    : <div className="gbg-pkt is-synced">{fr ? "Rien à envoyer" : "Nothing ahead"}</div>}
+          <div>
+            <SmoothHeight swapKey={`${aheadTotal}-${behindTotal}`}>
+              <div className="gbg-grid">
+                <div className="gbg-pier" data-sk="struct">
+                  <span className="gbg-pname">{fr ? "Ton Mac" : "Local"}</span>
+                  <span className="gbg-psub num">HEAD (<LiquidValue text={String(aheadTotal)} />)</span>
+                  <div className="gbg-list">
+                    {toPush.length
+                      ? toPush.map((p) => <div key={p.id} className="gbg-pkt" title={p.label}>{p.label}</div>)
+                      : <div className="gbg-pkt is-synced">{fr ? "Rien à envoyer" : "Nothing ahead"}</div>}
+                  </div>
+                </div>
+
+                <div className="gbg-mid">
+                  <span className="gbg-html-lbl">git push →</span>
+                  <svg className="gbg-svg" viewBox="0 0 108 74" aria-label={fr ? "Trajets Push et Pull" : "Push and Pull arcs"}>
+                    <path ref={pushArcRef} className={`gbg-arc${aheadTotal > 0 ? " is-push" : ""}`} d="M 6 24 Q 54 4 102 24" data-sk="struct" />
+                    <path ref={pullArcRef} className={`gbg-arc${behindTotal > 0 ? " is-pull" : ""}`} d="M 102 50 Q 54 70 6 50" data-sk="struct" />
+                    <circle ref={pushDotRef} cx="6" cy="24" r="5" fill="var(--prussian)" opacity="0" />
+                    <circle ref={pullDotRef} cx="102" cy="50" r="5" fill="var(--amber)" opacity="0" />
+                  </svg>
+                  <span className="gbg-html-lbl">← git pull</span>
+                </div>
+
+                <div className="gbg-pier" data-sk="struct">
+                  <span className="gbg-pname">{fr ? "Distant" : "Remote"}</span>
+                  <span className="gbg-psub truncate num" title={remoteLabel}>{remoteLabel} (<LiquidValue text={String(behindTotal)} />)</span>
+                  <div className="gbg-list">
+                    {toPull.length
+                      ? toPull.map((p) => <div key={p.id} className="gbg-pkt is-remote" title={p.label}>{p.label}</div>)
+                      : <div className="gbg-pkt is-synced">{fr ? "À jour" : "Up to date"}</div>}
+                  </div>
                 </div>
               </div>
+            </SmoothHeight>
+            <GitErrorNotice error={error} />
+          </div>
 
-              <div className="gbg-mid">
-                <span className="gbg-html-lbl">git push →</span>
-                <svg className="gbg-svg" viewBox="0 0 108 74" aria-label={fr ? "Trajets Push et Pull" : "Push and Pull arcs"}>
-                  <path ref={pushArcRef} className={`gbg-arc${aheadTotal > 0 ? " is-push" : ""}`} d="M 6 24 Q 54 4 102 24" data-sk="struct" />
-                  <path ref={pullArcRef} className={`gbg-arc${behindTotal > 0 ? " is-pull" : ""}`} d="M 102 50 Q 54 70 6 50" data-sk="struct" />
-                  <circle ref={pushDotRef} cx="6" cy="24" r="5" fill="var(--prussian)" opacity="0" />
-                  <circle ref={pullDotRef} cx="102" cy="50" r="5" fill="var(--amber)" opacity="0" />
-                </svg>
-                <span className="gbg-html-lbl">← git pull</span>
-              </div>
-
-              <div className="gbg-pier" data-sk="struct">
-                <span className="gbg-pname">{fr ? "Distant" : "Remote"}</span>
-                <span className="gbg-psub truncate" title={remoteLabel}>{remoteLabel} ({behindTotal})</span>
-                <div className="gbg-list">
-                  {toPull.length
-                    ? toPull.map((p) => <div key={p.id} className="gbg-pkt is-remote" title={p.label}>{p.label}</div>)
-                    : <div className="gbg-pkt is-synced">{fr ? "À jour" : "Up to date"}</div>}
-                </div>
-              </div>
-            </div>
-          </SmoothHeight>
-
-          <div className={`gbg-foot${isLive ? " justify-end" : ""}`} data-ink="">
-            {isLive ? null : <span className="gtm-sub">{fr ? "Démo" : "Demo"}</span>}
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="chip" disabled={loading || busy} onClick={refresh}>
-                {fr ? "Actualiser" : "Refresh"}
+          <div className="gbg-foot" data-ink="">
+            <PresenceSlotX open={!isLive}>
+              <span className="gtm-sub">{fr ? "Démo" : "Demo"}</span>
+            </PresenceSlotX>
+            <div className="flex flex-wrap gap-2 ml-auto">
+              <button type="button" className="chip" disabled={loading || busy} aria-busy={loading} onClick={refresh}>
+                {loading ? (fr ? "Actualisation…" : "Refreshing…") : (fr ? "Actualiser" : "Refresh")}
               </button>
-              <button type="button" className="chip" disabled={busy} onClick={handlePull}>
-                {behindTotal > 0 ? `git pull (${behindTotal})` : "git pull --ff-only"}
+              <button type="button" className="chip" disabled={busy} data-copied={pullCopy.copied ? "true" : undefined} onClick={handlePull}>
+                <CopyMorphIcon />
+                <span>{behindTotal > 0 ? <>git pull (<LiquidValue text={String(behindTotal)} />)</> : "git pull --ff-only"}</span>
               </button>
-              <button type="button" className="btn-primary" disabled={busy} onClick={handlePush}>
-                {aheadTotal > 0 ? `git push (${aheadTotal})` : "git push"}
+              <button type="button" className="btn-primary" disabled={busy} data-copied={pushCopy.copied ? "true" : undefined} onClick={handlePush}>
+                <CopyMorphIcon />
+                <span>{aheadTotal > 0 ? <>git push (<LiquidValue text={String(aheadTotal)} />)</> : "git push"}</span>
               </button>
             </div>
           </div>

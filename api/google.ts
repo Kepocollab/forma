@@ -83,7 +83,7 @@ function callbackHtml(ok: boolean, err?: string): string {
   const escJs = (s: string): string => JSON.stringify(s).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/\//g, "\\/");
   const msg = ok ? "Google account connected. You can close this window." : `Google sign-in failed (${escHtml(err ?? "oauth_failed")}). You can close this window.`;
   const payload = ok ? '{type:"forma:google-auth",ok:true}' : `{type:"forma:google-auth",ok:false,error:${escJs(err ?? "oauth_failed")}}`;
-  return `<!doctype html><meta charset="utf-8"><title>Forma · Google</title><body style="font-family:system-ui,sans-serif;padding:24px;color:#111"><p>${msg}</p><script>if(window.opener){window.opener.postMessage(${payload},"*");}window.close();</script></body>`;
+  return `<!doctype html><meta charset="utf-8"><title>TRAIT · Google</title><body style="font-family:system-ui,sans-serif;padding:24px;color:#111"><p>${msg}</p><script>if(window.opener){window.opener.postMessage(${payload},"*");}window.close();</script></body>`;
 }
 function validateOrigin(raw: string): string | null {
   try {

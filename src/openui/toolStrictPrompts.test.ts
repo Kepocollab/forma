@@ -5,7 +5,7 @@ import { Renderer } from "@openuidev/react-lang";
 import { describe, expect, it } from "vitest";
 import { FormaHostContext, type FormaHost } from "./hostContext";
 import { formaLibrary } from "./library";
-import { buildDesktopCompareFallback } from "./toolStrictPrompts";
+import { buildDesktopCompareFallback, buildToolStrictPrompt } from "./toolStrictPrompts";
 import { MatrixCandidate } from "./components/interactive/MatrixRows";
 import { CustomCriterionRow, WeightedAddCriterionForm } from "./components/interactive/WeightedCriterionControls";
 import {
@@ -220,5 +220,25 @@ describe("buildDesktopCompareFallback (live neutral default criteria fallback)",
     expect(resolveCandidateScores([50, 50, 50], [90, 40], 3, true)).toEqual([90, 40, 50]);
     expect(resolveCandidateScores([], undefined, 2, false)).toEqual([]);
     expect(spliceScoreOverrides({ opt0: [80, 60, 40], opt1: [50] }, 1)).toEqual({ opt0: [80, 40], opt1: [50] });
+  });
+});
+
+describe("buildToolStrictPrompt (SystemMonitor & DiskMap)", () => {
+  it.each(["fr", "en"] as const)("documents all DiskMap focus targets and SystemMonitor metrics in %s", (lang) => {
+    const diskPrompt = buildToolStrictPrompt("disk-map", lang);
+    expect(diskPrompt).toContain('focus: "root" | "caches" | "downloads" | "media" | "apps"');
+    expect(diskPrompt).toContain(`DiskMap("root", $stDisk, ${JSON.stringify(lang)})`);
+
+    const sysPrompt = buildToolStrictPrompt("sys-monitor", lang);
+    expect(sysPrompt).toContain('metric: "ram" | "cpu" | "gpu"');
+    expect(sysPrompt).toContain(`SystemMonitor("ram", $stSystem, ${JSON.stringify(lang)})`);
+
+    for (const focus of ["root", "caches", "downloads", "media", "apps"] as const) {
+      const code = `root = Surface([sDisk])\n$stDisk = ""\nsDisk = DiskMap(${JSON.stringify(focus)}, $stDisk, ${JSON.stringify(lang)})`;
+      const parsed = createParser(formaSchema, "Surface").parse(code);
+      expect(parsed.meta.errors, code).toEqual([]);
+      expect(parsed.meta.unresolved, code).toEqual([]);
+      expect(parsed.meta.orphaned, code).toEqual([]);
+    }
   });
 });

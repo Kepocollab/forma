@@ -1,8 +1,7 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Check, ChevronDown, Copy } from "lucide-react";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
 import type { TravelLensState } from "@/hooks/useTravelLens";
-import { useWidthMorph } from "@/hooks/useWidthMorph";
 import { PROVIDER_PRESETS, type ProviderPreset } from "@/engine/providerCatalog";
 import { ProviderBrandIcon } from "./studio/AiBrandIcons";
 
@@ -14,11 +13,11 @@ const PILL = "forma-press relative z-10 inline-flex min-h-11 items-center justif
 const ROW = "grid transition-[grid-template-rows,opacity] duration-300 [transition-timing-function:var(--ease-morph)] motion-reduce:transition-none";
 
 /** 0fr <-> 1fr grid rows keep every view mounted while its height glides, with a 6px optical gutter so focus rings never clip. */
-export function LiveModalRow({ open, children }: { open: boolean; children: ReactNode }) {
+export function LiveModalRow({ open, compact = false, children }: { open: boolean; compact?: boolean; children: ReactNode }) {
   return (
-    <div aria-hidden={!open || undefined} className={`${ROW} ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+    <div aria-hidden={!open || undefined} className={`${ROW} ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0 pointer-events-none"}`}>
       <div inert={!open} className="min-h-0 -mx-1.5 px-1.5 overflow-hidden overflow-clip">
-        <div className="pt-1.5 pb-3.5">{children}</div>
+        <div className={compact ? "py-0.5" : "pt-1.5 pb-3.5"}>{children}</div>
       </div>
     </div>
   );
@@ -55,12 +54,12 @@ export function ProviderGrid({
         ))}
       </div>
       <div className="mt-2.5 flex flex-col justify-center">
-        {preset.id === "custom" ? null : (
+        <LiveModalRow open={preset.id !== "custom"} compact>
           <button type="button" aria-expanded={advancedEndpoint} aria-controls="live-base-url" onClick={onToggleAdvanced}
             className="forma-press inline-flex min-h-11 w-fit items-center text-[12px] text-[var(--fg-muted)] underline underline-offset-4 hover:text-[var(--fg)]">
             {fr ? "Endpoint avancé" : "Custom endpoint"}
           </button>
-        )}
+        </LiveModalRow>
         <LiveModalRow open={editableEndpoint}>
           <div className={preset.id === "custom" ? "" : "mt-0.5"}>
             <label className={LIVE_LABEL_CLASS} htmlFor="live-base-url">{fr ? "Adresse du fournisseur" : "Base URL"}</label>
@@ -85,8 +84,11 @@ interface ApiKeyFieldProps {
 
 /** Password input with unclipped focus ring and a fixed-height key helper slot so switching providers never shifts layout. */
 export function ApiKeyField({ fr, preset, apiKey, copied, copyRef, onChangeApiKey, onCopyCommand }: ApiKeyFieldProps) {
+  const [keyHelpOpen, setKeyHelpOpen] = useState(false);
   const copyWave = useOpticalWave("positive");
-  useWidthMorph(copyRef, copied ? (fr ? "Copié" : "Copied") : (fr ? "Copier" : "Copy"));
+  useEffect(() => {
+    if (preset.id !== "openui-gateway") setKeyHelpOpen(false);
+  }, [preset.id]);
 
   return (
     <div>
@@ -95,25 +97,47 @@ export function ApiKeyField({ fr, preset, apiKey, copied, copyRef, onChangeApiKe
         placeholder={fr ? "Colle ta clé" : preset.keyPlaceholder} autoComplete="off" spellCheck={false} className={LIVE_FIELD_CLASS} />
       <div className="mt-1">
         <LiveModalRow open={preset.id === "openui-gateway"}>
-          <details className="group text-[12px] text-[var(--fg-muted)]">
-            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 font-medium hover:text-[var(--fg)] [&::-webkit-details-marker]:hidden">
+          <div className="text-[12px] text-[var(--fg-muted)]">
+            <button
+              type="button"
+              aria-expanded={keyHelpOpen}
+              aria-controls="live-key-help"
+              onClick={() => setKeyHelpOpen((v) => !v)}
+              className="forma-press inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg font-medium hover:text-[var(--fg)]"
+            >
               <span>{fr ? "Obtenir une clé" : "Get a key"}</span>
-              <ChevronDown size={14} strokeWidth={1.8} aria-hidden="true" className="transition-transform duration-200 group-open:rotate-180" />
-            </summary>
-            <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[12px] bg-[var(--surface-alt)] px-3 py-1">
-              <code className="forma-mono min-w-0 truncate text-[12px] text-[var(--fg-muted)]">{KEY_COMMAND}</code>
-              <button ref={copyRef} type="button" onPointerDown={copyWave.onPointerDown} onClick={(event) => { copyWave.trigger(event, "positive"); onCopyCommand(); }}
-                aria-label={fr ? "Copier la commande" : "Copy API key command"}
-                className={`forma-press forma-wave-host inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-3 text-[12px] font-medium ${copied ? "text-[var(--positive)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>
-                {copied ? <Check size={12} strokeWidth={2} aria-hidden="true" /> : <Copy size={12} strokeWidth={1.8} aria-hidden="true" />}
-                {copied ? (fr ? "Copié" : "Copied") : (fr ? "Copier" : "Copy")}
-              </button>
-            </div>
-            <a href="https://console.thesys.dev/keys" target="_blank" rel="noopener noreferrer"
-              className="mt-1 inline-flex min-h-11 items-center whitespace-nowrap text-[12px] font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">
-              {fr ? "Ouvrir la console" : "Open console"} →
-            </a>
-          </details>
+              <ChevronDown
+                size={14}
+                strokeWidth={1.8}
+                aria-hidden="true"
+                className={`transition-transform duration-200 [transition-timing-function:var(--ease-morph)] motion-reduce:transition-none ${keyHelpOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+            <LiveModalRow open={keyHelpOpen} compact>
+              <div id="live-key-help">
+                <div className="mt-1 flex items-center justify-between gap-2 rounded-[12px] bg-[var(--surface-alt)] px-3 py-1">
+                  <code className="forma-mono min-w-0 truncate text-[12px] text-[var(--fg-muted)]">{KEY_COMMAND}</code>
+                  <button ref={copyRef} type="button" onPointerDown={copyWave.onPointerDown} onClick={(event) => { copyWave.trigger(event, "positive"); onCopyCommand(); }}
+                    data-copied={copied ? "true" : "false"}
+                    aria-label={fr ? "Copier la commande" : "Copy API key command"}
+                    className={`forma-press forma-wave-host inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-[transform,color] duration-200 [transition-timing-function:var(--ease-morph)] motion-reduce:transition-none ${copied ? "text-[var(--positive)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>
+                    <span className="forma-copy-icon" aria-hidden="true">
+                      <Copy size={12} strokeWidth={1.8} className="forma-copy-glyph" aria-hidden="true" />
+                      <Check size={12} strokeWidth={2.1} className="forma-check-glyph" aria-hidden="true" />
+                    </span>
+                    <span className="forma-label-swap">
+                      <span className="forma-label-swap-idle whitespace-nowrap" aria-hidden={copied || undefined}>{fr ? "Copier" : "Copy"}</span>
+                      <span className="forma-label-swap-active whitespace-nowrap" aria-hidden={!copied || undefined}>{fr ? "Copié" : "Copied"}</span>
+                    </span>
+                  </button>
+                </div>
+                <a href="https://console.thesys.dev/keys" target="_blank" rel="noopener noreferrer"
+                  className="mt-1 inline-flex min-h-11 items-center whitespace-nowrap text-[12px] font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">
+                  {fr ? "Ouvrir la console" : "Open console"} →
+                </a>
+              </div>
+            </LiveModalRow>
+          </div>
         </LiveModalRow>
       </div>
     </div>

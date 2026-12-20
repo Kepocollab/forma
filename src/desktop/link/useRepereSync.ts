@@ -32,7 +32,7 @@ type Memo = Record<string, string>;
 
 export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel: number, refs: SyncRefs, enabled = true, syncKey = 0): void {
   const live = useRef({ marks, sel });
-  const lastTraitRef = useRef<Box | null>(null);
+  const lastTraitRef = useRef<Box | null>(null), dimsRef = useRef(new WeakMap<HTMLElement, { w?: number; h?: number }>());
   live.current = { marks, sel };
   const scheduleRef = useRef<() => void>(() => {});
 
@@ -52,7 +52,7 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
     const resetWheel = () => { clearWheelTimer(); wheelDy = 0; };
 
     const put = (el: HTMLElement | null | undefined, x: number, y: number) => { if (!el) return; const m = memoOf(el), v = `${x}px ${y}px`; if (m.tr !== v) { m.tr = v; el.style.translate = v; } };
-    const setDim = (el: HTMLElement | null | undefined, key: "w" | "h", n: number) => { if (!el) return; const m = memoOf(el), v = `${n}px`; if (m[key] !== v) { m[key] = v; el.style[key === "w" ? "width" : "height"] = v; } };
+    const setDim = (el: HTMLElement | null | undefined, key: "w" | "h", n: number) => { if (!el) return; const r = Math.round(n); let d = dimsRef.current.get(el); if (d && d[key] === r) return; if (!d) { d = {}; dimsRef.current.set(el, d); } d[key] = r; el.style[key === "w" ? "width" : "height"] = `${r}px`; };
     const setVisible = (el: HTMLElement | null | undefined, on: boolean) => { if (!el) return; const m = memoOf(el), v = on ? "" : "hidden"; if (m.vis !== v) { m.vis = v; el.style.visibility = v; } };
     const setData = (el: HTMLElement | null | undefined, key: "kind" | "edge" | "side" | "arrow", value: string) => {
       if (!el) return; const m = memoOf(el), k = `data:${key}`; if (m[k] === value) return; m[k] = value;

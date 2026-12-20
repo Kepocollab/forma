@@ -10,11 +10,12 @@
   --rp-shadow-card: 0 24px 52px rgba(6, 5, 4, 0.78);
   --rp-shadow-dock: 0 14px 34px rgba(6, 5, 4, 0.66);
 }
-.rp:not(.obj) > * { position: absolute; left: 0; top: 0; will-change: translate; }
+.rp:not(.obj) > * { position: absolute; left: 0; top: 0; }
 .rp:not(.obj) > .rp-scan, .rp:not(.obj) > .rp-mark { z-index: 140 !important; }
 .rp:not(.obj) > .rp-pin { z-index: 141 !important; }
 .rp:not(.obj) > .rp-card { z-index: 142 !important; }
 .rp:not(.obj) > .rp-dock { z-index: 143 !important; }
+.rp:not(.obj)[data-leaving] > :is(.rp-card, .rp-dock), .rp:not(.obj) > :is(.rp-card, .rp-dock, .rp-mark, .rp-pin)[data-closing="true"] { will-change: transform, opacity; }
 .rp:not(.obj)[data-leaving] { opacity: 0; }
 .rp:not(.obj)[data-leaving] .rp-card:not([data-closing="true"]) { scale: .97; transition: scale 180ms ease-in; }
 .rp:not(.obj)[data-leaving] .rp-dock:not([data-closing="true"]) { scale: calc(var(--bubble-zoom, 1) * 0.97); transition: scale 180ms ease-in; }
@@ -52,12 +53,13 @@
 
 /* Numbered pins: they drop in one after another, the one in focus grows a little. */
 .rp-pin {
-  display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border: 0; border-radius: 999px;
+  display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border: 0; border-radius: 999px;
   background: var(--tone); color: var(--surface); font: 700 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; cursor: pointer;
   box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--tone) 22%, transparent), 0 4px 10px -4px rgba(12, 10, 8, .45);
   pointer-events: auto; animation: rp-pin-in 460ms var(--rp-spring) backwards; animation-delay: calc(var(--i, 0) * 70ms + 60ms);
-  transition: scale 220ms var(--rp-spring), background-color 260ms, opacity 200ms;
+  transition: scale 220ms var(--rp-spring), transform 140ms var(--ease-tactile, cubic-bezier(.22, .61, .36, 1)), background-color 260ms, opacity 200ms;
 }
+.rp-pin:active { transform: scale(0.92); }
 .rp-pin[data-tone="private"] { background: repeating-linear-gradient(135deg, rgba(24, 22, 19, .18) 0 1px, transparent 1px 4px), var(--fg-muted); }
 :root.dark .rp-pin[data-tone="private"], [data-theme="dark"] .rp-pin[data-tone="private"] { background: repeating-linear-gradient(135deg, rgba(255, 255, 255, .22) 0 1px, transparent 1px 4px), var(--fg-muted); }
 @media (hover: hover) {
@@ -103,12 +105,16 @@
 .rp-card[data-side="right"], .rp-card[data-side="left"] { overflow: visible; }
 .rp-card[data-arrow="off"]::before { opacity: 0; pointer-events: none; }
 /* Continuous step transition: header stays mounted & body never flashes empty (0ms delay, non-zero start opacity). */
-.rp-step { animation: rp-step-in 190ms var(--rp-ease) both; will-change: opacity, translate; }
+.rp-scan[data-closing="true"] { animation: rp-fade 170ms ease-in forwards; pointer-events: none; }
+.rp-step { animation: rp-step-in 190ms var(--rp-ease) both; }
 @keyframes rp-step-in { from { opacity: 0.34; translate: 0 3px; } to { opacity: 1; translate: 0 0; } }
 .rp-k { display: flex; align-items: center; gap: 2px; min-height: 24px; }
 .rp-k span { flex: 1; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--tone); }
 .rp-k em { margin-right: 4px; font-style: normal; font-size: 12px; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
-.rp-nav { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 999px; background: none; color: var(--fg-muted); cursor: pointer; transition: background-color 180ms, color 180ms; }
+.rp-k em .tm-liquid { display: inline-flex; align-items: baseline; vertical-align: -0.1em; }
+.rp-pin .tm-liquid { display: inline-flex; align-items: center; line-height: 1; }
+.rp-nav { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 999px; background: none; color: var(--fg-muted); cursor: pointer; transition: background-color 180ms, color 180ms, transform 140ms var(--ease-tactile, cubic-bezier(.22, .61, .36, 1)); }
+.rp-nav:active { transform: scale(0.92); }
 @media (hover: hover) {
   .rp-nav:hover { background: var(--surface-hover); color: var(--fg); }
 }
@@ -128,6 +134,11 @@
 .rp-facts b { display: block; font-size: 16px; font-weight: 680; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rp-facts span { display: block; font-size: 12px; color: var(--fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rp-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
+.rp-acts-stack { display: inline-grid; align-items: center; justify-items: start; max-width: 100%; }
+.rp-acts-pane { grid-area: 1 / 1; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; animation: rp-acts-in 180ms var(--rp-ease) backwards; }
+.rp-acts-pane[data-closing="true"] { animation: rp-acts-out 180ms var(--ease-tactile, cubic-bezier(.22, .61, .36, 1)) forwards; pointer-events: none; }
+@keyframes rp-acts-in { from { opacity: 0; transform: scale(0.95); } }
+@keyframes rp-acts-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.95); } }
 .rp-act { display: inline-flex; align-items: center; gap: 6px; height: 32px; max-width: 100%; padding: 0 13px; border: 0; border-radius: 999px; background: var(--fg); color: var(--surface); font: 560 12.5px/1 var(--font-sans); cursor: pointer; white-space: nowrap; transition: scale 200ms var(--rp-spring), opacity 200ms, background-color 180ms; }
 .rp-act[data-soft] { background: var(--surface-alt); color: var(--fg); }
 @media (hover: hover) {
@@ -155,6 +166,10 @@
   container-type: inline-size;
 }
 @media (max-width: 639px) { .rp:not(.obj) .rp-dock { scale: 1; } }
+.rp:not(.obj) .rp-q-wrap { flex: 0 1 auto; max-width: 38%; min-width: 0; display: flex; }
+.rp:not(.obj) .rp-q-wrap .rp-q { max-width: 100%; }
+.rp-q-wrap[data-closing="true"] { animation: rp-fade 170ms ease-in forwards; pointer-events: none; }
+@container (max-width: 340px) { .rp:not(.obj) .rp-q-wrap { display: none; } }
 @container (max-width: 340px) { .rp:not(.obj) .rp-q { display: none; } }
 @keyframes rp-dock-in { from { opacity: 0; transform: translate3d(0, -8px, 0); } }
 .rp-dock[data-closing="true"] { animation: rp-dock-out 180ms var(--ease-tactile, cubic-bezier(.22, .61, .36, 1)) forwards; pointer-events: none; }
@@ -166,7 +181,8 @@
 .rp-dock input::placeholder { color: var(--fg-muted); }
 .rp-pin:focus, .rp-act:focus, .rp-ib:focus, .rp-nav:focus, .rp-send:focus { outline: none; box-shadow: none; }
 .rp-pin:focus-visible, .rp-act:focus-visible, .rp-ib:focus-visible, .rp-nav:focus-visible, .rp-send:focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge); }
-.rp-send, .rp-ib { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 0; border-radius: 999px; cursor: pointer; transition: background-color 180ms, opacity 180ms, scale 200ms var(--rp-spring); }
+.rp-send, .rp-ib { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 0; border-radius: 999px; cursor: pointer; transition: background-color 180ms, opacity 180ms, scale 200ms var(--rp-spring), transform 140ms var(--ease-tactile, cubic-bezier(.22, .61, .36, 1)); }
+.rp-send:not(:disabled):active, .rp-ib:active { transform: scale(0.92); }
 .rp-send { background: var(--fg); color: var(--surface); }
 .rp-send:disabled { opacity: .3; cursor: default; }
 .rp-send[data-thinking="true"] { animation: rp-send-pulse 1.15s ease-in-out infinite; }
@@ -186,4 +202,8 @@
 @media (prefers-reduced-motion: reduce) {
   .rp:not(.obj), .rp:not(.obj) * { animation: none !important; transition: none !important; }
   .rp:not(.obj) .rp-scan { display: none; }
+  .rp-pin:hover { scale: 1; }
+  .rp-pin[aria-pressed="true"] { scale: 1.2; }
+  .rp-act:active { scale: 1; }
+  .rp-pin:active, .rp-nav:active, .rp-send:active, .rp-ib:active { transform: none; }
 }

@@ -1,17 +1,21 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { action, defineComponent, reactive, useStateField } from "@openuidev/react-lang";
+import { usePanelPresence } from "@/components/studio/Popup";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { Pencil } from "lucide-react";
 import { z } from "zod";
 import { clamp } from "../../format";
 import type { ActionValue } from "../../types";
+import { LiquidTime } from "../outils/temps/LiquidTime";
 import { hasScores, useWeightedMatrix, weightedScore, type WeightedCandidate, type WeightedCriterion } from "./weightedContext";
 import { countText, matrixLabels, type MatrixLanguage } from "./matrixLabels";
 import { contributionParts, tiedIds } from "./matrixTipping";
 import { CandidateScoreEditor } from "./CandidateScoreEditor";
 import { CheckGlyph } from "./CheckGlyph";
 import { MatrixContributionBar } from "./ContributionBars";
+import { LiquidValue } from "./interactiveMotion";
 import { CriterionSliderRow } from "./WeightedCriterionControls";
+import "./matrixExplainer.css";
 
 export const rankLabel = (rank: number): string => rank > 0 ? `#${rank}` : "—";
 export const isGenericMeta = (m: string): boolean => /^option\s+\d+$/i.test(m.trim());
@@ -55,26 +59,46 @@ export interface MatrixVerdictProps {
   lang: MatrixLanguage;
   tied?: boolean;
   picked?: MatrixPickedSummary | null;
+  leaderId?: string;
 }
 
-export function MatrixVerdict({ name, score, lang, tied = false, picked = null }: MatrixVerdictProps) {
+export function MatrixVerdict({ name, score, lang, tied = false, picked = null, leaderId }: MatrixVerdictProps) {
   const labels = matrixLabels[lang];
-  const pickMeta = picked ? [picked.rank > 0 ? rankLabel(picked.rank) : "", picked.score !== null ? `${countText(picked.score, lang)}/100` : ""].filter(Boolean).join(" · ") : "";
+  const rollKey = leaderId ?? name;
+  const initialRollKeyRef = useRef(rollKey);
+  const hasChangedRef = useRef(false);
+  if (rollKey !== initialRollKeyRef.current) hasChangedRef.current = true;
+  const animateName = hasChangedRef.current;
+  const pickOpen = Boolean(picked);
+  const pickPresent = usePanelPresence(pickOpen, 180);
+  const lastPickedRef = useRef<MatrixPickedSummary | null>(picked);
+  if (picked) lastPickedRef.current = picked;
+  const shownPick = picked ?? lastPickedRef.current;
+  const pickMeta = shownPick
+    ? [shownPick.rank > 0 ? rankLabel(shownPick.rank) : "", shownPick.score !== null ? `${countText(shownPick.score, lang)}/100` : ""].filter(Boolean).join(" · ")
+    : "";
   return (
     <>
       <div className="matrix-verdict">
         <span className="matrix-verdict-rank" data-tied={tied ? "true" : undefined}>
           {tied ? labels.tiedRow : `#1 · ${labels.recommended}`}
         </span>
-        <span className="matrix-verdict-name">{name}</span>
+        <span className="matrix-verdict-name">
+          <span key={rollKey} className={animateName ? "matrix-verdict-name-roll" : undefined}>{name}</span>
+        </span>
         <span className="matrix-verdict-score">
-          {countText(score, lang)}
+          <LiquidTime text={countText(score, lang)} running={false} done={false} />
           <span className="matrix-verdict-unit">/100</span>
         </span>
       </div>
-      {picked ? (
-        <p className="matrix-verdict-pick" data-testid="matrix-verdict-pick">
-          <span>{labels.pickLabel}</span> <strong className="matrix-verdict-pick-name">{picked.name}</strong>
+      {pickPresent && shownPick ? (
+        <p
+          className="matrix-verdict-pick"
+          data-testid="matrix-verdict-pick"
+          data-closing={!pickOpen ? "true" : undefined}
+          aria-hidden={!pickOpen || undefined}
+        >
+          <span>{labels.pickLabel}</span> <strong className="matrix-verdict-pick-name">{shownPick.name}</strong>
           {pickMeta ? <span className="matrix-verdict-pick-meta">{` (${pickMeta})`}</span> : null}
         </p>
       ) : null}
@@ -105,17 +129,26 @@ export function CandidateRowBody({
   const leaderPill = isLeader ? leadBadgeText(leadDelta, lang) : "";
   const showBadge = Boolean(badge && !(selected && !isLeader) && !meta.toLowerCase().startsWith(badge.toLowerCase()));
   const words = [meta, tied && !(isLeader && leadDelta === 0) ? labels.tiedRow : ""].filter(Boolean);
+  const barPresent = usePanelPresence(selected, 180);
+  const leaderOpen = Boolean(leaderPill);
+  const leaderPresent = usePanelPresence(leaderOpen, 180);
+  const lastLeaderRef = useRef(leaderPill);
+  const lastLeadDeltaRef = useRef(leadDelta);
+  if (leaderOpen) { lastLeaderRef.current = leaderPill; lastLeadDeltaRef.current = leadDelta; }
+  const shownLeader = leaderOpen ? leaderPill : lastLeaderRef.current;
+  const shownLeadDelta = leaderOpen ? leadDelta : lastLeadDeltaRef.current;
+  const pickPresent = usePanelPresence(selected, 180);
   return (
     <>
-      {selected ? <span aria-hidden="true" className="absolute inset-y-3 left-1.5 w-[3px] rounded-full bg-[var(--fg)]" /> : null}
+      {barPresent ? <span aria-hidden="true" data-closing={!selected ? "true" : undefined} className="matrix-select-bar absolute inset-y-3 left-1.5 w-[3px] rounded-full bg-[var(--fg)]" /> : null}
       <span aria-hidden="true" className="w-6 shrink-0 self-center text-center text-sm font-medium leading-5 tabular-nums text-[var(--fg-muted)] @max-[17rem]:col-start-1 @max-[17rem]:row-start-1">
         {rankLabel(rank)}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1.5 @max-[17rem]:col-span-2 @max-[17rem]:row-start-2">
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="min-w-0 [overflow-wrap:anywhere] text-base font-medium leading-snug text-[var(--fg)]">{name}</span>
-          {leaderPill ? <span className="matrix-pill-rec" data-tied={leadDelta === 0 ? "true" : undefined} data-testid="matrix-rec-badge">{leaderPill}</span> : null}
-          {selected ? <span className="matrix-pill-pick" data-testid="matrix-pick-badge">{labels.myPick}</span> : null}
+          {leaderPresent && shownLeader ? <span className="matrix-pill-rec" data-tied={shownLeadDelta === 0 ? "true" : undefined} data-closing={!leaderOpen ? "true" : undefined} data-testid="matrix-rec-badge">{shownLeader}</span> : null}
+          {pickPresent ? <span className="matrix-pill-pick" data-closing={!selected ? "true" : undefined} data-testid="matrix-pick-badge">{labels.myPick}</span> : null}
           {showBadge && <span className="min-w-0 [overflow-wrap:anywhere] text-sm leading-snug text-[var(--fg-muted)]">{badge}</span>}
           {words.length > 0 && (
             <span className="min-w-0 [overflow-wrap:anywhere] text-sm font-medium leading-snug tabular-nums text-[var(--fg-muted)]">
@@ -127,7 +160,7 @@ export function CandidateRowBody({
           <span className="flex min-w-0 items-center gap-2.5">
             <MatrixContributionBar parts={parts} activeCriterion={activeCriterion} />
             <span className="matrix-row-score">
-              {countText(score, lang)}
+              <LiquidValue text={countText(score, lang)} />
               <span className="matrix-row-score-unit">/100</span>
             </span>
           </span>

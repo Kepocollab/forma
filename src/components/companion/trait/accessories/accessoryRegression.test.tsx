@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import { classifyDesktopPrompt } from "@/desktop/companionSpeech";
 import { runDesktopAccessoryAction } from "@/desktop/companionAccessory";
+import { classifyAccessoryIntent } from "./accessoryIntent";
 import { applyTraitAccessoryAction, getTraitOutfit, resetTraitOutfit, subscribeTraitOutfit } from "./traitOutfitStore";
 import { buildAccessoryMarkup, ACCESSORY_BY_ID } from "./catalog";
 
@@ -135,5 +136,109 @@ describe("Trait self-styling regression guard (donne-toi un style & 20-tool coex
     } finally {
       off();
     }
+  });
+
+  it("never triggers costumes on FR/EN business, comparison, shortDirect, or common-noun 'porte' traps", () => {
+    const bare = { eyes: null, head: null, hand: null };
+    const frTraps = [
+      "fais un comparatif entre ChatGPT et le chat Mistral",
+      "fais un plan pour un dev senior",
+      "fais le point sur mon espace client",
+      "fais un brief pour un designer freelance",
+      "fais un suivi pour mon docteur",
+      "chat IA",
+      "espace client",
+      "une porte",
+      "porte ouverte",
+      "la porte d'entrée",
+      "roi marketing",
+      "mon prof de maths",
+      "architecte logiciel",
+    ];
+    const enTraps = [
+      "dev tools",
+      "5 star hotel",
+      "make a plan for a senior dev",
+      "compare ChatGPT and Mistral chat",
+      "client space overview",
+      "brief for a freelance designer",
+      "follow-up for my doctor",
+      "ceo dashboard",
+      "french press coffee",
+      "cool startup ideas",
+      "coach schedule",
+      "will it be sunny tomorrow",
+      "what should I wear for a wedding",
+    ];
+    for (const p of frTraps) {
+      expect(classifyAccessoryIntent(p, bare), `FR trap "${p}"`).toBeNull();
+      expect(classifyDesktopPrompt(p, "fr").kind, `FR desktop "${p}"`).toBe("chat");
+    }
+    for (const p of enTraps) {
+      expect(classifyAccessoryIntent(p, bare), `EN trap "${p}"`).toBeNull();
+      expect(classifyDesktopPrompt(p, "en").kind, `EN desktop "${p}"`).toBe("chat");
+    }
+  });
+
+  it("never hijacks FR/EN product, review, price, or trend queries mentioning accessory nouns", () => {
+    const frQueries = [
+      "meilleur casque bluetooth 2026",
+      "prix café arabica 1kg",
+      "avis lunettes Ray-Ban",
+      "tendances tiktok bonnet",
+      "meilleur micro 2026",
+      "casque sony wh-1000xm5",
+      "matrice budget lunettes",
+      "top 5 chapeau été",
+    ];
+    const enQueries = [
+      "best headphones 2026",
+      "Best bluetooth headphones 2026",
+      "arabica coffee price 1kg",
+      "Ray-Ban glasses review",
+      "tiktok beanie trends",
+      "best microphone 2026",
+      "compare headphones vs earbuds",
+      "top 10 hats matrix",
+    ];
+    for (const p of frQueries) {
+      expect(classifyDesktopPrompt(p, "fr").kind, `FR query "${p}"`).toBe("chat");
+    }
+    for (const p of enQueries) {
+      expect(classifyDesktopPrompt(p, "en").kind, `EN query "${p}"`).toBe("chat");
+    }
+  });
+
+  it("preserves explicit FR/EN costumes, equipment requests, custom styles, and removals", () => {
+    const equipCases: ReadonlyArray<readonly [string, "fr" | "en", string]> = [
+      ["déguise-toi en astronaute", "fr", "helmet-astro"],
+      ["mets des oreilles de chat", "fr", "ears-cat"],
+      ["mets un casque", "fr", "hardhat-build"],
+      ["dress as a pirate", "en", "hat-pirate"],
+      ["be a wizard", "en", "hat-wizard"],
+      ["put on sunglasses", "en", "sunglasses-day"],
+      ["put on a top hat", "en", "hat-fedora"],
+    ];
+    for (const [prompt, lang, expectedItem] of equipCases) {
+      const intent = classifyDesktopPrompt(prompt, lang);
+      expect(intent.kind, prompt).toBe("accessory");
+      if (intent.kind === "accessory" && intent.action.kind === "equip") {
+        expect(intent.action.items, prompt).toContain(expectedItem);
+      } else {
+        throw new Error(`Expected equip action for "${prompt}"`);
+      }
+    }
+    expect(classifyDesktopPrompt("enlève tes lunettes", "fr")).toEqual({
+      kind: "accessory",
+      action: { kind: "remove", categories: ["eyes"] },
+    });
+    expect(classifyDesktopPrompt("take off your glasses", "en")).toEqual({
+      kind: "accessory",
+      action: { kind: "remove", categories: ["eyes"] },
+    });
+    expect(classifyDesktopPrompt("porte un sombrero", "fr")).toEqual({
+      kind: "accessory",
+      action: { kind: "custom_style", subject: "sombrero" },
+    });
   });
 });

@@ -124,10 +124,15 @@ function runDraw(req: DrawRequest): Promise<void> {
       if (mo) {
         const moOpts: MutationObserverInit = { attributes: true, attributeFilter: ["style", "class", "data-desk-placed", "data-scale"] };
         mo.observe(req.frameEl, moOpts);
+        if (req.stageEl !== req.frameEl) mo.observe(req.stageEl, moOpts);
+        const objWrap = req.objEl.parentElement;
+        if (objWrap && objWrap !== req.frameEl && objWrap !== req.stageEl && objWrap !== blockEl) mo.observe(objWrap, moOpts);
+        if (req.objEl !== req.frameEl && req.objEl !== req.stageEl) mo.observe(req.objEl, { attributes: true, attributeFilter: ["class"] });
         if (blockEl && blockEl !== req.frameEl) mo.observe(blockEl, moOpts);
       }
       const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(markDirty) : null;
       ro?.observe(req.objEl);
+      if (req.stageEl !== req.objEl) ro?.observe(req.stageEl);
       const detach = () => {
         window.removeEventListener("visibilitychange", onVis);
         window.removeEventListener("resize", markDirty);
@@ -162,10 +167,6 @@ function runDraw(req: DrawRequest): Promise<void> {
         if (!outfitSynced && rig.isMounted()) { outfitSynced = true; hydrateActorOutfit(rig.wrap); }
         const now = performance.now(), dt = clamp((now - last) / 1000, 0.001, 0.05); last = now;
         if (ENG.stopReq) { finish("stop"); return; }
-        if (!dirty) {
-          const lr = req.objEl.getBoundingClientRect();
-          if (Math.abs(lr.left - ox) > 0.5 || Math.abs(lr.top - oy) > 0.5 || Math.abs(lr.width - geom.objRect.width) > 0.5 || Math.abs(lr.height - geom.objRect.height) > 0.5) dirty = true;
-        }
         if (dirty) {
           dirty = false; geom = measureLiveDrawGeometry(req.objEl, req.stageEl, req.perchEl);
           ox = geom.objRect.left; oy = geom.objRect.top;

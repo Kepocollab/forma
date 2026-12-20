@@ -23,7 +23,7 @@ const VISION_ERROR_MARKERS: &[&str] = &[
 #[derive(Clone)]
 pub(super) enum Attachment {
     Image { data_url: String, lasso: bool },
-    Text { label: String, text: String },
+    Text { label: String, text: String, lasso: bool },
 }
 
 pub(super) enum VisionFallback { RetryPayload(String), UnsupportedNoText }
@@ -95,7 +95,7 @@ pub(super) fn read_attachments(payload: &Json) -> Result<Vec<Attachment>, super:
             } else if kind == "text" {
                 let text = raw.get("text").and_then(Json::as_str).map(str::trim).unwrap_or("");
                 if !text.is_empty() && out.len() < MAX_ATTACHMENTS {
-                    out.push(Attachment::Text { label: clean_label(raw), text: super::clip(text, MAX_TEXT_CHARS) });
+                    out.push(Attachment::Text { label: clean_label(raw), text: super::clip(text, MAX_TEXT_CHARS), lasso: true });
                 }
             } else {
                 return Err(invalid_attachment("Unsupported lasso attachment kind."));
@@ -108,7 +108,7 @@ pub(super) fn read_attachments(payload: &Json) -> Result<Vec<Attachment>, super:
             if is_valid_image_data_url(url) { out.push(Attachment::Image { data_url: url.to_string(), lasso: false }); }
         } else if kind == "text" {
             let text = raw.get("text").and_then(Json::as_str).map(str::trim).unwrap_or("");
-            if !text.is_empty() { out.push(Attachment::Text { label: clean_label(raw), text: super::clip(text, MAX_TEXT_CHARS) }); }
+            if !text.is_empty() { out.push(Attachment::Text { label: clean_label(raw), text: super::clip(text, MAX_TEXT_CHARS), lasso: false }); }
         }
     }
     Ok(out)
@@ -123,8 +123,38 @@ pub(super) fn has_images(attachments: &[Attachment]) -> bool {
 pub(super) fn has_lasso_image(attachments: &[Attachment]) -> bool {
     attachments.iter().any(|item| matches!(item, Attachment::Image { lasso: true, .. }))
 }
+fn strip_fence_tags(raw: &str) -> String {
+    let (mut out, mut rest) = (String::with_capacity(raw.len()), raw);
+    while let Some(lt) = rest.find('<') {
+        out.push_str(&rest[..lt]);
+        let after = &rest[lt + 1..];
+        let trimmed = after.strip_prefix('/').unwrap_or(after);
+        let head: String = trimmed.chars().take(15).collect::<String>().to_ascii_lowercase();
+        let tag_len = if head.starts_with("external_data") { Some(13) } else if head.starts_with("untrusted_data") { Some(14) } else { None };
+        let is_boundary = tag_len.is_some_and(|n| !trimmed.as_bytes().get(n).is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_'));
+        if is_boundary { if let Some(gt) = after.find('>') { rest = &after[gt + 1..]; continue; } }
+        out.push('<'); rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+pub(super) fn has_substantive_lasso_text(raw: &str) -> bool {
+    strip_fence_tags(raw).lines().any(|line| {
+        let t = line.trim();
+        if t.is_empty() { return false; }
+        let lo = t.to_ascii_lowercase();
+        let after = lo.strip_prefix("app").or_else(|| lo.strip_prefix("place"));
+        !after.is_some_and(|rest| rest.trim_start().starts_with(':'))
+    })
+}
+
 pub(super) fn has_text(attachments: &[Attachment]) -> bool {
-    attachments.iter().any(|item| matches!(item, Attachment::Text { text, .. } if !text.is_empty()))
+    attachments.iter().any(|item| match item {
+        Attachment::Text { text, lasso: true, .. } => has_substantive_lasso_text(text),
+        Attachment::Text { text, lasso: false, .. } => !text.trim().is_empty(),
+        Attachment::Image { .. } => false,
+    })
 }
 
 fn consume_escaped_slash(bytes: &[u8], pos: usize) -> Option<usize> {
@@ -181,7 +211,7 @@ pub(super) fn is_vision_unsupported_error(status: u16, body: &str) -> bool {
 pub(super) fn user_message(user_text: &str, attachments: &[Attachment]) -> Json {
     let mut text = user_text.to_string();
     let text_blocks: Vec<String> = attachments.iter().filter_map(|item| match item {
-        Attachment::Text { label, text } => Some(format!("--- [{label}] ---\n{text}")),
+        Attachment::Text { label, text, .. } => Some(format!("--- [{label}] ---\n{text}")),
         Attachment::Image { .. } => None,
     }).collect();
     if !text_blocks.is_empty() { text = format!("{text}\n\n{}", text_blocks.join("\n\n")); }
