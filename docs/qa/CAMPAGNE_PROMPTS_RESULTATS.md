@@ -1,5 +1,7 @@
 # Résultats Campagne 400 Prompts & Connecteurs — Tour T3
 
+> **Historical QA snapshot (T3).** Results describe that earlier test campaign, not a fresh validation of the current TRAIT release or live AI provider. Referenced local artifacts are not necessarily included in this repository. Re-run the current test suite to establish current results.
+
 > Source : `$FORMA_QA_OUT/T3-P4-report.json` · Spécification : `docs/qa/CAMPAGNE_PROMPTS_SPEC.md`
 
 ## Synthèse globale

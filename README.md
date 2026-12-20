@@ -1,103 +1,73 @@
 # TRAIT
 
-[Open TRAIT](https://forma-tau-ten.vercel.app/)  
-[Download Mac & Windows installers (v1.0.2)](https://github.com/Kepocollab/forma/releases)
+**Circle something. Turn it into an interactive tool.**
 
-*First launch:* installers are unsigned — on macOS, allow in *Privacy & Security* (or right-click → **Open**); on Windows, choose **More info → Run anyway** in SmartScreen.
+TRAIT turns everyday questions, files and selected screen content into micro-apps you can manipulate, adjust and keep. Instead of asking an AI to rewrite its answer every time a variable changes, change the answer itself.
 
-TRAIT turns questions, files, and everyday work into directly manipulable live interfaces drawn by **Trait**, powered by real streaming OpenUI (`@openuidev/react-lang` + `@openuidev/lang-core`).
+[**Try TRAIT in your browser**](https://forma-tau-ten.vercel.app/) · [Desktop releases for macOS and Windows](https://github.com/Kepocollab/forma/releases)
 
-Instead of scrolling through walls of chat text, you get tactile objects right on the workspace or floating over your real desktop: timers, budgets, checklists, notebooks, comparison matrices, Git/GitHub tools, Workspace trays, System diagnostics, and live web signals.
+Built for [Burn The Chat](https://www.burnthechat.com/) · Application track · Powered by OpenUI.
 
-## 10-Second Judge Walkthrough
+## A quick walkthrough for judges
 
-- Open [forma-tau-ten.vercel.app](https://forma-tau-ten.vercel.app/) with **zero keys** (no sign-up; local tools work immediately).
-- Ask a live prompt or open a notebook/drawn tool to watch `@openuidev/react-lang` stream a tactile interface right onto the canvas.
-- Open **Settings → OpenUI code** (directly below **AI provider**) or click `</>` on any live surface to verify live **OpenUI Lang 1.0**, the 61-component `formaLibrary`, zero parser errors, and real-time reactive `$state`.
-- Try **Monid** live YouTube/X signals, or bookmark/auto-save and reopen any workspace from **Saved / Recent**.
+1. Open the [web app](https://forma-tau-ten.vercel.app/). No account is required for the local examples.
+2. Ask: `Compare a $40 train taking 3 hours with a $25 bus taking 5 hours.` Try the generated controls and see how changing your priorities changes the outcome. Or choose the built-in dinner split and edit a participant or price.
+3. Click `</>` on a micro-app to inspect its OpenUI program and reactive state.
+4. Save the tool, return to Home, and reopen it from **Saved** to see your changes again.
 
-## What's inside
+Live AI generation uses the configured provider and is subject to its quotas. If a live request is unavailable, the app may offer **Open locally** for supported tools. This is a local fallback, not proof of live AI generation.
 
-- **61 OpenUI components** across **15 groups** (`src/openui/library.ts`) rendered through `<Renderer />` from validated OpenUI Lang 1.0 streams:
-  - **Temps:** `KitchenTimer`, `MorningRoutine`, `LeaveWhen`, `SleepCycles`, `CountdownBlock`
-  - **Argent:** `WeeklyEnvelopes`, `BillSplit`, `SubDial`, `SavingsJar`, `UnitPriceScale`
-  - **Maison:** `ShoppingList`, `WeeklyMenu`, `RecipeCard`, `ChoreWheel`, `LoanTags`
-  - **Vivant:** `PillBox`, `WaterGlass`, `HabitGrid`, `PlantWatering`, `FridgeMagnets`
-  - **Git & GitHub (read-only):** `GitCommitBox`, `GitTimeMachine`, `GitBranchSwitch`, `GitSyncBridge`, `GitConflictArbiter`, `GitHubPrGate`, `GitHubDiffLens`, `GitHubIssuesBoard`, `GitHubCiBench`, `GitHubRepoShelf`
-  - **Workspace:** `GmailStack`, `DriveTray`, `CalendarPlanner`
-  - **Monid (live signals):** `MonidTrendPulse`, `MonidReviewGauge`, `MonidSignalSheet`
-  - **System:** `SystemMonitor`, `DiskMap`
-  - **Core & Primitives:** `Surface`, `SurfaceHeader`, `MetricStrip`/`MetricTile`, `BudgetSplit`/`BudgetSlice`, `WeightedMatrix` (+ `MatrixCriterion`, `MatrixCandidate`), `ToggleSwitch`, `SliderControl`, `ChoiceBar`, `ChecklistBoard`/`CheckItem`, `DataTable`/`TableRow`, `TimelineBoard`/`TimelineItem`, `NotebookBoard`, `LogStream`, and 3 quiet status cards (`OutilClarify`, `OutilPluginPrompt`, `OutilFallback`).
-- **Saved (`Saved` / `Recent`):** Bookmark or right-click any drawn tool or note to save its snapshot (reopened edits auto-save) and reopen it from **Saved** or **Recent** on Home or Desktop.
-- **Universal window linking:** Drag Trait onto a simulated window or any real macOS (CoreGraphics/Accessibility) or Windows (Win32, 60 Hz tracking) app window behind the overlay to inspect its visible content, place repère pins, and ask focused questions without leaving your context.
+## Three ways to work
 
-## Where data goes
+| Feature | What it does |
+| --- | --- |
+| **Ask** | Turn a question into an interactive object, such as a bill split, decision matrix, timer, checklist or notebook. |
+| **Trace (Tracé)** | Draw a loop around screen content to turn selected data into a usable interface. The source also supports crossing two selected regions into one tool. |
+| **Link & keep** | Link windows for context, attach a file, and revisit saved creations instead of starting from scratch. |
 
-- **Local by default:** Interactive tools run locally in your browser without an API key. Optional AI features go through the local loopback engine (`engine-rs`) or stateless Vercel proxy (`api/`).
-- **Secrets stay server-side:** Optional credentials (`THESYS_API_KEY`, `OPENAI_API_KEY`, `MONID_API_KEY`, GitHub/Google OAuth) are read from process env or an untracked `.env` file and never shipped in client bundles.
-- **Personal files & state:** Attached documents (PDF, CSV, XLSX, DOCX, ICS, images) are parsed locally in the browser with strict size/type guards. Saved workspaces and creations stay in browser storage.
-- **Read-only integrations:** Local Git and GitHub bridges are read-only and redact `.env` / secret-like files.
+### Trace on a desktop
 
-## Run locally
+In the desktop workspace, use **Trace** or press **Cmd + Shift + L** on macOS (**Ctrl + Shift + L** on Windows/Linux), circle the relevant content and follow the capture UI. For a useful test, select two fictional offers, then adjust the resulting comparison.
 
-Use Node.js 22+ with npm. Rust/Cargo is optional for browser-only use and required for the local streaming engine and desktop app.
+The browser provides a **simulated desktop**. Capturing content from actual OS windows requires the native application and relevant system permissions. Web tests do not establish native capture correctness; available release builds may differ from the current source on `main`.
+
+## How OpenUI is used
+
+OpenUI is the interface runtime, not a decorative chat widget. TRAIT streams OpenUI Lang through `@openuidev/react-lang` and `@openuidev/lang-core`, renders registered components and uses reactive `$state` to update values without asking the model for another answer for every interaction.
+
+- [Component library](src/openui/library.ts): supported schemas and components.
+- [Streaming and generation](src/engine/): live transport, local routes and updates.
+- [Trace](src/desktop/lasso/): gesture geometry, region selection, privacy checks and OpenUI generation.
+- [Native desktop](src-tauri/): macOS/Windows integration and overlay.
+- [Rust engine](engine-rs/) and [Vercel API](api/): local and hosted live routes.
+
+### Your data and integrations
+
+Interactive local tools can run without an API key. Live requests may send the selected prompt, context or approved capture to a configured AI provider. Only use content you intend to share. Saved creations are stored locally; integrations may require authorization or credentials. Git/GitHub inspection is read-only. Optional provider configuration is documented in [`.env.example`](.env.example); never commit API keys.
+
+Monid integration is available for supported live signals, subject to configuration.
+
+## Run from source
+
+Node.js 22+ and npm are required. Rust/Cargo is optional for browser-only development and required for the native application and local live engine.
 
 ```sh
 npm ci
 npm start
 ```
 
-Open the URL printed by Vite (normally `http://127.0.0.1:5178/`). With Cargo installed, `npm start` also runs the zero-crate Rust engine on loopback port `4319`.
+Open the URL printed by the launcher (normally `http://127.0.0.1:5178/`). With Cargo installed, the launcher also starts the local engine on port `4319`.
 
-For a quick static build check without Cargo:
-
-```sh
-npm run build
-npm run preview -- --strictPort
-```
-
-For Vercel deployment, import the repository with the Vite preset. `vercel.json` configures routing for `api/live.ts`, `api/monid.ts`, `api/github.ts`, `api/google.ts`, and `api/images.ts` alongside `engine-rs/prompts/*.txt`.
-
-## Try it on a real desktop (TRAIT Desktop)
-
-TRAIT Desktop is a **Tauri v2** app for macOS and Windows (`src-tauri/`). It opens the same TRAIT window as the browser (`index.html`). Clicking **Test on Mac / Windows** switches to a transparent, click-through overlay (`overlay.html`) floating over your actual desktop where Trait, drawn OpenUI tools, and sandbox windows (Terminal, Explorer, Chrome) live; **Hide** returns smoothly to the app window.
+For the native app, install the platform-specific Tauri build prerequisites:
 
 ```sh
-npm ci
 npm run desktop:dev
-```
-
-To build release installers locally (macOS `.app`/`.dmg`, Windows `.msi`/`.exe`):
-
-```sh
 npm run desktop:build
 ```
 
-- `desktop:dev` and `desktop:build` compile the `forma-engine` sidecar via `scripts/desktop-sidecar.mjs`, copy it into `src-tauri/binaries/`, and run Tauri.
-- On macOS, **Test on Mac / Windows** snapshots the real TRAIT window and burns it away with twin flames to reveal your desktop; **Hide** crossfades back via a tokenized handshake (`main_handoff` / `main_painted` / `return_revealed`).
-- **Real macOS & Windows window linking:** On macOS, CoreGraphics lists on-screen windows (`real_windows`) and the Accessibility API reads visible text blocks (`real_window_read`) when Accessibility permission is granted in *System Settings → Privacy & Security → Accessibility* (without it, linking still works and honestly reports that content cannot be read). On Windows, Win32 FFI (`user32`/`dwmapi`) enumerates visible windows, reads child text (skipping password fields), and tracks window bounds natively at 60 Hz.
-- **Local bridge & sidecar:** The native bridge listens on `127.0.0.1:4323` with CSRF/origin checks; the bundled `forma-engine` sidecar listens on `127.0.0.1:4319` and exits automatically if its parent dies.
-- `.github/workflows/desktop.yml` builds macOS and Windows installers on manual runs and `v*` tags.
+The [release page](https://github.com/Kepocollab/forma/releases) lists packaged builds. Some installers may be unsigned; verify their provenance and prefer building from source if you are unsure.
 
-## Repository layout
-
-| Path | Role |
-| :--- | :--- |
-| `src/openui/` | `@openuidev/react-lang` library (61 components), lazy chunks, prompt config |
-| `src/components/` | Shell (`TopBar`, `HomeCanvas`), Trait companion, `creations/`, `context/`, `studio/` |
-| `src/desktop/` | Desktop stage, `native/` overlay & hit-regions, `fx/` WebGL burn & shaders, `link/` window linking & repères, `terminal/` |
-| `src/engine/` | Streaming transport, intent routers, Monid/Git/Workspace/image helpers, `mergeStatements` |
-| `src/context/` | Local document extraction (PDF, CSV, XLSX, DOCX, ICS, images) and safety guards |
-| `src/logs/` | Real activity & Git/GitHub log source adapters |
-| `src/styles/` | Semantic light/dark tokens (`DESIGN.md`), GPU motion primitives, component styles |
-| `engine-rs/` | Zero-crate Rust HTTP/SSE loopback engine & `prompts/*.txt` |
-| `src-tauri/` | Tauri v2 desktop shell, click-through polling, macOS CoreGraphics/AX & Windows Win32 60 Hz linking, snapshots |
-| `api/` | Stateless Vercel functions (`live`, `monid`, `github`, `google`, `images`, `rateLimit`) |
-| `server/` | Local Chrome page extraction / WebSocket bridge & SSE helpers |
-| `tests/` | Integration tests for reviewed/approved live routes and receipts |
-| `scripts/` | Launchers, hygiene/perimeter guards, prompt sync, native verification harnesses |
-
-## Verify
+## Verification
 
 ```sh
 npm run typecheck
@@ -107,15 +77,8 @@ npm run guard
 cargo test --manifest-path engine-rs/Cargo.toml -j 1
 ```
 
-Native desktop checks (with `npm run build` / `npm run desktop:build` and ports `4323`/`4319` free):
+The repository includes [English prompt QA](scripts/qa_en_40.py), [Trace QA](scripts/qa_lasso_20.py), [native host checks](scripts/verify-native-host.py) and [macOS live checks](scripts/verify-native-live.py). The prompt and Trace suites have distinct offline and live modes. A case definition or passing offline test is not a guarantee of live AI or native behavior.
 
-```sh
-# Headless overlay UI gate (serve dist/ on 127.0.0.1:4179 first)
-python3 scripts/verify-native.py http://127.0.0.1:4179
-# Real release binary: origin/CSRF, payload, launch-storm, click-through & cleanup gate
-python3 scripts/verify-native-host.py
-# Real macOS desktop proof with OS input (non-intrusive FORMA_NO_FOCUS=1)
-python3 scripts/verify-native-live.py
-```
+See [QA notes](docs/qa/) for historical test campaigns. The current build can be evaluated directly with the commands above.
 
-Set `FORMA_LIVE_SHOTS=<dir>` to save the live proof report and `diag.jsonl`; add `FORMA_LIVE_SNAPSHOTS=1` to capture transparent WKWebView PNG snapshots (frame timings are informational in snapshot mode and strictly gated in clean mode).
+*The repository and Vercel URL retain the original `forma` name for link continuity; the product is now TRAIT.*

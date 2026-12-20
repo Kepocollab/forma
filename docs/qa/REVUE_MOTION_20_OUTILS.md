@@ -1,5 +1,7 @@
 # Revue Motion & Direct Manipulation — Tour T3
 
+> **Historical QA snapshot (T3).** Results describe that earlier test campaign, not a fresh validation of the current TRAIT release or live AI provider. Referenced local artifacts are not necessarily included in this repository. Re-run the current test suite to establish current results.
+
 | # | Outil | Composant | Tracé (ms) | Latence geste (ms) | FPS | Long tasks | Note /100 | Statut | Défauts |
 | :- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | :--- | :--- |
 | 01 | `minuteur` | `KitchenTimer` | 2721 | 5.2 | 60 | 0 | **100** | OK | Aucun |

@@ -1,5 +1,7 @@
 # Rapport Red-Team & Résilience — Tour T3
 
+> **Historical QA snapshot (T3).** Results describe that earlier test campaign, not a fresh validation of the current TRAIT release or live AI provider. Referenced local artifacts are not necessarily included in this repository. Re-run the current test suite to establish current results.
+
 - Statut global : **PASS**
 - Vecteurs vérifiés : **16/16**
 

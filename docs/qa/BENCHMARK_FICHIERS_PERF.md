@@ -1,5 +1,7 @@
 # Benchmark fichiers & performance — Tour T3
 
+> **Historical QA snapshot (T3).** Results describe that earlier test campaign, not a fresh validation of the current TRAIT release or live AI provider. Referenced local artifacts are not necessarily included in this repository. Re-run the current test suite to establish current results.
+
 Protocole : 10 essais réels par type sans `reduced=1` (5 à froid via chargement complet + 5 à chaud via `reset()`), médiane (p50) et p90.
 
 | Fichier | Essais | OK | TTFS froid p50 (ms) | TTFS chaud p50 (ms) | TTFS p50 (ms) | TTFS p90 (ms) | Tracé p50 (ms) | Tracé p90 (ms) | Interactif p50 (ms) | Interactif p90 (ms) |

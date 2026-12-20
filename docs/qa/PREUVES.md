@@ -1,5 +1,7 @@
 # Index des preuves QA — Forma (Tour T3)
 
+> **Historical QA snapshot (T3).** Results describe that earlier test campaign, not a fresh validation of the current TRAIT release or live AI provider. Referenced local artifacts are not necessarily included in this repository. Re-run the current test suite to establish current results.
+
 > Tous les chemins externes sont relatifs à `$FORMA_QA_OUT/` (aucun chemin personnel).
 
 - **Tours présents dans `$FORMA_QA_OUT`** : `T1, T2, T3`
