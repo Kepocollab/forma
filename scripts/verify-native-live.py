@@ -36,7 +36,8 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 ROOT = Path(__file__).resolve().parent.parent
 BRIDGE = "http://127.0.0.1:4323"
 ENGINE = "http://127.0.0.1:4319"
-DEFAULT_BIN = ROOT / "src-tauri/target/release/bundle/macos/Forma.app/Contents/MacOS/forma-desktop"
+DEFAULT_BIN = ROOT / "src-tauri/target/release/bundle/macos/TRAIT.app/Contents/MacOS/forma-desktop"
+LEGACY_BIN = ROOT / "src-tauri/target/release/bundle/macos/Forma.app/Contents/MacOS/forma-desktop"
 PORTS = (4323, 4319)
 TOOL_PROMPT = "Prépare mes notes de réunion"
 LINK_QUESTION = "Que contient cette fenêtre ?"
@@ -1247,7 +1248,9 @@ def resolve_bin(argv: Sequence[str]) -> Path:
     if argv and argv[0] and not argv[0].startswith("-"):
         return Path(argv[0])
     env = os.environ.get("FORMA_NATIVE_BIN")
-    return Path(env) if env else DEFAULT_BIN
+    if env:
+        return Path(env)
+    return DEFAULT_BIN if DEFAULT_BIN.is_file() else LEGACY_BIN
 
 
 def main() -> int:

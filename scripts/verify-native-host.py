@@ -29,14 +29,15 @@ from typing import Any, Dict, List, Optional, Tuple
 ROOT = Path(__file__).resolve().parent.parent
 BRIDGE = "http://127.0.0.1:4323"
 ENGINE = "http://127.0.0.1:4319"
-DEFAULT_BIN = ROOT / "src-tauri/target/release/bundle/macos/Forma.app/Contents/MacOS/forma-desktop"
+DEFAULT_BIN = ROOT / "src-tauri/target/release/bundle/macos/TRAIT.app/Contents/MacOS/forma-desktop"
+LEGACY_BIN = ROOT / "src-tauri/target/release/bundle/macos/Forma.app/Contents/MacOS/forma-desktop"
 LINUX_BIN = ROOT / "src-tauri/target/release/forma-desktop"
 WIN_BIN = ROOT / "src-tauri/target/release/forma-desktop.exe"
 
 
 def resolve_bin(argv: List[str]) -> Path:
     env = os.environ.get("FORMA_NATIVE_BIN")
-    candidates = [Path(argv[1])] if len(argv) > 1 else ([Path(env)] if env else []) + [DEFAULT_BIN, LINUX_BIN, WIN_BIN]
+    candidates = [Path(argv[1])] if len(argv) > 1 else ([Path(env)] if env else []) + [DEFAULT_BIN, LEGACY_BIN, LINUX_BIN, WIN_BIN]
     for path in candidates:
         if path.is_file():
             return path
