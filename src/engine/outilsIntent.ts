@@ -2,6 +2,7 @@
 import { split, tokenize, parseExpression, type ASTNode } from "@openuidev/lang-core";
 import { mergeStatements } from "@openuidev/react-lang";
 import { formaLibrary } from "@/openui/library";
+import { detectPromptLang } from "@/openui/surfaceLang";
 import { normalizeOpenUiSyntax } from "./liveRepair";
 import { parseFormaProgram } from "./openuiParser";
 import {
@@ -33,15 +34,7 @@ export type OutilRouteResult =
   | { readonly kind: "none" };
 
 const plain = (s: string): string => s.replace(/[’‘ʼ`´]/g, "'").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
-const EN_HINT = /\b(?:timer|kitchen|morning routine|when (?:to|should i) leave|sleep cycles?|countdown|envelopes?|split (?:the |this |a )?(?:bill|dinner|lunch|check)|split|bill|subscriptions?|savings jar|unit price|shopping list|grocer(?:y|ies)|weekly menu|meal plan|meals?|recipe|chore wheel|chores|loan tags?|pill ?box|pills?|water glass|drink water|hydration|habit|dashboard|plant watering|fridge|help me|manage my|organize my|capital of|write a poem|lent|holidays?|friends?|priorities|time blocks?|tomorrow|between|minutes?|pasta|stopwatch|notebook|lined|grid|for|with|my|the|this|people)\b|\$/;
-const FR_HINT = /\b(?:je|mon|ma|mes|un|une|des|pour|avec|ce soir|demain|matin|courses|minuteur|minutuer|routine|partir|sommeil|rebours|enveloppes|addition|abonnements|tirelire|kilo|menu|recette|corvees|prets|pilulier|eau|habitudes|arrosage|frigo|vacs)\b/;
-const detectLang = (clean: string, explicit?: OutilLang): OutilLang => {
-  const en = EN_HINT.test(clean), fr = FR_HINT.test(clean);
-  if (en && !fr) return "en";
-  if (fr && !en) return "fr";
-  return explicit ?? "fr";
-};
-export const detectOutilLang = (prompt: string, explicit?: OutilLang): OutilLang => detectLang(plain(prompt), explicit);
+export const detectOutilLang = (prompt: string, explicit?: OutilLang): OutilLang => detectPromptLang(prompt, explicit);
 
 const PLUGIN_RULES: ReadonlyArray<readonly [string, string, RegExp]> = [
   ["gmail", "Gmail", /\b(?:gmail|boite mail|mes e-?mails?|mes mails?|courriels? recus?|inbox)\b/],
@@ -167,7 +160,7 @@ function mergeExtractedArgs(toolId: OutilId, prev: readonly ASTNode[], next: Out
  */
 export function routeOutilPrompt(prompt: string, opts: RouteOutilOptions = {}): OutilRouteResult {
   const clean = plain(prompt);
-  const lang = detectLang(clean, opts.lang);
+  const lang = detectOutilLang(prompt, opts.lang);
   const fr = lang === "fr";
   if (opts.fileError) {
     const note = opts.fileError === "empty" ? (fr ? "Ce fichier est vide." : "This file is empty.")

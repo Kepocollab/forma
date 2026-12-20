@@ -41,7 +41,7 @@ export function WeightedSpotlight() {
   const duplicateProse = highlightText.length > 0 && tradeoffText.length > 0 && isNearDuplicate(highlightText, tradeoffText);
   const showHighlight = highlightText.length > 0 && !duplicateProse;
   const showTradeoff = tradeoffText.length > 0;
-  const detailsLabel = lang === "fr" ? "Pourquoi #1 gagne & préréglages" : "Why #1 leads & presets";
+  const detailsLabel = lang === "fr" ? "Détail du score & préréglages" : "Score breakdown & presets";
 
   return (
     <aside

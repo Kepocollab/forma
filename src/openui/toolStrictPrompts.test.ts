@@ -56,7 +56,7 @@ describe("buildDesktopCompareFallback (live neutral default criteria fallback)",
 
       const lines = code.split("\n");
       expect(lines[0]).toBe("root = Surface([head, board])");
-      expect(code).toContain('$pick = "opt0"');
+      expect(code).toContain('$pick = ""');
       expect(code).toContain("$w0 = 50");
       expect(code).toContain("$w1 = 50");
       expect(code).toContain("$w2 = 50");

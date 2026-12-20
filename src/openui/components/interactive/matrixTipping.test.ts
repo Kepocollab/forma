@@ -120,11 +120,11 @@ describe("matrix tipping points in displayed share", () => {
     const tip = buildTipping(CRITERIA, tipsOf(CRITERIA, CANDIDATES)).nearestTip!;
     expect(matrixLabels.en.leaderBy(robustness!.leaderName, robustness!.margin)).toBe("Redesign onboarding leads by 4 points.");
     const holdsEn = matrixLabels.en.holdsWhile("Speed", tip.direction, tip.share, tip.currentShare);
-    expect(holdsEn.map((part) => part.text).join("")).toBe("It holds while Speed stays under 40% (now 25%).");
+    expect(holdsEn.map((part) => part.text).join("")).toBe("Stays #1 while Speed stays under 40% (currently 25%).");
     // The criterion and its threshold carry the ink, nothing else.
     expect(holdsEn.filter((part) => part.tone === "ink").map((part) => part.text)).toEqual(["Speed", "40%"]);
     expect(matrixLabels.fr.holdsWhile("Speed", tip.direction, tip.share, tip.currentShare).map((part) => part.text).join(""))
-      .toBe("Il tient tant que Speed reste sous 40\u202f% (aujourd\u2019hui 25\u202f%).");
+      .toBe("En tête tant que Speed reste sous 40\u202f% (actuellement 25\u202f%).");
 
     // A laptop matrix whose leader dominates every single criterion: no tip anywhere.
     const laptops: WeightedCriterion[] = [

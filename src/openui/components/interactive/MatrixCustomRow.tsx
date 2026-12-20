@@ -47,7 +47,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
   const metaText = isGenericMeta(candidate.meta) ? "" : candidate.meta.trim();
   const tagText = candidate.tag?.trim() ?? "";
   const badge = !leader && tagText.length > 0 && !isLeaderTag(tagText) ? tagText : null;
-  const ariaLabel = [candidate.name, metaText, leader ? labels.leader : rank > 0 ? rankLabel(rank) : "", tied ? labels.tiedRow : "", badge ?? labels.personal, score === null ? labels.unranked : labels.score(score)].filter(Boolean).join(", ");
+  const ariaLabel = [candidate.name, metaText, leader && leadDelta !== 0 ? labels.recommended : rank > 0 ? rankLabel(rank) : "", selected ? labels.myPick : "", tied ? labels.tiedRow : "", badge ?? labels.personal, score === null ? labels.unranked : labels.score(score)].filter(Boolean).join(", ");
   const order = rank > 0 ? rank - 1 : ctx.candidates.length;
   const startEdit = () => {
     setName(candidate.name);
@@ -70,7 +70,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
       <div className="forma-liquid-expand" data-open={!editing ? "true" : "false"} aria-hidden={editing} inert={editing}>
         <div className="forma-liquid-inner">
           <div className="flex w-full min-w-0 items-center">
-            <button type="button" role="radio" aria-label={ariaLabel} aria-checked={selected}
+            <button type="button" aria-label={ariaLabel} aria-pressed={selected}
               onPointerDown={wave.onPointerDown}
               onClick={event => { if (!selected) wave.trigger(event); ctx.select(candidate.id); }}
               className="forma-wave-row forma-focus-glow relative flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 py-2.5 pl-3 pr-1 text-left @max-[17rem]:grid @max-[17rem]:grid-cols-[minmax(0,1fr)_auto] transition-colors duration-[180ms] active:bg-[var(--surface-hover)]">

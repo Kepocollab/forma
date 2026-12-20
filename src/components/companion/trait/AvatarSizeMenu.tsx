@@ -77,19 +77,21 @@ export function AvatarSizeMenu({ open = true, body, reach, canGrow, canShrink, o
     const place = () => {
       raf = 0;
       const outfit = getTraitOutfit();
+      const menuW = box.current?.offsetWidth || MENU_W;
+      const menuH = box.current?.offsetHeight || MENU_H;
       const gapRight = outfit.hand ? Math.ceil(gap + reach * 0.42) : gap;
       const gapTop = outfit.head ? Math.ceil(gap + reach * 0.36) : gap;
       const vw = window.innerWidth, vh = window.innerHeight;
-      const maxX = Math.max(8, vw - MENU_W - 8);
+      const maxX = Math.max(8, vw - menuW - 8);
       const bottomLimit = vh - 8 - detectWebTaskbarBottom();
-      const maxY = Math.max(8, bottomLimit - MENU_H);
+      const maxY = Math.max(8, bottomLimit - menuH);
       const c = body.getBoundingClientRect();
-      const fitsRight = (pad: number) => c.left + gapRight + MENU_W <= vw - 8 - pad;
-      const fitsLeft = (pad: number) => c.left - gap - MENU_W >= 8 + pad;
+      const fitsRight = (pad: number) => c.left + gapRight + menuW <= vw - 8 - pad;
+      const fitsLeft = (pad: number) => c.left - gap - menuW >= 8 + pad;
       let next: MenuSide;
       if (vw <= 420 || (!fitsRight(0) && !fitsLeft(0))) {
-        if (c.top - gapTop - MENU_H >= 8) next = "above";
-        else if (c.top + gap + MENU_H <= bottomLimit) next = "below";
+        if (c.top - gapTop - menuH >= 8) next = "above";
+        else if (c.top + gap + menuH <= bottomLimit) next = "below";
         else next = c.top - 8 >= bottomLimit - c.top ? "above" : "below";
       } else if (side === "left") next = fitsRight(SIDE_HYST) ? "right" : fitsLeft(0) ? "left" : "right";
       else next = fitsRight(0) ? "right" : "left";
@@ -97,12 +99,12 @@ export function AvatarSizeMenu({ open = true, body, reach, canGrow, canShrink, o
         side = next;
         if (box.current) {
           box.current.style.transformOrigin = next === "right" ? `-${gapRight}px 50%`
-            : next === "left" ? `${MENU_W + gap}px 50%`
-            : next === "above" ? `50% ${MENU_H + gapTop}px` : `50% -${gap}px`;
+            : next === "left" ? `${menuW + gap}px 50%`
+            : next === "above" ? `50% ${menuH + gapTop}px` : `50% -${gap}px`;
         }
       }
-      const rawX = next === "right" ? c.left + gapRight : next === "left" ? c.left - gap - MENU_W : c.left - MENU_W / 2;
-      const rawY = next === "above" ? c.top - gapTop - MENU_H : next === "below" ? c.top + gap : c.top - MENU_H / 2;
+      const rawX = next === "right" ? c.left + gapRight : next === "left" ? c.left - gap - menuW : c.left - menuW / 2;
+      const rawY = next === "above" ? c.top - gapTop - menuH : next === "below" ? c.top + gap : c.top - menuH / 2;
       const x = Math.min(Math.max(8, rawX), maxX);
       const y = Math.min(Math.max(8, rawY), maxY);
       if (anchor.current && (Math.abs(x - lastX) > 0.1 || Math.abs(y - lastY) > 0.1)) {
@@ -141,6 +143,7 @@ export function AvatarSizeMenu({ open = true, body, reach, canGrow, canShrink, o
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
     if (ro) {
       ro.observe(body);
+      if (box.current) ro.observe(box.current);
       if (slot) ro.observe(slot);
       ro.observe(document.documentElement);
     }

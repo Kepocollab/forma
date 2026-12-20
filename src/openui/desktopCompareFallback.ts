@@ -57,7 +57,7 @@ export function buildDesktopCompareFallback(prompt: string, lang: "fr" | "en"): 
   });
   return [
     "root = Surface([head, board])",
-    '$pick = "opt0"',
+    '$pick = ""',
     "$w0 = 50", "$w1 = 50", "$w2 = 50",
     `head = SurfaceHeader(${J(title)}, ${J(`${opts.length} options`)})`,
     `board = WeightedMatrix(${J(fr ? "Comparatif" : "Comparison")}, $pick, [c0, c1, c2], [${opts.map((_, i) => `o${i}`).join(", ")}])`,

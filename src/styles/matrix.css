@@ -15,7 +15,18 @@
 }
 /* One big answer: #1, its name, its live score. Warm Atelier inks only. */
 .matrix-verdict { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; column-gap: 10px; row-gap: 4px; min-width: 0; }
-.matrix-verdict-rank { align-self: center; display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 26px; padding: 0 9px; border: 1px solid color-mix(in srgb, var(--positive) 34%, transparent); border-radius: 999px; background: var(--positive-soft); font-size: 13px; line-height: 18px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--positive); }
+@container (max-width: 26rem) {
+  .matrix-verdict { grid-template-columns: minmax(0, 1fr) auto; }
+  .matrix-verdict-rank { grid-column: 1 / -1; justify-self: start; }
+}
+.matrix-verdict-rank { align-self: center; display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 26px; padding: 0 9px; border: 1px solid color-mix(in srgb, var(--positive) 34%, transparent); border-radius: 999px; background: var(--positive-soft); font-size: 12px; line-height: 16px; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--positive); }
+.matrix-verdict-rank[data-tied="true"] { border-color: var(--line-strong); background: var(--surface-alt); color: var(--fg-muted); }
+.matrix-verdict-pick { margin: 0; font-size: 13px; line-height: 18px; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.matrix-verdict-pick-name { font-weight: 600; color: var(--fg); }
+.matrix-verdict-pick-meta { color: var(--fg-muted); }
+.matrix-pill-rec { display: inline-flex; flex-shrink: 0; align-items: center; padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--positive) 35%, transparent); border-radius: 999px; background: var(--positive-soft); font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--positive); }
+.matrix-pill-rec[data-tied="true"] { border-color: var(--line-strong); background: var(--surface-alt); color: var(--fg-muted); }
+.matrix-pill-pick { display: inline-flex; flex-shrink: 0; align-items: center; padding: 2px 8px; border: 1px solid var(--control-edge); border-radius: 999px; background: var(--surface); font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; color: var(--fg); }
 .matrix-verdict-name {
   min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   overflow-wrap: anywhere; font-family: var(--font-display); font-size: clamp(18px, 1.6vw, 22px);

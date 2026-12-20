@@ -117,8 +117,9 @@ describe("matrix ranking rows", () => {
     expect(html).toContain('class="matrix-row-score"');
     expect(html).toContain(">83<span");
     expect(html).toContain("/100");
-    expect(html).toContain('role="radio"');
-    expect(html).toContain('aria-checked="true"');
+    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain("Recommended · +4 pts");
+    expect(html).toContain("My pick");
     expect(html).toContain("4 weeks · 2 people");
   });
 

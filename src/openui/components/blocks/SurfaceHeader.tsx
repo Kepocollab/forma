@@ -22,19 +22,23 @@ export const SurfaceHeader = defineComponent({
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     const press = props.onPress;
     const host = useFormaHost();
+    const fr = host?.lang === "fr";
     const readOnly = Boolean(host?.readOnly);
     const getField = useGetFieldValue();
     const source = host?.matrixBadge;
-    const isFinalistBadge = props.badge ? /^\d+\s+finalists?$/i.test(props.badge) : false;
+    const countBadgeMatch = props.badge ? /^\d+\s+(finalists?|finalistes?|options?|choix)$/i.exec(props.badge.trim()) : null;
     let badgeText = props.badge;
-    if (isFinalistBadge && source) {
+    if (countBadgeMatch && source) {
       const [, stored] = chooseBoardField(source.address, field => getField(undefined, field));
       const custom = parseStoredCandidates(stored);
       const count = new Set([...source.baseIds, ...custom.map(item => item.id)]).size;
-      badgeText = `${count} ${count === 1 ? "finalist" : "finalists"}`;
+      const isFinalist = /^finalist/i.test(countBadgeMatch[1] ?? "");
+      badgeText = isFinalist
+        ? `${count} ${fr ? (count === 1 ? "finaliste" : "finalistes") : (count === 1 ? "finalist" : "finalists")}`
+        : `${count} ${count === 1 ? "option" : "options"}`;
     }
     const handlePress = () => {
-      if (press && !readOnly && !isStreaming) void triggerAction(props.actionLabel ?? "Continue", formName, press);
+      if (press && !readOnly && !isStreaming) void triggerAction(props.actionLabel ?? (fr ? "Continuer" : "Continue"), formName, press);
     };
 
     return (

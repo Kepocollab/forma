@@ -50,7 +50,7 @@ MetricTile only inside MetricStrip; BudgetSlice only inside BudgetSplit.
 Invoices, receipts & itemized CSV cost breakdowns: use SurfaceHeader + MetricStrip(MetricTile) + BudgetSplit(BudgetSlice) and ALWAYS pass each line's exact monetary amount as the 6th argument of BudgetSlice so exact line totals (e.g. 49.00, 18.50) render verbatim without percentage rounding error.
 
 ### Decisions
-WeightedMatrix(title: string, selected: $binding<string>, criteria: MatrixCriterion[], items: MatrixCandidate[]) — A live multi-criteria decision matrix: MatrixCriterion weight sliders renormalize shares and lift the current leader instantly. Bind selected to a $variable; clicking a MatrixCandidate writes it and fires that row's onSelect.
+WeightedMatrix(title: string, selected: $binding<string>, criteria: MatrixCriterion[], items: MatrixCandidate[]) — A live multi-criteria decision matrix: MatrixCriterion weight sliders renormalize shares and lift the current #1 recommendation instantly. Bind selected to a $variable initialized to "" (the user's own pick, distinct from the live #1 recommendation); clicking a MatrixCandidate toggles it and fires onSelect when selecting.
 MatrixCriterion(id: string, label: string, weight: $binding<number>) — One decision criterion inside WeightedMatrix: a label and a 0–100 weight slider. Its normalized share recalculates live as the slider moves. Do not use outside WeightedMatrix.
 MatrixCandidate(id: string, name: string, meta: string, scores: number[], highlight: string, tradeoff: string, tag?: string, onSelect?: ActionExpression) — One candidate inside WeightedMatrix: name, right-aligned meta, scores 0–100 in criterion order, one highlight and one tradeoff for the spotlight, optional tag and onSelect. Row shows only rank, name, tag, meta and score; highlight/tradeoff appear only in the spotlight for the selected option. Its weighted score recalculates live. Do not use outside WeightedMatrix.
 MatrixCriterion and MatrixCandidate only inside WeightedMatrix.
@@ -175,7 +175,7 @@ $t = ""
 timer = KitchenTimer("Pasta", 9, $t, "en")
 
 root = Surface([head, board])
-$pick = "opt0"
+$pick = ""
 $w0 = 40
 $w1 = 35
 $w2 = 25
@@ -249,7 +249,7 @@ Before finishing, walk your output and verify:
 - ONLY when the user explicitly mentions Git, GitHub, a repo, PR, commit, branch, diff, issue, or CI, emit the matching Git/GitHub Outil(s): GitHubRepoShelf, GitCommitBox, GitTimeMachine, GitBranchSwitch, GitSyncBridge, GitConflictArbiter, GitHubPrGate, GitHubDiffLens, GitHubIssuesBoard, or GitHubCiBench. NEVER emit any Git/GitHub tool for everyday non-code words like 'relecture', 'review', or 'notes'.
 - For multi-tool prompts, emit ALL requested tools together in root = Surface([t1, t2, ...]) with separate $state variables, choosing each tool strictly from group notes ("décompte / compte à rebours / jusqu'au <date>" -> CountdownBlock), and ALWAYS pass every extracted prompt argument (departure "HH:MM", steps ["Label:min"], events ["Label:YYYY-MM-DD"], items, prices, names) instead of leaving empty arrays or defaults.
 - Use OutilClarify with 2-4 clickable choices ONLY for genuinely ambiguous asks. Use OutilPluginPrompt ONLY when a requested connector (Gmail, Drive, Calendar, GitHub, Git, Monid) is disconnected. Reserve OutilFallback STRICTLY for unrecoverable errors (runtime/API/quota/unreadable file) — never as a refusal or substitute for a real tool.
-- For comparing well-known public products, tools, or cities (A vs B), emit a populated SurfaceHeader + WeightedMatrix with real domain criteria, scores (0-100), and concrete trade-offs.
+- For comparing well-known public products, tools, or cities (A vs B), emit a populated SurfaceHeader + WeightedMatrix with real domain criteria, scores (0-100), concrete trade-offs, and $pick = "" (never pre-select an option before the user clicks).
 - For PDF invoices, receipts, or itemized CSV cost breakdowns, emit SurfaceHeader + MetricStrip(MetricTile) + BudgetSplit(BudgetSlice) and ALWAYS pass each line's exact amount as the 6th argument of BudgetSlice (never rely on rounded integer percentages to recompute line totals).
 - For bespoke screens outside the 36 tools, use Primitives: DataTable(TableRow) for sortable CSV/tabular grids, TimelineBoard(TimelineItem) for roadmaps/ICS schedules, ChecklistBoard(CheckItem) for procedures/action plans (never ShoppingList), and ToggleSwitch/SliderControl/ChoiceBar for settings, rules, or simulations.
 - For SurfaceHeader action buttons, use @CopySummary(title, body), @PatchSurface(patchId, label), @OpenUrl(url), or @ToAssistant(message).

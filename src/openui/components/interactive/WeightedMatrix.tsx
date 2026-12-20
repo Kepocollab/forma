@@ -28,7 +28,7 @@ const CRITERIA_KEY = "weightedMatrix.customCriteria", LABELS_KEY = "weightedMatr
 export const WeightedMatrix = defineComponent({
   name: "WeightedMatrix",
   description:
-    "A live multi-criteria decision matrix: MatrixCriterion weight sliders renormalize shares and lift the current leader instantly. Bind selected to a $variable; clicking a MatrixCandidate writes it and fires that row's onSelect.",
+    'A live multi-criteria decision matrix: MatrixCriterion weight sliders renormalize shares and lift the current #1 recommendation instantly. Bind selected to a $variable initialized to "" (the user\'s own pick, distinct from the live #1 recommendation); clicking a MatrixCandidate toggles it and fires onSelect when selecting.',
   props: z.object({ title: z.string(), selected: reactive(z.string()), criteria: z.array(MatrixCriterion.ref), items: z.array(MatrixCandidate.ref) }),
   component: ({ props, renderNode, bindSource }) => {
     const host = useFormaHost();
@@ -157,13 +157,14 @@ export const WeightedMatrix = defineComponent({
     const removeCustomCandidate = useCallback((id: string) => {
       const liveSelected = target ? getField(undefined, target) : getField(formName, field.name) ?? field.value;
       const removed = edit((l) => (l.some((e) => e.id === id) ? l.filter((e) => e.id !== id) : l));
-      if (removed && liveSelected === id && canEdit()) setSelected(ranked.find((c) => c.id !== id)?.id ?? "");
-    }, [target, getField, formName, field.name, field.value, edit, canEdit, ranked, setSelected]);
+      if (removed && liveSelected === id && canEdit()) setSelected("");
+    }, [target, getField, formName, field.name, field.value, edit, canEdit, setSelected]);
     const select = useCallback((id: string, actionValue?: ActionValue) => {
       if (!canEdit()) return;
-      setSelected(id);
-      if (actionValue) void triggerAction(`Selected ${id}`, formName, actionValue);
-    }, [canEdit, setSelected, triggerAction, formName]);
+      const next = selected === id ? "" : id;
+      setSelected(next);
+      if (next && actionValue) void triggerAction(`Selected ${id}`, formName, actionValue);
+    }, [canEdit, selected, setSelected, triggerAction, formName]);
 
     // One leader announcement per change, debounced so a drag never speaks every frame.
     const leaderId = leader?.id ?? "", announcedRef = useRef<string | null>(null);
@@ -212,6 +213,15 @@ export const WeightedMatrix = defineComponent({
       ],
     );
 
+    const picked = useMemo(() => {
+      if (!selected || selected === leader?.id) return null;
+      const match = candidates.find((c) => c.id === selected);
+      if (!match) return null;
+      const rank = rankedIds.indexOf(match.id) + 1;
+      const score = criteria.length > 0 && hasScores(match.scores, criteria.length) ? weightedScore(match.scores, normalizedWeights) : null;
+      return { id: match.id, name: match.name, rank, score };
+    }, [selected, leader?.id, candidates, rankedIds, criteria.length, normalizedWeights]);
+
     const listRef = useRef<HTMLDivElement | null>(null);
     useRankFlip(listRef, rankedIds.join("|"));
 
@@ -220,7 +230,7 @@ export const WeightedMatrix = defineComponent({
         className={`forma-reveal @container flex min-w-0 flex-col gap-3 px-1 ${patchClass(isPatched, pulseKey)}`}>
         <div className="matrix-head">
           <h3 className="matrix-title">{props.title}</h3>
-          {leader ? <MatrixVerdict name={leader.name} score={leader.score} lang={lang} /> : null}
+          {leader ? <MatrixVerdict name={leader.name} score={leader.score} lang={lang} tied={Boolean(robustness?.tied)} picked={picked} /> : null}
           {headline ? (
             <p className="matrix-headline">
               {headline.lead ? <span className="matrix-headline-lead">{headline.lead}</span> : null}
@@ -244,7 +254,7 @@ export const WeightedMatrix = defineComponent({
                   </div>
                 ) : null}
                 <div className="matrix-ranking-slot">
-                  <div ref={listRef} role="radiogroup" aria-label={props.title} style={{ contain: "layout style" }} className="matrix-ranking">
+                  <div ref={listRef} role="group" aria-label={props.title} style={{ contain: "layout style" }} className="matrix-ranking">
                     {renderNode(props.items ?? [])}
                     {customCandidates.map((candidate) => <CustomCandidateRow key={candidate.id} candidate={candidate} />)}
                   </div>

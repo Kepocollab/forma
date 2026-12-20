@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { action, defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { Pencil } from "lucide-react";
@@ -8,9 +8,10 @@ import type { ActionValue } from "../../types";
 import { hasScores, useWeightedMatrix, weightedScore, type WeightedCandidate, type WeightedCriterion } from "./weightedContext";
 import { countText, matrixLabels, type MatrixLanguage } from "./matrixLabels";
 import { contributionParts, tiedIds } from "./matrixTipping";
+import { CandidateScoreEditor } from "./CandidateScoreEditor";
 import { CheckGlyph } from "./CheckGlyph";
 import { MatrixContributionBar } from "./ContributionBars";
-import { CriterionSliderRow, focusNextFrame, MATRIX_FIELD_CLS, MatrixErrorAlert } from "./WeightedCriterionControls";
+import { CriterionSliderRow } from "./WeightedCriterionControls";
 
 export const rankLabel = (rank: number): string => rank > 0 ? `#${rank}` : "—";
 export const isGenericMeta = (m: string): boolean => /^option\s+\d+$/i.test(m.trim());
@@ -34,28 +35,50 @@ export function computeLeadDelta(
 }
 
 export function leadBadgeText(leadDelta: number | null, lang: MatrixLanguage): string {
-  if (leadDelta !== null && leadDelta > 0) return `+${leadDelta} ${leadDelta === 1 ? "pt" : "pts"}`;
-  if (leadDelta === 0) return lang === "fr" ? "Égalité" : "Tied";
-  return "";
+  const labels = matrixLabels[lang];
+  if (leadDelta === 0) return labels.tiedRow;
+  if (leadDelta !== null && leadDelta > 0) return `${labels.recommended} · +${leadDelta} ${leadDelta === 1 ? "pt" : "pts"}`;
+  return labels.recommended;
 }
 
-/** One big answer above the gesture: rank, leader name, weighted score, tabular. */
+export interface MatrixPickedSummary {
+  id: string;
+  name: string;
+  rank: number;
+  score: number | null;
+}
+
+/** One big answer above the gesture: recommendation badge, leader name, weighted score, plus quiet user pick if different. */
 export interface MatrixVerdictProps {
   name: string;
   score: number;
   lang: MatrixLanguage;
+  tied?: boolean;
+  picked?: MatrixPickedSummary | null;
 }
 
-export function MatrixVerdict({ name, score, lang }: MatrixVerdictProps) {
+export function MatrixVerdict({ name, score, lang, tied = false, picked = null }: MatrixVerdictProps) {
+  const labels = matrixLabels[lang];
+  const pickMeta = picked ? [picked.rank > 0 ? rankLabel(picked.rank) : "", picked.score !== null ? `${countText(picked.score, lang)}/100` : ""].filter(Boolean).join(" · ") : "";
   return (
-    <div className="matrix-verdict">
-      <span className="matrix-verdict-rank">#1</span>
-      <span className="matrix-verdict-name">{name}</span>
-      <span className="matrix-verdict-score">
-        {countText(score, lang)}
-        <span className="matrix-verdict-unit">/100</span>
-      </span>
-    </div>
+    <>
+      <div className="matrix-verdict">
+        <span className="matrix-verdict-rank" data-tied={tied ? "true" : undefined}>
+          {tied ? labels.tiedRow : `#1 · ${labels.recommended}`}
+        </span>
+        <span className="matrix-verdict-name">{name}</span>
+        <span className="matrix-verdict-score">
+          {countText(score, lang)}
+          <span className="matrix-verdict-unit">/100</span>
+        </span>
+      </div>
+      {picked ? (
+        <p className="matrix-verdict-pick" data-testid="matrix-verdict-pick">
+          <span>{labels.pickLabel}</span> <strong className="matrix-verdict-pick-name">{picked.name}</strong>
+          {pickMeta ? <span className="matrix-verdict-pick-meta">{` (${pickMeta})`}</span> : null}
+        </p>
+      ) : null}
+    </>
   );
 }
 
@@ -80,22 +103,19 @@ export function CandidateRowBody({
   const labels = matrixLabels[lang];
   const isLeader = rank === 1 && score !== null;
   const leaderPill = isLeader ? leadBadgeText(leadDelta, lang) : "";
-  const showBadge = Boolean(badge && !meta.toLowerCase().startsWith(badge.toLowerCase()));
+  const showBadge = Boolean(badge && !(selected && !isLeader) && !meta.toLowerCase().startsWith(badge.toLowerCase()));
   const words = [meta, tied && !(isLeader && leadDelta === 0) ? labels.tiedRow : ""].filter(Boolean);
   return (
     <>
-      {selected ? <span aria-hidden="true" className="absolute inset-y-3 left-1.5 w-[3px] rounded-full bg-[var(--ink-data,var(--signal))]" /> : null}
+      {selected ? <span aria-hidden="true" className="absolute inset-y-3 left-1.5 w-[3px] rounded-full bg-[var(--fg)]" /> : null}
       <span aria-hidden="true" className="w-6 shrink-0 self-center text-center text-sm font-medium leading-5 tabular-nums text-[var(--fg-muted)] @max-[17rem]:col-start-1 @max-[17rem]:row-start-1">
         {rankLabel(rank)}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1.5 @max-[17rem]:col-span-2 @max-[17rem]:row-start-2">
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="min-w-0 [overflow-wrap:anywhere] text-base font-medium leading-snug text-[var(--fg)]">{name}</span>
-          {leaderPill ? (
-            <span className="inline-flex shrink-0 items-center rounded-full border border-[color:color-mix(in_srgb,var(--positive)_35%,transparent)] bg-[var(--positive-soft)] px-2 py-0.5 text-[12px] font-semibold leading-4 tabular-nums text-[var(--positive)]">
-              {leaderPill}
-            </span>
-          ) : null}
+          {leaderPill ? <span className="matrix-pill-rec" data-tied={leadDelta === 0 ? "true" : undefined} data-testid="matrix-rec-badge">{leaderPill}</span> : null}
+          {selected ? <span className="matrix-pill-pick" data-testid="matrix-pick-badge">{labels.myPick}</span> : null}
           {showBadge && <span className="min-w-0 [overflow-wrap:anywhere] text-sm leading-snug text-[var(--fg-muted)]">{badge}</span>}
           {words.length > 0 && (
             <span className="min-w-0 [overflow-wrap:anywhere] text-sm font-medium leading-snug tabular-nums text-[var(--fg-muted)]">
@@ -146,77 +166,7 @@ export const MatrixCriterion = defineComponent({
   },
 });
 
-/** Smooth `0fr <-> 1fr` inline 0–100 score editor for any MatrixCandidate row. */
-function CandidateScoreEditor({ open, candidateName, criteria, scores, lang, onSave, onClose }: {
-  open: boolean;
-  candidateName: string;
-  criteria: readonly WeightedCriterion[];
-  scores: readonly number[];
-  lang: MatrixLanguage;
-  onSave: (next: number[]) => void;
-  onClose: () => void;
-}) {
-  const [drafts, setDrafts] = useState<string[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const firstRef = useRef<HTMLInputElement | null>(null);
-  const prevOpenRef = useRef(false);
-  const scoresRef = useRef(scores);
-  scoresRef.current = scores;
-  const fr = lang === "fr", labels = matrixLabels[lang];
-
-  useEffect(() => {
-    const justOpened = open && !prevOpenRef.current;
-    prevOpenRef.current = open;
-    if (!open) return;
-    if (justOpened) {
-      setDrafts(criteria.map((_, i) => (scoresRef.current[i] !== undefined ? String(scoresRef.current[i]) : "50")));
-      setError(null);
-      return focusNextFrame(firstRef.current);
-    }
-    setDrafts((prev) => criteria.map((_, i) => prev[i] ?? (scoresRef.current[i] !== undefined ? String(scoresRef.current[i]) : "50")));
-  }, [open, criteria]);
-
-  const submit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const parsed: number[] = [];
-    for (let i = 0; i < criteria.length; i += 1) {
-      const raw = (drafts[i] ?? "").trim(), n = Number(raw);
-      if (raw === "" || !Number.isInteger(n) || n < 0 || n > 100) {
-        setError(fr ? "Les notes doivent être des entiers entre 0 et 100." : "Scores must be whole numbers from 0 to 100.");
-        return;
-      }
-      parsed.push(n);
-    }
-    onSave(parsed);
-    onClose();
-  };
-  return (
-    <div className="forma-liquid-expand" data-open={open ? "true" : "false"} aria-hidden={!open} inert={!open}>
-      <div className="forma-liquid-inner">
-        <form noValidate onSubmit={submit} aria-label={fr ? `Notes de ${candidateName}` : `${candidateName} scores`}
-          onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }} className="matrix-score-editor">
-          <div className="flex flex-wrap gap-2">
-            {criteria.map((c, idx) => (
-              <label key={c.id} className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
-                <span className="min-w-0 [overflow-wrap:anywhere] text-[12px] text-[var(--fg-muted)]">{c.label}</span>
-                <input ref={idx === 0 ? firstRef : undefined} type="number" min={0} max={100} step={1} value={drafts[idx] ?? ""} placeholder="50"
-                  aria-label={labels.note(c.label)} onChange={(e) => { const v = e.currentTarget.value; setDrafts((p) => criteria.map((_, j) => (j === idx ? v : p[j] ?? ""))); if (error) setError(null); }}
-                  className={`${MATRIX_FIELD_CLS} w-[4.2rem] text-right tabular-nums`} />
-              </label>
-            ))}
-          </div>
-          <div className="flex flex-col">
-            <MatrixErrorAlert error={error} spacing="pb-2.5" />
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={onClose} className="forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
-              <button type="submit" className="forma-press forma-focus-glow min-h-11 rounded-xl bg-[var(--accent)] px-3.5 text-sm font-medium text-[var(--accent-fg)]">{fr ? "Enregistrer" : "Save"}</button>
-            </div>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
+/** Smooth `0fr <-> 1fr` inline score editor is split into CandidateScoreEditor.tsx. */
 
 export const MatrixCandidate = defineComponent({
   name: "MatrixCandidate",
@@ -253,7 +203,7 @@ export const MatrixCandidate = defineComponent({
     const lang = ctx?.lang ?? "en", fr = lang === "fr", labels = matrixLabels[lang];
     const metaText = isGenericMeta(props.meta) ? "" : props.meta.trim(), tagText = props.tag?.trim() ?? "";
     const badge = !leader && tagText.length > 0 && !isLeaderTag(tagText) ? tagText : null;
-    const ariaLabel = [props.name, metaText, leader ? labels.leader : rank > 0 ? rankLabel(rank) : "", tied ? labels.tiedRow : "", badge ?? "", score === null ? labels.unranked : labels.score(score)].filter(Boolean).join(", ");
+    const ariaLabel = [props.name, metaText, leader && leadDelta !== 0 ? labels.recommended : rank > 0 ? rankLabel(rank) : "", selected ? labels.myPick : "", tied ? labels.tiedRow : "", badge ?? "", score === null ? labels.unranked : labels.score(score)].filter(Boolean).join(", ");
     const canEditScores = Boolean(ctx?.canEdit && ctx.setCandidateScores && ctx.criteria.length > 0);
     const hasCustom = (ctx?.customCandidates.length ?? 0) > 0;
     const order = rank > 0 ? rank - 1 : (ctx?.candidates.length ?? 0);
@@ -261,7 +211,7 @@ export const MatrixCandidate = defineComponent({
       <div {...(bindSource ? bindSource() : {})} data-candidate-id={props.id} style={{ order }}
         className={`forma-row-hover relative flex w-full min-w-0 flex-col transition-colors duration-[180ms] ${selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
         <div className="flex w-full min-w-0 items-center">
-          <button type="button" role="radio" aria-label={ariaLabel} aria-checked={selected} onPointerDown={wave.onPointerDown}
+          <button type="button" aria-label={ariaLabel} aria-pressed={selected} onPointerDown={wave.onPointerDown}
             onClick={(event) => { if (!selected) wave.trigger(event); press(props.onSelect); }}
             className={`forma-wave-row forma-focus-glow relative flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 py-2.5 pl-3 ${canEditScores ? "pr-1" : "pr-3"} text-left @max-[17rem]:grid @max-[17rem]:grid-cols-[minmax(0,1fr)_auto] transition-colors duration-[180ms] active:bg-[var(--surface-hover)]`}>
             <CandidateRowBody name={props.name} rank={rank} score={score} leadDelta={leadDelta} parts={parts}

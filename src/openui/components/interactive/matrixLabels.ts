@@ -56,7 +56,7 @@ export function isNearDuplicate(a: string, b: string): boolean {
 
 export const matrixLabels = {
   fr: {
-    sole: "Seul critère", leader: "En tête", personal: "Ajout", unranked: "Non notée",
+    sole: "Seul critère", leader: "En tête", recommended: "Recommandé", myPick: "Mon choix", pickLabel: "Mon choix :", personal: "Ajout", unranked: "Non notée",
     weight: (label: string) => "Poids de " + label,
     share: (value: number) => shareText(value, "fr"),
     score: (value: number) => countText(value, "fr") + " sur 100",
@@ -76,11 +76,11 @@ export const matrixLabels = {
     leaderBy: (name: string, points: number) =>
       name + " mène avec " + countText(points, "fr") + (points === 1 ? " point" : " points") + " d’avance.",
     holdsWhile: (criterion: string, direction: "up" | "down", share: number, current: number): HeadlinePart[] => [
-      { text: "Il tient tant que " },
+      { text: "En tête tant que " },
       { text: criterion, tone: "ink" },
       { text: direction === "up" ? " reste sous " : " reste au-dessus de " },
       { text: shareText(share, "fr"), tone: "ink" },
-      { text: " (aujourd’hui " + shareText(current, "fr") + ")." },
+      { text: " (actuellement " + shareText(current, "fr") + ")." },
     ],
     noSingleFlip: "Aucun changement de poids isolé ne peut renverser ce classement.",
     tiedAt: (score: number): HeadlinePart[] => [
@@ -99,7 +99,7 @@ export const matrixLabels = {
     net: "Écart net", units: "points",
   },
   en: {
-    sole: "Only criterion", leader: "Leader", personal: "Custom", unranked: "Needs scores",
+    sole: "Only criterion", leader: "Leader", recommended: "Recommended", myPick: "My pick", pickLabel: "My pick:", personal: "Custom", unranked: "Needs scores",
     weight: (label: string) => label + " weight",
     share: (value: number) => shareText(value, "en"),
     score: (value: number) => countText(value, "en") + " out of 100",
@@ -119,11 +119,11 @@ export const matrixLabels = {
     leaderBy: (name: string, points: number) =>
       name + " leads by " + countText(points, "en") + (points === 1 ? " point." : " points."),
     holdsWhile: (criterion: string, direction: "up" | "down", share: number, current: number): HeadlinePart[] => [
-      { text: "It holds while " },
+      { text: "Stays #1 while " },
       { text: criterion, tone: "ink" },
       { text: direction === "up" ? " stays under " : " stays over " },
       { text: shareText(share, "en"), tone: "ink" },
-      { text: " (now " + shareText(current, "en") + ")." },
+      { text: " (currently " + shareText(current, "en") + ")." },
     ],
     noSingleFlip: "No single weight change can flip this ranking.",
     tiedAt: (score: number): HeadlinePart[] => [
