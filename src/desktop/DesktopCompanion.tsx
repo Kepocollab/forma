@@ -1,20 +1,11 @@
-/** DesktopCompanion — Forma's hand-drawn Trait, portaled above the burn (z-index 80),
- * acting visually in silence (styles, OpenUI drawings, Chrome, Explorer) and speaking ONLY
- * when it cannot understand or perform a request. */
+/** DesktopCompanion — TRAIT hand-drawn avatar above the burn (z-index 80), acting visually in silence. */
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as RDragEvent, type FormEvent, type MutableRefObject } from "react";
-import { createPortal } from "react-dom";
-import type { HomeSourceProps } from "@/components/HomeCanvas";
-import type { LocalSource, SourceExcerpt } from "@/context/types";
-import { usePanelPresence } from "@/components/studio/Popup";
-import type { LiquidPromptMorphProps } from "@/components/companion/LiquidPromptMorph";
-import { followDesktopTrait } from "@/components/companion/followTrait";
-import { TraitCompanion } from "@/components/companion/trait/TraitCompanion";
-import { TraitMemeHost } from "@/components/companion/memes/TraitMemeHost";
-import { matchTraitMemePrompt, triggerTraitMeme } from "@/components/companion/memes/memeTrigger";
-import type { TraitActor } from "@/components/companion/trait/traitActor";
-import { TraitSendActor } from "@/components/companion/trait/traitSendActor";
-import type { TraitBase, TraitCue, TraitCueKind } from "@/components/companion/trait/traitCues";
-import { playSendFx } from "@/components/companion/send/sendFx";
+import { createPortal } from "react-dom"; import type { HomeSourceProps } from "@/components/HomeCanvas"; import type { LocalSource, SourceExcerpt } from "@/context/types";
+import { usePanelPresence } from "@/components/studio/Popup"; import type { LiquidPromptMorphProps } from "@/components/companion/LiquidPromptMorph";
+import { followDesktopTrait } from "@/components/companion/followTrait"; import { TraitCompanion } from "@/components/companion/trait/TraitCompanion";
+import { TraitMemeHost } from "@/components/companion/memes/TraitMemeHost"; import { matchTraitMemePrompt, triggerTraitMeme } from "@/components/companion/memes/memeTrigger";
+import type { TraitActor } from "@/components/companion/trait/traitActor"; import { TraitSendActor } from "@/components/companion/trait/traitSendActor";
+import type { TraitBase, TraitCue, TraitCueKind } from "@/components/companion/trait/traitCues"; import { playSendFx } from "@/components/companion/send/sendFx";
 import { AVATAR_ZOOM_EVENT, bubbleScaleForZoom, readZoom } from "@/components/companion/trait/avatarZoom";
 import { subscribeTraitOutfit } from "@/components/companion/trait/accessories/traitOutfitStore";
 import { computeTraitSafeMargins, DESKTOP_TASKBAR_H } from "@/components/companion/trait/traitBounds";
@@ -24,9 +15,7 @@ import { computeCompanionSlotPos, resolveDockedCompanionSpot, type DesktopAvoidB
 import type { DesktopOpenUiMode } from "./companionAction"; import type { DrawableToolId } from "@/engine/toolCatalog";
 import type { LiveAttachmentPart, LiveErrorInfo } from "@/engine/types";
 import { CompanionReplyBubble, type CompanionSpeechState, type CompanionSpeechTone } from "./CompanionReplyBubble";
-import { desktopHost } from "./fx/burnDirector";
-import type { DesktopPhase } from "./useBootPhase";
-import type { DesktopFileNode } from "./desktopTypes";
+import { desktopHost } from "./fx/burnDirector"; import type { DesktopPhase } from "./useBootPhase"; import type { DesktopFileNode } from "./desktopTypes";
 import "@/styles/companion.css";
 
 const DESKTOP_FILE_MIME = "application/x-forma-desktop-file";
@@ -60,11 +49,8 @@ interface SpeechState { open: boolean; state: CompanionSpeechState; tone: Compan
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 const CHAT_BEAT_MS = 80, GAP = 46, BUBBLE_WIDTH = 310, BUBBLE_EXIT_MS = 240;
 const DESKTOP_TRAIT = '[data-testid="desktop-companion-orb"] .trait-body', ORB_SELECTOR = '[data-testid="desktop-companion-orb"]';
-const CLOSED_SPEECH: SpeechState = { open: false, state: "ready", tone: "cannot", text: "" };
-const NOOP = () => {};
-
-const readViewport = (): Viewport => (typeof window === "undefined" ? { w: 1280, h: 800 } : { w: window.innerWidth, h: window.innerHeight });
-const centerSpot = (v: Viewport): Point => ({ x: Math.round(v.w / 2), y: Math.round(v.h / 2) });
+const CLOSED_SPEECH: SpeechState = { open: false, state: "ready", tone: "cannot", text: "" }, NOOP = () => {};
+const readViewport = (): Viewport => (typeof window === "undefined" ? { w: 1280, h: 800 } : { w: window.innerWidth, h: window.innerHeight }), centerSpot = (v: Viewport): Point => ({ x: Math.round(v.w / 2), y: Math.round(v.h / 2) });
 const prefersReduced = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 const hasDesktopDrag = (d: DataTransfer | null): boolean => Boolean(d?.files?.length) || Array.from(d?.types ?? []).some((t) => t === DESKTOP_FILE_MIME || t === "Files");
 
@@ -85,13 +71,14 @@ export function DesktopCompanion({
   const [dragOver, setDragOver] = useState(false), [linkActive, setLinkActive] = useState(false), [linkDockOpen, setLinkDockOpen] = useState(true), [sheetTick, setSheetTick] = useState(0), [safeTick, setSafeTick] = useState(0);
   const actorRef = useRef<TraitActor | null>(null), orbWrapRef = useRef<HTMLDivElement | null>(null), chatInputRef = useRef<HTMLTextAreaElement | null>(null);
   const replySlotRef = useRef<HTMLDivElement | null>(null), chatSlotRef = useRef<HTMLDivElement | null>(null);
-  const cueKey = useRef(0), runId = useRef(0), runAbort = useRef<AbortController | null>(null), timers = useRef<number[]>([]), consumed = useRef<number | null>(null), wasDockedRef = useRef(false);
+  const cueKey = useRef(0), runId = useRef(0), runAbort = useRef<AbortController | null>(null), timers = useRef<number[]>([]), consumed = useRef<number | null>(null), wasDockedRef = useRef(false), dragUnlinkRef = useRef(false), prevLinkRef = useRef(false);
   const speechRef = useRef<SpeechState>(CLOSED_SPEECH); speechRef.current = speech;
   const bubblePresent = usePanelPresence(speech.open, BUBBLE_EXIT_MS), chatPresent = usePanelPresence(chatOpen, 400);
   const opsRef = useRef({ onOpenChromeSearch, onOpenExplorer, onConsumePrompt, onRunOpenUiPrompt, onRoutingChange }); opsRef.current = { onOpenChromeSearch, onOpenExplorer, onConsumePrompt, onRunOpenUiPrompt, onRoutingChange };
-  const hasSurfaceRef = useRef(hasActiveSurface); hasSurfaceRef.current = hasActiveSurface;
+  const hasSurfaceRef = useRef(hasActiveSurface); hasSurfaceRef.current = hasActiveSurface; const hasWindowsRef = useRef(Boolean(windowRects?.length)); hasWindowsRef.current = Boolean(windowRects?.length);
   const offlineRef = useRef(offline); offlineRef.current = offline;
   const bottomChrome = nativeSafeBounds ? 0 : DESKTOP_TASKBAR_H;
+  const isActorDragging = () => (actorRef.current instanceof TraitSendActor && actorRef.current.isDragging()) || (typeof document !== "undefined" && Boolean(document.querySelector("[data-dragging-companion]")));
 
   const clearTimers = useCallback(() => { for (const id of timers.current) window.clearTimeout(id); timers.current = []; }, []);
   const after = useCallback((ms: number, fn: () => void) => { const id = window.setTimeout(() => { timers.current = timers.current.filter((t) => t !== id); fn(); }, ms); timers.current.push(id); }, []);
@@ -112,6 +99,7 @@ export function DesktopCompanion({
       const attachments = await att.buildLiveAttachments(srcList, excList);
       if (runId.current !== id) return;
       const toolCtx = tools.resolveDesktopToolContext(text, desktopNodes, lang), attachedCtx = tools.buildAttachedSourceContext(srcList, excList);
+      if (srcList?.length) sourceSlot?.onClearSources?.();
       const extraContext = [toolCtx?.contextBlock, attachedCtx].filter(Boolean).join("\n\n"), activeSurfaceCode = activeSurfaceCodeRef?.current?.() ?? "";
       runner.executeDesktopPrompt(text, extraContext, {
         lang, offline: offlineRef.current, hasActiveSurface: hasSurfaceRef.current || Boolean(activeSurfaceCode), activeSurfaceCode, attachments, hasAttachedSources: Boolean(attachedCtx || attachments.length), isCurrent: () => runId.current === id, after, setBase, fireCue,
@@ -132,7 +120,7 @@ export function DesktopCompanion({
   const prevAvoidSig = useRef(avoidSig);
   const clampLiveOrb = useCallback(() => {
     actorRef.current?.refreshSlotRect();
-    if (phase !== "ready" || linkActive) return;
+    if (phase !== "ready" || linkActive || isActorDragging()) return;
     const spot = readCompanionSpot();
     if (!spot) return;
     const r = (spot.size * Math.max(spot.zoom, readZoom())) / 2;
@@ -167,7 +155,7 @@ export function DesktopCompanion({
     if (phase !== "leaving") { setLeavingSpot(null); return; }
     runId.current += 1; clearTimers(); cancelSpeechRun(); setBase("idle"); opsRef.current.onRoutingChange?.(null); setSpeech(CLOSED_SPEECH); setChatOpen(false);
     setLeavingSpot(readHomeStackCenter());
-    if (actorRef.current instanceof TraitSendActor) actorRef.current.glideHome();
+    if (actorRef.current instanceof TraitSendActor) actorRef.current.glideHome(true);
   }, [phase, cancelSpeechRun, clearTimers]);
   useLayoutEffect(() => { onMountedChange?.(true); prewarmDrawActor(); return () => { onMountedChange?.(false); }; }, [onMountedChange]);
   useEffect(() => () => { runId.current += 1; clearTimers(); runAbort.current?.abort(); runAbort.current = null; opsRef.current.onRoutingChange?.(null); }, [clearTimers]);
@@ -181,8 +169,8 @@ export function DesktopCompanion({
   const avoidMargins = useMemo(() => ({ top: safeM.top, left: safeM.left, right: safeM.right, side: safeM.side, bottom: safeM.bottom, exactBottom: true, radius: orbR }), [safeM.top, safeM.left, safeM.right, safeM.side, safeM.bottom, orbR]);
   const center = leavingSpot ? leavingSpot : docked ? resolveDockedCompanionSpot(viewport, windowRects!, stableAvoid, avoidMargins.radius) : resolveCompanionCenter(originRef.current, viewport, stableAvoid, linkActive, avoidMargins);
   useEffect(() => { if (actorRef.current instanceof TraitSendActor) actorRef.current.setStayConstraints(linkActive ? null : stableAvoid, avoidMargins); }, [linkActive, stableAvoid, avoidMargins]);
-  useEffect(() => { if (prevAvoidSig.current !== avoidSig) { prevAvoidSig.current = avoidSig; if (!linkActive && !isAnyDrawActive() && actorRef.current instanceof TraitSendActor) actorRef.current.glideHome(); } }, [avoidSig, linkActive]);
-  useEffect(() => { if (docked && !wasDockedRef.current && phase === "ready" && actorRef.current instanceof TraitSendActor) actorRef.current.glideHome(); wasDockedRef.current = docked; }, [docked, phase]);
+  useEffect(() => { if (prevAvoidSig.current !== avoidSig) { prevAvoidSig.current = avoidSig; if (!linkActive && !isAnyDrawActive() && !isActorDragging() && actorRef.current instanceof TraitSendActor) actorRef.current.glideHome(); } }, [avoidSig, linkActive]);
+  useEffect(() => { if (docked && !wasDockedRef.current && phase === "ready" && !dragUnlinkRef.current && !isActorDragging() && actorRef.current instanceof TraitSendActor) actorRef.current.glideHome(); if (docked || (!linkActive && !isActorDragging())) dragUnlinkRef.current = false; wasDockedRef.current = docked; }, [docked, phase, linkActive]);
   useEffect(() => { if (chatOpen) { setChatMounted(true); dismissSpeech(); } }, [chatOpen, dismissSpeech]);
   const replyActive = speech.open || bubblePresent, chatActive = chatOpen || chatPresent;
   useLayoutEffect(() => (chatActive ? followDesktopTrait(DESKTOP_TRAIT, chatSlotRef.current, 430, GAP, { docked, trackMs: 640, avoidRect: stableAvoid }) : undefined), [chatActive, docked, stableAvoid]);
@@ -192,6 +180,8 @@ export function DesktopCompanion({
     let raf = 0, lastSheet = document.documentElement.dataset.openuiCode ?? "";
     const syncRoot = () => {
       const on = document.documentElement.dataset.linkActive === "true";
+      if (!on && prevLinkRef.current && hasWindowsRef.current && isActorDragging()) dragUnlinkRef.current = true;
+      prevLinkRef.current = on;
       setLinkActive(on); if (on) { setChatOpen(false); setLinkDockOpen(true); dismissSpeech(); }
       const sheet = document.documentElement.dataset.openuiCode ?? "";
       if (sheet !== lastSheet) { lastSheet = sheet; window.cancelAnimationFrame(raf); raf = window.requestAnimationFrame(() => setSheetTick((t) => t + 1)); }
@@ -216,8 +206,10 @@ export function DesktopCompanion({
     void loadLiquidPrompt(); setChatMounted(true); setChatOpen((open) => !open);
   }, [phase]);
   function submitChat(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault(); const value = chatText.trim(); if (!value) return;
-    const meme = matchTraitMemePrompt(value), id = ++runId.current; clearTimers(); setSpeech((cur) => (cur.open ? { ...cur, open: false } : cur)); setChatText(""); setChatOpen(false);
+    event.preventDefault(); const raw = chatText.trim(), hasSrc = Boolean((sourceSlot?.sources?.length ?? 0) || (sourceSlot?.composer.sources.length ?? 0));
+    if (!raw && !hasSrc) return;
+    const value = raw || (fr ? "Analyse mes fichiers" : "Analyze my files");
+    const meme = raw ? matchTraitMemePrompt(raw) : null, id = ++runId.current; clearTimers(); setSpeech((cur) => (cur.open ? { ...cur, open: false } : cur)); setChatText(""); setChatOpen(false);
     if (meme && triggerTraitMeme(meme)) { cancelSpeechRun(); setBase("idle"); return; }
     playSendFx(chatInputRef.current, /^(?:burn the chat|br[uû]le(?:r|z)? le chat)[.!?…]*$/i.test(value) ? "burn" : undefined);
     after(CHAT_BEAT_MS, () => { if (runId.current === id) runPrompt(value); });
@@ -289,7 +281,7 @@ export function DesktopCompanion({
             <Suspense fallback={null}>
               <LazyLiquidPromptMorph open={chatOpen} onClose={() => setChatOpen(false)} prompt={chatText} onPromptChange={setChatText}
                 onSubmit={submitChat} onPaste={handlePaste} inputRef={chatInputRef} isStreaming={false}
-                canSend={Boolean(chatText.trim())} lang={lang} sourceSlot={sourceSlot} showApiPrompt={false} onOpenConnectModal={NOOP} />
+                canSend={Boolean(chatText.trim() || sourceSlot?.sources?.length || sourceSlot?.composer.sources.length)} lang={lang} sourceSlot={sourceSlot} showApiPrompt={false} onOpenConnectModal={NOOP} />
             </Suspense>
           )}
         </div>

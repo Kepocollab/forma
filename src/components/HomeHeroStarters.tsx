@@ -38,14 +38,7 @@ export function HomeHeroHeader({ lang, hidden = false }: { lang: ContextLang; hi
   const fr = lang === "fr";
   return (
     <header className="fm-home-hero" data-testid="forma-home-hero" aria-hidden={hidden ? true : undefined} inert={hidden ? true : undefined}>
-      <h1 className="fm-home-headline">
-        {fr ? "Une invite, un micro-outil vivant." : "Turn a prompt into a live micro-app."}
-      </h1>
-      <p className="fm-home-subhead">
-        {fr
-          ? "Demande, entoure ou relie — obtiens un micro-outil cliquable à garder, pas un mur de texte."
-          : "Ask, circle, or link — get a live micro-app you can click and keep, not a wall of chat text."}
-      </p>
+      <h1 className="fm-home-headline">{fr ? "On avait dit pas de texte." : "We said no text."}</h1>
     </header>
   );
 }

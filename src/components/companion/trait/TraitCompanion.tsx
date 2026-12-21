@@ -95,6 +95,7 @@ export function TraitCompanion({ base, cue, tether, bounds, label, expanded, cla
     const offOutfit = subscribeTraitOutfit((action) => { void drawer.runAction(action); });
     const onMove = (e: PointerEvent): void => {
       drawer.pointCompass(e.clientX, e.clientY);
+      if (press.current && (press.current.moved || press.current.held) && e.buttons === 0) { finishPress.current(e.pointerId, false); return; }
       movePress.current(e.pointerId, e.clientX, e.clientY);
     };
     const onWinUp = (e: PointerEvent): void => { finishPress.current(e.pointerId, false); };

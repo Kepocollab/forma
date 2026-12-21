@@ -30,14 +30,15 @@ const home = (extra: Partial<ComponentProps<typeof HomeCanvas>> = {}) =>
   renderToStaticMarkup(<HomeCanvas {...extra} />);
 
 describe("The companion home is one quiet stage for the person's real work", () => {
-  it("shows the hero headline, subheadline, visible prompt input, and 3 starter chips", () => {
+  it("shows the hero headline, visible prompt input, and 3 starter chips", () => {
     const html = home({ lang: "en" });
     expect(html).toContain('data-testid="forma-home-canvas"');
     expect(html).toContain("fm-companion-stage");
     expect(html).toContain("fm-companion-center");
     expect(html).toContain('data-testid="forma-companion-orb"');
     expect(html).toContain('data-testid="forma-home-hero"');
-    expect(html).toContain("Ask, circle, or link — get a live micro-app you can click and keep, not a wall of chat text.");
+    expect(html).toContain("We said no text.");
+    expect(html).not.toContain("fm-home-subhead");
     expect(html).toContain('data-testid="forma-home-input"');
     expect(html).toContain('data-persistent="true"');
     expect(html).toContain('data-testid="forma-starter-chips"');
@@ -52,6 +53,8 @@ describe("The companion home is one quiet stage for the person's real work", () 
     expect(html).not.toMatch(/Outils prêts|Créer sans écrire|Sur cet appareil|Hors ligne/);
     expect(html).toContain('data-testid="forma-companion-orb"');
     expect(html).toContain('data-testid="forma-home-hero"');
+    expect(html).toContain("On avait dit pas de texte.");
+    expect(html).not.toContain("fm-home-subhead");
     expect(html).toContain('data-testid="forma-home-input"');
     expect(html).toContain("Tester Tracé");
     expect(html).toContain("Lier Trait");

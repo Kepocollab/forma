@@ -106,7 +106,7 @@ export function useLinkController(enabled: boolean) {
       if (!cur) return false;
       clearOtherLinkStates(w.el); target.current = w.id;
       cur.s.land(x - cur.base.x, 1); setPhase("linked", w); setInfo(linkedInfoOf(w, cur.base));
-      queueMicrotask(() => { if (phaseRef.current === "linked") perchNow(true); });
+      linkActor()?.finishDragForLink(); if (phaseRef.current === "linked") perchNow(true);
       return true;
     };
     const watchFlight = (suppressId: string | null) => {
@@ -138,7 +138,7 @@ export function useLinkController(enabled: boolean) {
         drag.current = { ...EMPTY_LINK_DRAG };
         if (ph === "linked") {
           if (cur) cur.s.land(d.x - cur.base.x, 0.4);
-          queueMicrotask(() => { if (phaseRef.current === "linked") perchNow(true); });
+          linkActor()?.finishDragForLink(); if (phaseRef.current === "linked") perchNow(true);
           return;
         }
         if (w && cur && cur.id === w.id && w.id !== blocked && dropLinks(ph === "hover", cur.s.A.v, true)) {

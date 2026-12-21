@@ -37,7 +37,7 @@ export class TraitRig {
   protected mode: TraitMode = "idle"; protected base: TraitBase = "idle"; protected token = 0; protected omega = 0; protected combo = 0; protected fallBase = 0;
   protected look: { dx: number; dy: number } | null = null; protected readonly reduced: boolean; protected readonly stage: HTMLElement; protected readonly ground: SVGPathElement;
   protected readonly drag = { x: 0, y: 0, resX: 0, resY: 0, pend: { theta: 0, omega: 0 } as Pendulum, bounds: null as DOMRect | null, vpW: 0, vpH: 0, stageEl: null as HTMLElement | null };
-  protected size = 56; protected zoom = 1; protected slotX = 0; protected slotY = 0; protected ink = "#181613";
+  protected size = 56; protected zoom = 1; protected slotX = 0; protected slotY = 0; protected slotInit = false; protected ink = "#181613";
   private readonly body: HTMLElement; private readonly rootLayer: HTMLElement; private readonly propsLayer: HTMLElement;
   private readonly faceLayer: HTMLElement; private readonly eyesLayer: HTMLElement; private readonly arcs: SVGGElement;
   private readonly stars: SVGPathElement[]; private readonly trail: TraitTrail; private readonly slotRect: SlotRect;
@@ -45,8 +45,7 @@ export class TraitRig {
   private readonly written = new Map<Element, string>(); private readonly seed = Math.random() * 10;
   private away = false; private animating = false; private arcsVisible = false; private starsVisible = false; private zeroSized = false;
   private prox: "over" | "close" | "far" | null = null;
-  private raf = 0; private last = 0; private bobPhase = 0; private blinkTimer = 0; private blinkClearTimer = 0; private readonly wakeRo: ResizeObserver | null = null;
-  protected dead = false;
+  private raf = 0; private last = 0; private bobPhase = 0; private blinkTimer = 0; private blinkClearTimer = 0; private readonly wakeRo: ResizeObserver | null = null; protected dead = false;
 
   constructor(protected readonly slot: HTMLElement, protected readonly opts: TraitOptions) {
     this.slotRect = new SlotRect(slot); this.body = must<HTMLElement>(slot, ".trait-body"); this.stage = must<HTMLElement>(slot, ".trait-stage");
@@ -73,7 +72,13 @@ export class TraitRig {
   }
 
   refreshSlotRect(): DOMRect { return this.slotRect.refresh(); }
-  protected syncSlot(): DOMRect { const r = this.slotRect.get(); if (r.width >= 1) { this.size = r.width; this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2; } return r; }
+  protected applySlotRect(r: DOMRect, compensate = false): void {
+    if (r.width < 1) return;
+    const nx = r.left + r.width / 2, ny = r.top + r.height / 2;
+    if (compensate && this.slotInit) { const dx = nx - this.slotX, dy = ny - this.slotY; if (dx || dy) { this.s.px.v -= dx; this.s.py.v -= dy; if (this.mode !== "home") { this.s.px.t -= dx; this.s.py.t -= dy; } } }
+    this.size = r.width; this.slotX = nx; this.slotY = ny; this.slotInit = true;
+  }
+  protected syncSlot(): DOMRect { const r = this.slotRect.get(); this.applySlotRect(r, this.opts.tether === "stay" || this.mode === "hold" || this.mode === "drag"); return r; }
   protected safeBox(): TraitSafeBox | null {
     if (typeof window === "undefined") return null;
     const vw = window.innerWidth, vh = window.innerHeight;
@@ -158,10 +163,9 @@ export class TraitRig {
   private update(dt: number, now: number): boolean {
     const r = this.slotRect.get();
     if (r.width < 1) { this.zeroSized = true; return false; } this.zeroSized = false;
-    const s = this.s, m = this.mode, t = now / 1000;
-    this.size = r.width; this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2;
-    const S = this.size * s.sz.v, live = now - pointer.t < POINTER_QUIET_MS;
-    const dragging = m === "hold" || m === "drag", spinning = m === "spin" || m === "fall", hang = this.size * 0.52 * s.sz.v;
+    const s = this.s, m = this.mode, t = now / 1000, dragging = m === "hold" || m === "drag", spinning = m === "spin" || m === "fall";
+    this.applySlotRect(r, this.opts.tether === "stay" || dragging);
+    const S = this.size * s.sz.v, live = now - pointer.t < POINTER_QUIET_MS, hang = this.size * 0.52 * s.sz.v;
 
     let tx = this.look ? this.look.dx : live ? clamp((pointer.x - this.slotX - s.px.v) / 260, -1, 1) : 0;
     let ty = this.look ? this.look.dy : live ? clamp((pointer.y - this.slotY - s.py.v) / 220, -1, 1) : 0;

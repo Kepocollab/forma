@@ -191,7 +191,7 @@ describe("Zone 3 (#80): dock hysteresis, zero-bob Trait read, pre-refresh & idem
     const ctrl = readSrc("src/desktop/link/useLinkController.ts");
     const rw = readSrc("src/desktop/native/realWindows.ts");
     expect(ctrl).toContain('if (ending || gestureId === endedGesture) return;');
-    expect(ctrl).toContain('queueMicrotask(() => { if (phaseRef.current === "linked") perchNow(true); });');
+    expect(ctrl).toContain('linkActor()?.finishDragForLink(); if (phaseRef.current === "linked") perchNow(true);');
     expect(ctrl).toContain('if (refs.current.ring) refs.current.ring.dataset.phase = "";');
     expect(rw).toContain("DRAG_STALE_MS = 80");
     expect(rw).toContain("HOVER_ORB_STALE_MS = 180");

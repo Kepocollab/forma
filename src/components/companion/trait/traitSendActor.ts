@@ -47,6 +47,12 @@ export class TraitSendActor extends TraitActor {
     this.stayMargins = margins;
   }
 
+  /** True while the user is actively holding or dragging Trait. */
+  isDragging(): boolean { return this.held(); }
+
+  /** Synchronously finalizes an active drag for window linking before perchAt/perchNow runs. */
+  finishDragForLink(): void { this.releaseForLink(); }
+
   private clampStayTarget(x: number, y: number): ScreenPoint {
     if (this.opts.tether !== "stay" || typeof window === "undefined") return { x, y };
     if (typeof document !== "undefined" && document.documentElement.dataset.linkActive === "true") return { x, y };
@@ -75,8 +81,8 @@ export class TraitSendActor extends TraitActor {
 
   /** Hops onto a screen point (where its feet rest) and stays there, eyes on what is below. */
   async perchAt(x: number, y: number): Promise<void> {
-    const r = this.refreshSlotRect();
-    if (r.width >= 1) { this.size = r.width; this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2; }
+    this.releaseForLink();
+    this.applySlotRect(this.refreshSlotRect(), this.opts.tether === "stay");
     const s = this.s, tk = ++this.token, lift = this.size * 0.46 * s.sz.v;
     this.mode = "land"; this.look = { dx: 0, dy: 0.6 };
     for (const name of ["think", "work", "sweat"] as const) this.state(name, false);
@@ -97,10 +103,7 @@ export class TraitSendActor extends TraitActor {
   /** Keeps its feet on a moving point (the window is being dragged). */
   follow(x: number, y: number): void {
     const cur = this.syncSlot();
-    if (cur.width < 1 || (this.slotX === 0 && this.slotY === 0)) {
-      const r = this.refreshSlotRect();
-      if (r.width >= 1) { this.size = r.width; this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2; }
-    }
+    if (cur.width < 1 || !this.slotInit) this.applySlotRect(this.refreshSlotRect(), this.opts.tether === "stay");
     const s = this.s, lift = this.size * 0.46 * s.sz.v;
     const tx = x - this.slotX, ty = y - lift - this.slotY;
     if (this.reduced) { s.px.snap(tx); s.py.snap(ty); this.wake(); return; }
@@ -110,8 +113,8 @@ export class TraitSendActor extends TraitActor {
 
   /** Snaps body center directly to a screen point (clamped inside safe bounds & outside active avoidRect). */
   snapTo(x: number, y: number): void {
-    const r = this.refreshSlotRect();
-    if (r.width >= 1) { this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2; }
+    if (this.held()) return;
+    this.applySlotRect(this.refreshSlotRect(), this.opts.tether === "stay");
     const target = this.clampStayTarget(x, y);
     this.s.px.snap(target.x - this.slotX);
     this.s.py.snap(target.y - this.slotY);
@@ -120,8 +123,8 @@ export class TraitSendActor extends TraitActor {
 
   /** Critically damped slide to a clamped safe target without jumping or resetting center. */
   nudgeTo(x: number, y: number): void {
-    const r = this.refreshSlotRect();
-    if (r.width >= 1) { this.size = r.width; this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2; }
+    if (this.held()) return;
+    this.applySlotRect(this.refreshSlotRect(), this.opts.tether === "stay");
     const target = this.clampStayTarget(x, y);
     const s = this.s, tx = target.x - this.slotX, ty = target.y - this.slotY;
     if (this.reduced) { s.px.snap(tx); s.py.snap(ty); this.wake(); return; }
@@ -133,11 +136,11 @@ export class TraitSendActor extends TraitActor {
 
   /** Hops to the nearest safe spot on unlink instead of flying back across the screen. */
   async goToNearestSafe(): Promise<void> {
+    if (this.held()) return;
     if (this.opts.tether !== "stay") return this.goHome();
     const c = this.liveCenter();
     if (!c) return this.goHome();
-    const r = this.refreshSlotRect();
-    if (r.width >= 1) { this.size = r.width; this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2; }
+    this.applySlotRect(this.refreshSlotRect(), this.opts.tether === "stay");
     const target = this.clampStayTarget(c.x, c.y);
     const s = this.s, tk = ++this.token, tx = target.x - this.slotX, ty = target.y - this.slotY;
     this.look = null; this.mode = "home";
@@ -154,6 +157,7 @@ export class TraitSendActor extends TraitActor {
 
   /** A little hop back to its own spot. */
   async goHome(): Promise<void> {
+    if (this.held()) return;
     const s = this.s, tk = ++this.token;
     this.look = null; this.mode = "home";
     s.px.tune(110, 17); s.py.tune(110, 17); s.px.t = 0; s.py.t = 0;
@@ -162,7 +166,8 @@ export class TraitSendActor extends TraitActor {
   }
 
   /** Glides smoothly back to the slot center without hopping (used during desktop exit burn). */
-  glideHome(): void {
+  glideHome(force = false): void {
+    if (!force && this.held()) return;
     const s = this.s;
     this.token += 1; this.look = null; this.mode = "home";
     s.px.tune(110, 20); s.py.tune(110, 20); s.px.t = 0; s.py.t = 0;

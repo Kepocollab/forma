@@ -162,7 +162,7 @@ export class TraitActor extends TraitRig {
     for (const name of ["think", "work", "ground"] as const) this.state(name, false);
     this.normRot();
     const r = this.refreshSlotRect();
-    if (r.width >= 1) { this.size = r.width; this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2; }
+    this.applySlotRect(r, this.opts.tether === "stay" || this.held());
     const [bx, by] = this.bodyOffset(false, 0);
     const hang = this.size * 0.52 * s.sz.v;
     const pivotX = x - this.slotX, pivotY = y - this.slotY;
@@ -194,8 +194,11 @@ export class TraitActor extends TraitRig {
     const [bx, by] = this.bodyOffset(true, hang);
     const th = this.reduced ? 0 : pend.theta, w = this.reduced ? 0 : pend.omega;
     const { vx, vy } = capThrowVelocity(s.px.vel + hang * Math.cos(th) * w, s.py.vel - hang * Math.sin(th) * w);
-    s.px.v = bx; s.py.v = by; s.px.vel = vx * 0.15; s.py.vel = vy * 0.15;
-    this.drag.resX = 0; this.drag.resY = 0; s.an.t = 1; this.state("sweat", false);
+    s.px.v = bx; s.py.v = by; s.px.t = bx; s.py.t = by; s.px.vel = vx * 0.15; s.py.vel = vy * 0.15;
+    this.drag.resX = 0; this.drag.resY = 0; pend.theta = 0; pend.omega = 0;
+    for (const sp of [s.rot, s.ox, s.oy, s.sx, s.sy, s.an]) sp.reset();
+    this.normRot(); s.rot.t = 0; s.ox.t = 0; s.oy.t = 0; s.sx.t = 1; s.sy.t = 1; s.an.t = 1;
+    this.state("sweat", false); this.face("neutral", "smile");
     if (this.held()) this.mode = "land";
     this.wake();
   }
