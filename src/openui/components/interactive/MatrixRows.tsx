@@ -6,7 +6,6 @@ import { Pencil } from "lucide-react";
 import { z } from "zod";
 import { clamp } from "../../format";
 import type { ActionValue } from "../../types";
-import { LiquidTime } from "../outils/temps/LiquidTime";
 import { hasScores, useWeightedMatrix, weightedScore, type WeightedCandidate, type WeightedCriterion } from "./weightedContext";
 import { countText, matrixLabels, type MatrixLanguage } from "./matrixLabels";
 import { contributionParts, tiedIds } from "./matrixTipping";
@@ -87,7 +86,7 @@ export function MatrixVerdict({ name, score, lang, tied = false, picked = null, 
           <span key={rollKey} className={animateName ? "matrix-verdict-name-roll" : undefined}>{name}</span>
         </span>
         <span className="matrix-verdict-score">
-          <LiquidTime text={countText(score, lang)} running={false} done={false} />
+          <LiquidValue text={countText(score, lang)} />
           <span className="matrix-verdict-unit">/100</span>
         </span>
       </div>
@@ -242,7 +241,7 @@ export const MatrixCandidate = defineComponent({
     const order = rank > 0 ? rank - 1 : (ctx?.candidates.length ?? 0);
     return (
       <div {...(bindSource ? bindSource() : {})} data-candidate-id={props.id} style={{ order }}
-        className={`forma-row-hover relative flex w-full min-w-0 flex-col transition-colors duration-[180ms] ${selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
+        className={`forma-row-hover relative flex w-full min-w-0 flex-col transition-colors duration-[180ms] ${selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] [@media(hover:hover)]:hover:bg-[var(--surface-hover)]"}`}>
         <div className="flex w-full min-w-0 items-center">
           <button type="button" aria-label={ariaLabel} aria-pressed={selected} onPointerDown={wave.onPointerDown}
             onClick={(event) => { if (!selected) wave.trigger(event); press(props.onSelect); }}
@@ -255,7 +254,7 @@ export const MatrixCandidate = defineComponent({
               <button ref={editBtnRef} type="button" aria-expanded={editing}
                 aria-label={fr ? `Modifier les notes de ${props.name}` : `Edit ${props.name} scores`}
                 onClick={(e) => { e.stopPropagation(); setEditing((open) => !open); }}
-                className="forma-press forma-focus-glow flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]">
+                className="forma-press forma-focus-glow flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--fg-muted)] transition-colors duration-150 [@media(hover:hover)]:hover:bg-[var(--surface-hover)] [@media(hover:hover)]:hover:text-[var(--fg)]">
                 <Pencil aria-hidden="true" className="size-3.5" strokeWidth={2} />
               </button>
               {hasCustom ? <span aria-hidden="true" className="w-[44px] shrink-0" /> : null}

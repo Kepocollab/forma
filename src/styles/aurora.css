@@ -31,5 +31,5 @@ html[data-forma-aurora] .fs-header :is(
   .fs-home > [data-testid="rgb-pixel-backdrop"],
   html[data-forma-aurora] :is(
     .sf-glass-pane, .forma-lq-bar, .forma-lq-bubble, .forma-api-cta, .forma-api-mark
-  ) { transition: none; }
+  ) { transition: none !important; }
 }

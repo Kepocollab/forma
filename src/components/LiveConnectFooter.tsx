@@ -71,14 +71,22 @@ export function LiveConnectFooter({
     <div key={editKey ? "edit" : "overview"} className="forma-footer-swap flex flex-wrap items-center justify-end gap-1.5">
       {!editKey && isLiveMode && onUseOfflineInstant ? (
         <button type="button" onPointerDown={modeWave.onPointerDown} onClick={(e) => triggerModeSwitch(e, onUseOfflineInstant)}
+          data-pulse={modePulse ? "true" : undefined}
           className={`${MODE_BUTTON} ${modePulse ? "scale-[0.96]" : ""}`}>
-          {modePulse ? <Check size={14} strokeWidth={2.2} aria-hidden="true" /> : <Laptop size={14} strokeWidth={1.9} aria-hidden="true" />}
+          <span className="forma-mode-icon" aria-hidden="true">
+            <Laptop size={14} strokeWidth={1.9} className="forma-mode-glyph-idle" />
+            <Check size={14} strokeWidth={2.2} className="forma-mode-glyph-done" />
+          </span>
           <span>{fr ? "Sur cet appareil" : "On this device"}</span>
         </button>
       ) : !editKey && !isLiveMode && liveAvailable && onSwitchToLive ? (
         <button type="button" onPointerDown={modeWave.onPointerDown} onClick={(e) => triggerModeSwitch(e, onSwitchToLive)}
+          data-pulse={modePulse ? "true" : undefined}
           className={`${MODE_BUTTON} ${modePulse ? "scale-[0.96]" : ""}`}>
-          {modePulse ? <Check size={14} strokeWidth={2.2} aria-hidden="true" /> : <Sparkles size={14} strokeWidth={1.9} aria-hidden="true" />}
+          <span className="forma-mode-icon" aria-hidden="true">
+            <Sparkles size={14} strokeWidth={1.9} className="forma-mode-glyph-idle" />
+            <Check size={14} strokeWidth={2.2} className="forma-mode-glyph-done" />
+          </span>
           <span>{fr ? "Utiliser l’IA" : "Use AI"}</span>
         </button>
       ) : null}

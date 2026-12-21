@@ -6,6 +6,7 @@ import { createPortal, flushSync } from "react-dom";
 import { z } from "zod";
 import { usePanelPresence } from "@/components/studio/Popup";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-temps.css";
 import { OutilFrame } from "../cadre/OutilFrame";
@@ -59,7 +60,9 @@ export const CountdownBlock = defineComponent({
     const sheetRef = useRef<HTMLDivElement | null>(null); const formRef = useRef<HTMLFormElement | null>(null);
     const addNameRef = useRef<HTMLInputElement | null>(null); const addBtnRef = useRef<HTMLButtonElement | null>(null);
     const dateBtnRef = useRef<HTMLButtonElement | null>(null); const tabsRef = useRef<HTMLDivElement | null>(null); const tearRef = useRef<TearGesture | null>(null);
+    const focusTimerRef = useRef(0); const origNameRef = useRef("");
     const tabsRoving = useRovingHighlight(".ep-tab");
+    useEffect(() => () => { window.clearTimeout(focusTimerRef.current); }, []);
 
     const commit = useCallback((next: CountdownPersistedState) => {
       setModel(next); const serialized = JSON.stringify(next);
@@ -221,8 +224,12 @@ export const CountdownBlock = defineComponent({
                 <input
                   className="ttl ep-name" data-ink="" maxLength={20} value={active.name}
                   aria-label={fr ? "Nom de l’événement" : "Event name"}
+                  onFocus={() => { origNameRef.current = active.name; }}
                   onChange={(e) => commit({ ...model, events: model.events.map((ev, i) => (i === curIdx ? { ...ev, name: e.target.value } : ev)) })}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); } }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+                    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); commit({ ...model, events: model.events.map((ev, i) => (i === curIdx ? { ...ev, name: origNameRef.current } : ev)) }); e.currentTarget.blur(); }
+                  }}
                   onBlur={() => { if (!active.name.trim()) commit({ ...model, events: model.events.map((ev, i) => (i === curIdx ? { ...ev, name: fr ? "Événement" : "Event" } : ev)) }); }}
                 />
               </span>
@@ -245,7 +252,7 @@ export const CountdownBlock = defineComponent({
                   onClick={(e) => { selection.toggleSelect(ev.id, e); if (!e.metaKey && !e.ctrlKey && !e.shiftKey) goTo(i, "flip"); }}
                   onContextMenu={() => { if (!selection.isSelected(ev.id)) selection.toggleSelect(ev.id); }}
                 >
-                  <span>{ev.name}</span><b className="num">{fr ? "J" : "D"}{d === 0 ? "" : `−${d}`}</b>
+                  <span>{ev.name}</span><b className="num"><LiquidValue text={`${fr ? "J" : "D"}${d === 0 ? "" : `−${d}`}`} /></b>
                 </button>
               );
             })}
@@ -254,7 +261,8 @@ export const CountdownBlock = defineComponent({
               onClick={() => {
                 if (adding) { setAdding(false); setDateOpen(false); return; }
                 setDraftName(""); setDraftDate(""); setDateOpen(false); setAdding(true);
-                window.setTimeout(() => addNameRef.current?.focus(), 16);
+                window.clearTimeout(focusTimerRef.current);
+                focusTimerRef.current = window.setTimeout(() => { focusTimerRef.current = 0; addNameRef.current?.focus(); }, 16);
               }}
             >
               {fr ? "+ Ajouter" : "+ Add"}

@@ -157,7 +157,7 @@ export function GoogleChecklistStep({
                 </div>
                 <div>
                   <button type="submit" disabled={busy || !clientId.trim()} data-testid="gcl-connect-btn" className="gcl-btn gcl-btn-primary gcl-connect-go forma-press">
-                    {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : null}
+                    {busy ? <Loader2 size={13} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
                     <span>{busy ? (fr ? "Connexion…" : "Connecting…") : (fr ? "Connecter Google" : "Connect Google")}</span>
                   </button>
                   <GridRevealRow open={Boolean(connectError)} innerClassName="pt-2">

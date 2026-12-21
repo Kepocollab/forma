@@ -1,5 +1,5 @@
 /* G03 · GitBranchSwitch — Schéma ferroviaire des branches réelles (lecture seule + git switch copiable). */
-import { useCallback, useId, useMemo, useRef } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { fetchGitBranches } from "@/engine/gitBridgeClient";
@@ -7,6 +7,8 @@ import { useFormaHost } from "@/openui/hostContext";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import "@/styles/outils-git.css";
 import { OutilFrame, SmoothHeight, anim, EASE } from "../cadre";
+import { CopyMorphIcon, useCopyFeedback } from "../maison/maisonCopyMorph";
+import { GitErrorNotice, PresenceSlotX, rovingHostProps } from "./gitMotionParts";
 import { copyGitCommand, quoteGitPath, useGitToolState, useLiveGit } from "./gitShared";
 
 const schema = z.object({
@@ -46,13 +48,14 @@ export const GitBranchSwitch = defineComponent({
     const featureLabel = props.activeBranch.trim().replace(/^feature\//, "") || "etude-lumen";
     const seedKey = `${repo}|${featureLabel}|${lang}`;
 
-    const { live, loading, refresh } = useLiveGit(fetchGitBranches);
+    const { live, loading, error, refresh } = useLiveGit(fetchGitBranches);
     const fallback = useCallback((): BranchPickState => ({ selected: featureLabel }), [featureLabel]);
     const [model, commit] = useGitToolState("git-branches", seedKey, field, readOnly, isBranchState, fallback, true);
 
     const clipPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, "");
     const pinRef = useRef<SVGGElement | null>(null);
     const roving = useRovingHighlight(".gt-tab");
+    const copyFb = useCopyFeedback(1200);
 
     const isLive = Boolean(live && live.branches.length > 0);
     const activeRepo = live?.repoName || repo;
@@ -95,6 +98,8 @@ export const GitBranchSwitch = defineComponent({
     }, []);
 
     const switchCmd = `git switch ${quoteGitPath(selected.name)}`;
+    const resetCopy = copyFb.resetCopy;
+    useEffect(() => { resetCopy(); }, [selected.name, resetCopy]);
 
     return (
       <OutilFrame
@@ -135,8 +140,19 @@ export const GitBranchSwitch = defineComponent({
                 const active = b.name === selected.name;
                 const label = b.name.length > pos.maxChars ? `${b.name.slice(0, pos.maxChars - 1)}…` : b.name;
                 return (
-                  <g key={b.name} className="gbr-node" onClick={() => selectBranch(b.name)}>
-                    <circle cx={pos.x} cy={pos.y} r="16" fill="transparent" aria-hidden="true" style={{ cursor: "pointer" }} />
+                  <g
+                    key={b.name}
+                    className="gbr-node"
+                    tabIndex={0}
+                    role="button"
+                    aria-label={b.name}
+                    aria-pressed={active}
+                    onClick={() => selectBranch(b.name)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectBranch(b.name); }
+                    }}
+                  >
+                    <circle cx={pos.x} cy={pos.y} r="22" fill="transparent" aria-hidden="true" style={{ cursor: "pointer" }} />
                     <circle className={`gbr-dot${active || b.current ? " is-active" : ""}${active ? " is-sel" : ""}`} cx={pos.x} cy={pos.y} r="5" />
                     <g clipPath={`url(#${clipPrefix}-br-${i})`}>
                       <text
@@ -161,14 +177,7 @@ export const GitBranchSwitch = defineComponent({
             </svg>
           </div>
 
-          <div
-            className="gt-tabs forma-roving-host flex-wrap"
-            ref={roving.containerRef}
-            onPointerMove={roving.onPointerMove}
-            onPointerLeave={roving.onPointerLeave}
-            onFocusCapture={roving.onFocusCapture}
-            onBlurCapture={roving.onBlurCapture}
-          >
+          <div className="gt-tabs forma-roving-host flex-wrap" {...rovingHostProps(roving)}>
             <RovingPill style={roving.pillStyle} />
             {branches.map((b) => (
               <button
@@ -183,24 +192,35 @@ export const GitBranchSwitch = defineComponent({
             ))}
           </div>
 
-          <SmoothHeight swapKey={selected.name}>
-            <div className="gtm-snap" data-ink="">
-              <div className="min-w-0">
-                <p className="gtm-title truncate">{selected.name}</p>
-                <div className="gtm-sub truncate">{selected.when} · {selected.subject}</div>
+          <div>
+            <SmoothHeight swapKey={selected.name}>
+              <div className="gtm-snap" data-ink="">
+                <div className="min-w-0">
+                  <p className="gtm-title truncate">{selected.name}</p>
+                  <div className="gtm-sub truncate">{selected.when} · {selected.subject}</div>
+                </div>
+                <span className="gt-badge gt-mono">{selected.sha.slice(0, 7)}</span>
               </div>
-              <span className="gt-badge gt-mono">{selected.sha.slice(0, 7)}</span>
-            </div>
-          </SmoothHeight>
+            </SmoothHeight>
+            <GitErrorNotice error={error} />
+          </div>
 
-          <div className={`gbr-foot${isLive ? " justify-end" : ""}`} data-ink="">
-            {isLive ? null : <span className="gtm-sub">{fr ? "Démo" : "Demo"}</span>}
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="chip" disabled={loading} onClick={refresh}>
-                {fr ? "Actualiser" : "Refresh"}
+          <div className="gbr-foot" data-ink="">
+            <PresenceSlotX open={!isLive}>
+              <span className="gtm-sub">{fr ? "Démo" : "Demo"}</span>
+            </PresenceSlotX>
+            <div className="flex flex-wrap gap-2 ml-auto">
+              <button type="button" className="chip" disabled={loading} aria-busy={loading} onClick={refresh}>
+                {loading ? (fr ? "Actualisation…" : "Refreshing…") : (fr ? "Actualiser" : "Refresh")}
               </button>
-              <button type="button" className="btn-primary" onClick={() => copyGitCommand(switchCmd, fr)}>
-                {fr ? `Copier git switch ${selected.name}` : `Copy git switch ${selected.name}`}
+              <button
+                type="button"
+                className="btn-primary"
+                data-copied={copyFb.copied ? "true" : undefined}
+                onClick={() => { copyGitCommand(switchCmd, fr); copyFb.triggerCopy(); }}
+              >
+                <CopyMorphIcon />
+                <span>{fr ? `Copier git switch ${selected.name}` : `Copy git switch ${selected.name}`}</span>
               </button>
             </div>
           </div>

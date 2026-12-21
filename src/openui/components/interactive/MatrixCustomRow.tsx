@@ -71,7 +71,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
       aria-hidden={removeAnim.closing || undefined} inert={removeAnim.closing || undefined} style={{ order }}
       className="forma-liquid-expand matrix-custom-enter">
       <div className="forma-liquid-inner">
-        <div className={`forma-row-hover relative flex w-full min-w-0 flex-col transition-colors duration-[180ms] ${selected || editing ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
+        <div className={`forma-row-hover relative flex w-full min-w-0 flex-col transition-colors duration-[180ms] ${selected || editing ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] [@media(hover:hover)]:hover:bg-[var(--surface-hover)]"}`}>
       <div className="forma-liquid-expand" data-open={!editing ? "true" : "false"} aria-hidden={editing} inert={editing}>
         <div className="forma-liquid-inner">
           <div className="flex w-full min-w-0 items-center">
@@ -85,11 +85,11 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
             <div className="flex shrink-0 items-center justify-end pr-0.5">
               <button ref={editBtnRef} type="button" aria-expanded={editing} aria-label={fr ? `Modifier ${candidate.name}` : `Edit ${candidate.name}`}
                 onClick={e => { e.stopPropagation(); startEdit(); }}
-                className="forma-press forma-focus-glow flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]">
+                className="forma-press forma-focus-glow flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--fg-muted)] transition-colors duration-150 [@media(hover:hover)]:hover:bg-[var(--surface-hover)] [@media(hover:hover)]:hover:text-[var(--fg)]">
                 <Pencil aria-hidden="true" className="size-3.5" strokeWidth={2} />
               </button>
               <button type="button" disabled={removeAnim.closing} aria-label={labels.remove(candidate.name)} onClick={e => { e.stopPropagation(); removeAnim.trigger(); }}
-                className="forma-press forma-focus-glow flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]">
+                className="forma-press forma-focus-glow flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--fg-muted)] transition-colors duration-150 [@media(hover:hover)]:hover:bg-[var(--surface-hover)] [@media(hover:hover)]:hover:text-[var(--fg)]">
                 <X aria-hidden="true" className="size-4" strokeWidth={2} />
               </button>
             </div>
@@ -122,7 +122,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
             <div className="flex flex-col">
               <MatrixErrorAlert error={error} />
               <div className="flex justify-end gap-2">
-                <button type="button" onClick={closeEdit} className="forma-press forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
+                <button type="button" onClick={closeEdit} className="forma-press forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] [@media(hover:hover)]:hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
                 <button type="submit" className="forma-press forma-focus-glow min-h-11 rounded-xl bg-[var(--accent)] px-3.5 text-sm font-medium text-[var(--accent-fg)]">{fr ? "Enregistrer" : "Save"}</button>
               </div>
             </div>

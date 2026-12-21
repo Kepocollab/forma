@@ -113,8 +113,18 @@ export const queueClone = (job: Job): (() => void) => enqueue(light, job);
 export function galleryReady(timeout = 2800): Promise<void> {
   if (!pumping && waiters.length === 0 && heavy.length === 0 && activeLeaders.size === 0) return Promise.resolve();
   return new Promise((resolve) => {
-    waiters.push(resolve);
-    window.setTimeout(resolve, timeout);
+    let settled = false;
+    let timer = 0;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      const idx = waiters.indexOf(done);
+      if (idx >= 0) waiters.splice(idx, 1);
+      resolve();
+    };
+    waiters.push(done);
+    timer = window.setTimeout(done, timeout);
   });
 }
 
@@ -122,8 +132,18 @@ export function galleryReady(timeout = 2800): Promise<void> {
 export function calmAfter(extra?: number): Promise<void> {
   const waitMs = extra ?? (isDarkTheme() ? 40 : 180);
   return new Promise<void>((resolve) => {
-    window.requestAnimationFrame(() => window.requestAnimationFrame(() => { window.setTimeout(resolve, waitMs); }));
-    window.setTimeout(resolve, waitMs + 350);
+    let settled = false;
+    let delayTimer = 0;
+    let fallbackTimer = 0;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(delayTimer);
+      window.clearTimeout(fallbackTimer);
+      resolve();
+    };
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => { delayTimer = window.setTimeout(done, waitMs); }));
+    fallbackTimer = window.setTimeout(done, waitMs + 350);
   });
 }
 

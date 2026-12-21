@@ -76,6 +76,7 @@
 }
 .fs-popup[data-side=above] { --fs-rise: 6px; transform-origin: bottom center; }
 .fs-popup[data-wide=true] { width: min(374px, calc(100vw - 20px)); }
+.fs-popup[data-page="openui"] { width: min(468px, calc(100vw - 24px)); }
 .fs-popup[data-closing=true] { pointer-events: none; }
 .fs-popup hr { border: 0; border-top: 1px solid var(--line); margin: 4px 8px; }
 .fs-model-row {
@@ -214,6 +215,11 @@
   .gt-trigger, .gw-trigger { position: relative; padding: 0 6px; }
   .gt-trigger::after, .gw-trigger::after { inset: 0; }
 }
+.forma-opt-check {
+  opacity: 0; transform: scale(0.6); pointer-events: none;
+  transition: opacity 160ms var(--ease-morph), transform 200ms var(--ease-morph);
+}
+.forma-opt-check[data-selected="true"] { opacity: 1; transform: scale(1); }
 .forma-close-x {
   touch-action: manipulation;
   transition: background-color var(--dur-hover) var(--ease-hover), color var(--dur-hover) var(--ease-hover), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -232,13 +238,14 @@
   transform: rotate(-90deg) scale(0.92);
 }
 @media (prefers-reduced-motion: reduce) {
-  .fs-space-name > span::after, .fs-return > span::after, .forma-close-x, .forma-close-x svg, .fs-spaces-trigger > svg { transition: none; }
-  .fs-popup, .fs-popup[data-closing=true], .fs-menu-page, .fs-before { animation: none; }
+  .fs-space-name > span::after, .fs-return > span::after, .forma-close-x, .forma-close-x svg, .fs-spaces-trigger > svg, .forma-opt-check { transition: none !important; }
+  .fs-popup, .fs-popup[data-closing=true], .fs-menu-page, .fs-before { animation: none !important; }
   .forma-close-x:enabled:hover svg,
   .forma-close-x:enabled:active,
   .forma-close-x:enabled:active svg,
   .forma-close-x[data-closing="true"] svg,
-  [data-closing="true"] .forma-close-x svg { transform: none; }
+  [data-closing="true"] .forma-close-x svg,
+  .forma-opt-check { transform: none !important; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .fs-logo, .fs-space-name, .fs-spaces-trigger, .fs-icon, .fs-unsaved, .fs-item, .fs-primary, .fs-return, .fs-model-select {

@@ -54,7 +54,9 @@
   font: 600 12px/1 var(--font-sans);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  animation: tc-action-in 180ms var(--ease-morph) backwards;
 }
+.tc-formula-delta[data-closing="true"] { pointer-events: none; animation: tc-action-out 170ms var(--ease-tactile) forwards; }
 .tc-formula-delta[data-sign="neg"] {
   border-color: color-mix(in srgb, var(--ink-coral) 32%, transparent);
   background: color-mix(in srgb, var(--ink-coral) 10%, var(--surface));
@@ -125,7 +127,16 @@
 }
 .tc-excerpt-note[data-hot="true"]::before { transform: scaleY(1); }
 .tc-excerpt-notes[data-has-active="true"] .tc-excerpt-note:not([data-hot="true"]) { opacity: 0.56; }
-.tc-excerpt-note-copy { margin-top: 5px; }
+.tc-excerpt-note-copy {
+  margin-top: 5px;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.9);
+  transition: opacity 160ms var(--ease-tactile), transform 160ms var(--ease-settle), background-color 140ms var(--ease-tactile), border-color 140ms var(--ease-tactile), color 140ms var(--ease-tactile);
+}
+.tc-excerpt-note-copy[data-hot-btn="true"],
+.tc-excerpt-note-copy:focus-visible { opacity: 1; pointer-events: auto; transform: scale(1); }
+.tc-excerpt-note-copy[data-hot-btn="true"]:active:not(:disabled) { transform: scale(0.93); }
 
 /* ---- ScatterPlot Watchmaker Axis Ticks, Crosshair Reticle & Roving Pills ---- */
 .tc-sc-tick {
@@ -164,19 +175,21 @@
   .tc-excerpt-notes[data-has-active="true"] .tc-excerpt-note:hover { opacity: 1; }
 }
 
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 639px) {
   .tc-icon-copy-btn { width: 44px; height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .tc-icon-copy-btn,
+  .tc-formula-delta,
   .tc-formula-reset,
   .tc-excerpt-note,
   .tc-excerpt-note::before,
+  .tc-excerpt-note-copy,
   .tc-pills-roving {
     animation: none !important;
     transition: none !important;
   }
-  .tc-icon-copy-btn:active:not(:disabled) { transform: none !important; }
-  .tc-formula-reset[data-closing="true"] { opacity: 0; }
+  .tc-icon-copy-btn:active:not(:disabled), .tc-excerpt-note-copy[data-hot-btn="true"]:active:not(:disabled) { transform: none !important; }
+  .tc-formula-reset[data-closing="true"], .tc-formula-delta[data-closing="true"] { opacity: 0; }
 }

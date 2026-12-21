@@ -258,7 +258,7 @@ export function LassoResultSurface({
                 <span className="forma-copy-icon lasso-save-icon" aria-hidden="true"><Bookmark size={14} strokeWidth={1.9} className="forma-copy-glyph" /><Check size={14} strokeWidth={2.2} className="forma-check-glyph" /></span>
               </button>
               <span className="lasso-actions-sep" aria-hidden="true" />
-              <button type="button" data-testid="lasso-surface-close" aria-label={closeLabel} title={closeLabel} onClick={onClose} className="lasso-icon-btn forma-press"><X size={14} strokeWidth={2} aria-hidden="true" /></button>
+              <button type="button" data-testid="lasso-surface-close" aria-label={closeLabel} title={closeLabel} onClick={onClose} className="lasso-icon-btn forma-close-x forma-press"><X size={14} strokeWidth={2} aria-hidden="true" /></button>
             </div>
           </header>
 

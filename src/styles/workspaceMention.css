@@ -140,7 +140,7 @@
 .fm-preview dd strong { color:var(--fg); font-weight:670; }
 @media(prefers-reduced-motion:no-preference) {
   .fm-preview { animation:fm-read-change 155ms var(--ease-morph); }
-  @keyframes fm-read-change { from { transform:translateY(-2px); opacity:.72; } }
+  @keyframes fm-read-change { from { transform:translate3d(0,-2px,0); opacity:.72; } }
 }
 .fc-mention-fact [data-testid="workspace-fact-problem"] {
   border-inline-start: 1px solid var(--line-strong);

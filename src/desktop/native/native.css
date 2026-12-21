@@ -206,6 +206,9 @@ html[data-shell="native"] .trait-slot[data-prewarm="true"] .trait-body { opacity
   transition: transform 160ms var(--ease-hover);
 }
 .ns-item svg { flex: none; color: var(--fg-muted); }
+.ns-theme-stack { position: relative; display: grid; place-items: center; width: 15px; height: 15px; flex: none; }
+.ns-theme-ico { grid-area: 1 / 1; display: grid; place-items: center; opacity: 0; transform: rotate(-35deg) scale(0.72); transition: transform 240ms var(--ease-morph), opacity 180ms var(--ease-tactile); }
+.ns-theme-ico[data-shown="true"] { opacity: 1; transform: none; }
 .ns-item:active { transform: scale(0.985); }
 .ns-item[data-minimized="true"] { color: var(--fg-muted); }
 .ns-item[data-active="true"] svg { color: var(--fg); }
@@ -254,18 +257,18 @@ html[data-shell="native"] .trait-slot[data-prewarm="true"] .trait-body { opacity
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 639px) {
   .ns-item { height: 44px; min-height: 44px; }
   .ns-roving { height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ns-root, .ns-pop, .ns-pop[data-closing="true"], .ns-curtain-brand, .ns-view { animation: none; }
+  .ns-root, .ns-pop, .ns-pop[data-closing="true"], .ns-curtain-brand, .ns-view { animation: none !important; }
   .ns-pop, .ns-pop[data-closing="true"] { will-change: auto; }
-  html[data-shell="native"] [data-testid="desktop-companion-layer"] { transition: none; }
-  .ns-curtain[data-revealing="true"] .ns-curtain-brand { transition: none; }
-  .ns-curtain.ns-return { transition: none; }
-  html[data-shell="native"] #forma-desktop-host[data-stage-leaving="true"] { transition: none; transform: none; }
-  .ns-handle, .ns-handle::after, .ns-item, .ns-roving, .ns-extra-wrap { transition: none; }
-  .ns-extra-wrap { transform: none; }
-  .ns-handle:hover, .ns-handle:active, .ns-item:active { transform: none; }
+  html[data-shell="native"] [data-testid="desktop-companion-layer"] { transition: none !important; }
+  .ns-curtain[data-revealing="true"] .ns-curtain-brand { transition: none !important; }
+  .ns-curtain.ns-return { transition: none !important; }
+  html[data-shell="native"] #forma-desktop-host[data-stage-leaving="true"] { transition: none !important; transform: none !important; }
+  .ns-handle, .ns-handle::after, .ns-item, .ns-theme-ico, .ns-roving, .ns-extra-wrap { transition: none !important; }
+  .ns-extra-wrap { transform: none !important; }
+  .ns-handle:hover, .ns-handle:active, .ns-item:active, .ns-theme-ico { transform: none !important; }
 }

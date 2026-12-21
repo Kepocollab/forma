@@ -88,7 +88,7 @@ export function LassoCaptureBar({
       </button>
       <button
         ref={closeRef} type="button" data-testid="lasso-bar-close"
-        aria-label={cancelLabel} title={cancelLabel} onClick={onCancel} className="lasso-bar-close forma-press"
+        aria-label={cancelLabel} title={cancelLabel} onClick={onCancel} className="lasso-bar-close forma-close-x forma-press"
       >
         <X size={14} strokeWidth={2} aria-hidden="true" />
       </button>

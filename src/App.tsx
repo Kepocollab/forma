@@ -106,12 +106,7 @@ export function App() {
     };
   }, [pushToast, ctx.lang]);
 
-  useEffect(() => {
-    if (connectOpen) {
-      setConnectMounted(true);
-      setToastNotice(null);
-    }
-  }, [connectOpen]);
+  useEffect(() => { if (connectOpen) { setConnectMounted(true); setToastNotice(null); } }, [connectOpen]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -126,13 +121,15 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.altKey && !event.metaKey && !event.ctrlKey && event.key.toLowerCase() === "t") {
-        event.preventDefault();
-        toggleTheme();
-      }
+      if (event.altKey && !event.metaKey && !event.ctrlKey && event.key.toLowerCase() === "t") { event.preventDefault(); toggleTheme(); }
+    };
+    const onThemeSync = (event: Event) => {
+      const next = (event as CustomEvent<{ theme?: unknown }>).detail?.theme;
+      if (next === "light" || next === "dark") setTheme(next);
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("forma:theme-sync", onThemeSync);
+    return () => { window.removeEventListener("keydown", onKeyDown); window.removeEventListener("forma:theme-sync", onThemeSync); };
   }, [toggleTheme]);
 
   const closeConnect = useCallback(() => setConnectOpen(false), []);

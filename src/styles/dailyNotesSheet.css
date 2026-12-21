@@ -76,3 +76,7 @@
 @container (max-width: 359px) {
   .wd-daily-sheet { grid-template-columns: 1fr; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .wd-daily-sheet, .wd-daily-sheet * { animation: none !important; transition: none !important; }
+}

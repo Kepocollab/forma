@@ -70,6 +70,8 @@ export function runThemeWave(nextTheme: "dark" | "light", applyReactState: () =>
 
   if (reduce) {
     cleanupWave(activeWave);
+    window.clearTimeout(desktopFadeTimer);
+    document.documentElement.removeAttribute("data-desktop-theme-fade");
     applyDomTheme(nextTheme);
     applyReactState();
     return;
@@ -117,6 +119,15 @@ export function runThemeWave(nextTheme: "dark" | "light", applyReactState: () =>
   el.style.height = `${baseSize}px`;
   el.style.background = `radial-gradient(circle, ${ink} 0%, ${ink} 72%, ${edge} 86%, ${mist} 100%)`;
   document.body.appendChild(el);
+  if (typeof el.animate !== "function") {
+    el.remove();
+    applyDomTheme(nextTheme);
+    flushSync(() => {
+      applyReactState();
+      window.dispatchEvent(new CustomEvent("forma:theme-sync", { detail: nextTheme }));
+    });
+    return;
+  }
 
   const anim = el.animate(
     [
@@ -140,7 +151,7 @@ export function runThemeWave(nextTheme: "dark" | "light", applyReactState: () =>
     });
   }, 245);
 
-  anim.finished.finally(() => {
+  anim.finished.catch(() => undefined).finally(() => {
     const wasCurrent = activeWave === wave;
     cleanupWave(wave);
     if (wasCurrent && nextTheme === "dark") {

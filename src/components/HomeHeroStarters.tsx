@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type JSX } from "react";
 import { Lasso, Link2, PenLine } from "lucide-react";
 import type { ContextLang } from "@/context/types";
+import { useChipStripFlip } from "@/components/context/chipTrayMotion";
 import { inkCssVar } from "@/components/creations/SavedFolderIcon";
 import { dispatchOpenCreation, useSavedCreations } from "@/storage/savedCreations";
 
@@ -121,6 +122,7 @@ export function HomeRecentCreations({ lang, disabled = false, hidden = false }: 
     return () => window.clearTimeout(timer);
   }, [hasItems, items]);
 
+  const recentFlipRef = useChipStripFlip(mounted.map((item) => item.id).join("|"));
   const fr = lang === "fr";
   const isInert = hidden || !open;
   return (
@@ -134,11 +136,12 @@ export function HomeRecentCreations({ lang, disabled = false, hidden = false }: 
             data-testid="forma-home-recent"
           >
             <span className="fm-recent-label">{fr ? "Récents" : "Recent"}</span>
-            <div className="fm-recent-list">
+            <div ref={recentFlipRef} className="fm-recent-list">
               {mounted.map((item) => (
                 <button
                   key={item.id}
                   type="button"
+                  data-flip-id={item.id}
                   className="fm-recent-pill"
                   data-testid="forma-recent-item"
                   style={{ "--recent-ink": inkCssVar(item.ink) } as CSSProperties}

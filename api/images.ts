@@ -1,11 +1,11 @@
-import { cleanQuery, commonsSearchUrl, parseCommonsImageSearch } from "../src/engine/webImageSearch.js";
+import { cleanQuery, commonsSearchUrl, parseCommonsImageSearch } from "../src/engine/webImageSearchPure.js";
 
 /**
  * Keyless public photo search for MediaBoard (Vercel Web Standard function).
- * Only the short sanitized query leaves Forma; every returned URL is an
+ * Only the short sanitized query leaves TRAIT; every returned URL is an
  * https://upload.wikimedia.org/ asset and non-bitmaps are dropped.
  */
-const USER_AGENT = "FormaAtelier/1.0 (https://forma.app)";
+const USER_AGENT = "TRAITAtelier/1.0";
 const TIMEOUT_MS = 8000;
 const MAX_LIMIT = 8;
 

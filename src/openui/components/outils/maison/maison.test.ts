@@ -268,7 +268,7 @@ describe("Maison Renderer & cross-tool shared entities", () => {
     expect(css).toMatch(/@media \(hover: none\)[^{]*\{\s*\.cl-b\s*\{[^}]*opacity:\s*1/);
     expect(css).toMatch(/\.cl-body\s*\{[^}]*padding-bottom:\s*14px;[^}]*scroll-padding-bottom:\s*14px/);
     expect(css).toMatch(/\.cl-foot\s*\{[^}]*min-height:\s*32px/);
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.cl-b\b[^}]*\{\s*transition:\s*none/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?:is\([^)]*\.cl\b[^)]*\)\s*\*[\s\S]*?animation:\s*none !important;\s*transition:\s*none !important;/);
   });
 
   it("keeps popover, keyboard-focus and form-validation contracts (Vague 2 audit)", () => {

@@ -3,10 +3,12 @@ import { useCallback, useRef } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { useFormaHost } from "@/openui/hostContext";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import "@/styles/outils-git.css";
 import "@/styles/outils-github.css";
 import { OutilFrame, SmoothHeight, anim, clamp, EASE } from "../cadre";
 import { LiquidTime } from "../temps/LiquidTime";
+import { GitErrorNotice, PresenceBlock, PresenceSlotX, rovingHostProps } from "../git/gitMotionParts";
 import { useGitToolState } from "../git/gitShared";
 import {
   extractOwnerRepoHint,
@@ -63,11 +65,16 @@ export const GitHubCiBench = defineComponent({
     const seedKey = `${repoProp}|${failingStep}|${lang}`;
 
     const repoHint = extractOwnerRepoHint(props.repo) ?? props.repo.trim();
-    const { data, repo, loading, refresh } = useLiveGitHubOverview(repoHint);
+    const { data, repo, loading, error, refresh } = useLiveGitHubOverview(repoHint);
 
     const fallback = useCallback((): CiState => ({ selectedIdx: 2 }), []);
     const [model, commit] = useGitToolState("gh-ci", seedKey, field, readOnly, isCiState, fallback, true);
+    const lastDemoRef = useRef("");
+    const lastSelUrlRef = useRef<string | null>(null);
+    const lastActionsUrlRef = useRef<string | null>(null);
+    const lastSelectedRef = useRef<CheckItem | null>(null);
     const diagRef = useRef<HTMLDivElement | null>(null);
+    const rowsRoving = useRovingHighlight(".gis-row");
 
     const isLive = Boolean(data);
     const displayRepo = isLive ? (repo || repoProp) : repoProp;
@@ -116,6 +123,13 @@ export const GitHubCiBench = defineComponent({
     }, []);
 
     const actionsUrl = safeGhUrl(data?.htmlUrl ? `${data.htmlUrl}/actions` : undefined);
+    const demoLabel = loading ? (fr ? "Chargement GitHub…" : "Loading GitHub…") : (fr ? "Démo" : "Demo");
+    if (!isLive) lastDemoRef.current = demoLabel;
+    if (selected) lastSelectedRef.current = selected;
+    if (selected?.url) lastSelUrlRef.current = selected.url;
+    if (actionsUrl) lastActionsUrlRef.current = actionsUrl;
+    const shownSel = selected ?? lastSelectedRef.current;
+    const isEmptyLive = isLive && items.length === 0;
 
     return (
       <OutilFrame
@@ -130,119 +144,103 @@ export const GitHubCiBench = defineComponent({
           <div className="gt-top">
             <div className="flex flex-col gap-0.5 min-w-0 flex-1">
               <h3 className="ttl truncate" data-ink="">{fr ? "Checks CI" : "CI Checks"} · {displayRepo}</h3>
-              {!isLive ? (
-                <span className="gtm-sub">
-                  {loading ? (fr ? "Chargement GitHub…" : "Loading GitHub…") : (fr ? "Démo" : "Demo")}
-                </span>
-              ) : null}
+              <PresenceBlock open={!isLive} innerClassName="pt-0.5">
+                <span className="gtm-sub">{!isLive ? demoLabel : lastDemoRef.current}</span>
+              </PresenceBlock>
             </div>
             <span className={`gt-badge num ${runN > 0 ? "is-warn" : allOk ? "is-ok" : failN > 0 ? "is-err" : ""}`} data-role="ciBadge">
               <LiquidTime text={badgeTxt} running={runN > 0} done={false} />
             </span>
           </div>
 
-          {isLive && items.length === 0 ? (
-            <div className="gcm-empty" data-sk="struct">
-              {fr ? "Aucun run GitHub Actions récent" : "No recent GitHub Actions runs"}
-            </div>
-          ) : (
-            <>
-              <div className="gci-box">
-                <svg className="gci-svg" viewBox="0 0 426 82" aria-label={fr ? "Étapes CI GitHub Actions" : "GitHub Actions CI stages"}>
-                  {svgItems.slice(0, -1).map((_, i) => {
-                    const x1 = (X_POS[i] ?? 48) + 20;
-                    const x2 = (X_POS[i + 1] ?? 158) - 20;
-                    const cur = svgItems[i]?.st ?? "wait";
-                    const nxt = svgItems[i + 1]?.st ?? "wait";
-                    const wireCls = nxt === "err" ? " is-err" : cur === "run" || nxt === "run" ? " is-run" : cur === "ok" && nxt !== "wait" ? " is-ok" : "";
-                    return <line key={i} className={`gci-wire${wireCls}`} x1={x1} y1="34" x2={x2} y2="34" data-sk="struct" />;
-                  })}
-                  {svgItems.map((s, i) => {
-                    const cx = X_POS[i] ?? 48;
-                    return (
-                      <g
-                        key={`${s.name}-${i}`}
-                        className="gci-st"
-                        data-no-drag=""
-                        tabIndex={0}
-                        role="button"
-                        aria-label={s.name}
-                        aria-pressed={selIdx === i}
-                        onClick={() => commit({ selectedIdx: i })}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            commit({ selectedIdx: i });
-                          }
-                        }}
-                      >
-                        <circle cx={cx} cy="34" r="24" fill="transparent" />
-                        <circle className={`gci-halo is-${s.st}${selIdx === i ? " is-sel" : ""}`} cx={cx} cy="34" r="18" aria-hidden="true" />
-                        <circle className={`gci-ring is-${s.st}${selIdx === i ? " is-sel" : ""}`} cx={cx} cy="34" r="18" data-sk="struct" />
-                        {s.st === "wait" ? (
-                          <circle cx={cx} cy="34" r="5" fill="none" stroke={colFor(s.st)} strokeWidth="2" pointerEvents="none" />
-                        ) : (
-                          <text className="gci-ico" x={cx} y="34" fill={colFor(s.st)}>{icoFor(s.st)}</text>
-                        )}
-                        <text className="gci-lbl" x={cx} y="69">{s.short}</text>
-                      </g>
-                    );
-                  })}
-                </svg>
+          <div className="flex flex-col">
+            <PresenceBlock open={isEmptyLive}>
+              <div className="gcm-empty" data-sk="struct">
+                {fr ? "Aucun run GitHub Actions récent" : "No recent GitHub Actions runs"}
               </div>
+            </PresenceBlock>
+            <PresenceBlock open={!isEmptyLive}>
+              <div className="flex flex-col">
+                <div className="gci-box">
+                  <svg className="gci-svg" viewBox="0 0 426 82" aria-label={fr ? "Étapes CI GitHub Actions" : "GitHub Actions CI stages"}>
+                    {svgItems.slice(0, -1).map((_, i) => {
+                      const x1 = (X_POS[i] ?? 48) + 20;
+                      const x2 = (X_POS[i + 1] ?? 158) - 20;
+                      const cur = svgItems[i]?.st ?? "wait";
+                      const nxt = svgItems[i + 1]?.st ?? "wait";
+                      const wireCls = nxt === "err" ? " is-err" : cur === "run" || nxt === "run" ? " is-run" : cur === "ok" && nxt !== "wait" ? " is-ok" : "";
+                      return <line key={i} className={`gci-wire${wireCls}`} x1={x1} y1="34" x2={x2} y2="34" data-sk="struct" />;
+                    })}
+                    {svgItems.map((s, i) => {
+                      const cx = X_POS[i] ?? 48;
+                      return (
+                        <g key={`${s.name}-${i}`} className="gci-st" data-no-drag="" tabIndex={0} role="button" aria-label={s.name} aria-pressed={selIdx === i}
+                          onClick={() => commit({ selectedIdx: i })}
+                          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); commit({ selectedIdx: i }); } }}>
+                          <circle cx={cx} cy="34" r="24" fill="transparent" />
+                          <circle className={`gci-halo is-${s.st}${selIdx === i ? " is-sel" : ""}`} cx={cx} cy="34" r="18" aria-hidden="true" />
+                          <circle className={`gci-ring is-${s.st}${selIdx === i ? " is-sel" : ""}`} cx={cx} cy="34" r="18" data-sk="struct" />
+                          {s.st === "wait"
+                            ? <circle cx={cx} cy="34" r="5" fill="none" stroke={colFor(s.st)} strokeWidth="2" pointerEvents="none" />
+                            : <text className="gci-ico" x={cx} y="34" fill={colFor(s.st)}>{icoFor(s.st)}</text>}
+                          <text className="gci-lbl" x={cx} y="69">{s.short}</text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
 
-              {selected ? (
-                <SmoothHeight swapKey={`${selIdx}-${selected.st}`}>
-                  <div ref={diagRef} className={`gci-diag${selected.st === "ok" ? " is-ok" : selected.st === "err" ? "" : " is-wait"}`} data-ink="">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="gci-dhead truncate">{selected.name}</span>
-                      {selected.url ? (
-                        <a href={selected.url} target="_blank" rel="noopener noreferrer" className="chip no-underline">
-                          Logs ↗
-                        </a>
-                      ) : null}
-                    </div>
-                    <span className="gci-dbody">{selected.detail}</span>
-                  </div>
-                </SmoothHeight>
-              ) : null}
+                <PresenceBlock open={Boolean(selected)} innerClassName="pt-3">
+                  {shownSel ? (
+                    <SmoothHeight swapKey={`${selIdx}-${shownSel.st}`}>
+                      <div ref={diagRef} className={`gci-diag${shownSel.st === "ok" ? " is-ok" : shownSel.st === "err" ? "" : " is-wait"}`} data-ink="">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="gci-dhead truncate">{shownSel.name}</span>
+                          <PresenceSlotX open={Boolean(shownSel.url)}>
+                            <a href={shownSel.url ?? lastSelUrlRef.current ?? "#"} target="_blank" rel="noopener noreferrer" className="chip no-underline">Logs ↗</a>
+                          </PresenceSlotX>
+                        </div>
+                        <span className="gci-dbody">{shownSel.detail}</span>
+                      </div>
+                    </SmoothHeight>
+                  ) : null}
+                </PresenceBlock>
 
-              {isLive && items.length > 0 ? (
-                <div className="gis-list max-h-[140px] overflow-y-auto" data-ink="">
-                  {items.slice(0, 8).map((c, i) => (
-                    <div key={`${c.name}-${i}`} className="gis-row">
-                      <div className="gis-main" style={{ gridTemplateColumns: "minmax(0, 1fr) auto" }}>
-                        <button type="button" className="gis-btn truncate" onClick={() => commit({ selectedIdx: i })}>
-                          <span className="mr-1.5 font-bold" style={{ color: colFor(c.st) }}>{icoFor(c.st)}</span>
-                          <span>{c.name}</span>
-                        </button>
-                        <div className="flex items-center gap-1.5">
-                          <span className={`gt-badge${c.st === "ok" ? " is-ok" : c.st === "err" ? " is-err" : c.st === "run" ? " is-warn" : ""}`}>
-                            {c.statusLabel}
-                          </span>
-                          {c.url ? (
-                            <a href={c.url} target="_blank" rel="noopener noreferrer" className="chip no-underline" aria-label={`Logs ${c.name}`}>
-                              Logs ↗
-                            </a>
-                          ) : null}
+                <PresenceBlock open={isLive && items.length > 0} innerClassName="pt-3">
+                  <div className="gis-list forma-roving-host max-h-[140px] overflow-y-auto" data-ink="" {...rovingHostProps(rowsRoving)}>
+                    <RovingPill style={rowsRoving.pillStyle} />
+                    {items.slice(0, 8).map((c, i) => (
+                      <div key={`${c.name}-${i}`} className="gis-row" data-active={selIdx === i ? "true" : undefined}>
+                        <div className="gis-main">
+                          <button type="button" className="gis-btn truncate" aria-pressed={selIdx === i} onClick={() => commit({ selectedIdx: i })}>
+                            <span className="mr-1.5 font-bold" style={{ color: colFor(c.st) }}>{icoFor(c.st)}</span>
+                            <span className="truncate">{c.name}</span>
+                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <span className={`gt-badge${c.st === "ok" ? " is-ok" : c.st === "err" ? " is-err" : c.st === "run" ? " is-warn" : ""}`}>{c.statusLabel}</span>
+                            {c.url ? (
+                              <a href={c.url} target="_blank" rel="noopener noreferrer" className="chip no-underline" aria-label={`Logs ${c.name}`}>Logs ↗</a>
+                            ) : null}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-            </>
-          )}
+                    ))}
+                  </div>
+                </PresenceBlock>
+              </div>
+            </PresenceBlock>
+            <GitErrorNotice error={error} />
+          </div>
 
           <div className="gci-foot">
-            <button type="button" className="chip" disabled={loading} onClick={refresh}>
+            <button type="button" className="chip" disabled={loading} aria-busy={loading} onClick={refresh}>
               {loading ? (fr ? "Actualisation…" : "Refreshing…") : (fr ? "Actualiser" : "Refresh")}
             </button>
-            {actionsUrl ? (
-              <a href={actionsUrl} target="_blank" rel="noopener noreferrer" className="btn-primary no-underline">
+            <PresenceSlotX open={Boolean(actionsUrl)}>
+              <a href={actionsUrl ?? lastActionsUrlRef.current ?? "#"} target="_blank" rel="noopener noreferrer" className="btn-primary no-underline">
                 {fr ? "Voir sur GitHub ↗" : "View on GitHub ↗"}
               </a>
-            ) : null}
+            </PresenceSlotX>
           </div>
         </div>
       </OutilFrame>

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
 import { subscribeTraitOutfit } from "@/components/companion/trait/accessories/traitOutfitStore";
 import { AVATAR_ZOOM_EVENT, readZoom } from "@/components/companion/trait/avatarZoom";
+import { isNativeOverlay } from "@/components/companion/trait/traitBounds";
 import { traitActorOf, type TraitSendActor } from "@/components/companion/trait/traitSendActor";
 import { LiquidSkin } from "./liquidSkin";
 import { syncSkinGeometry, type LinkDomRefs, type SkinEntry } from "./linkDom";
@@ -103,15 +104,15 @@ export function useLinkTracking({
     if (isTraitDragging()) return;
     const cur = skin.current, a = getActor();
     if (!cur || !a) return;
-    const zoom = readZoom(), hasHost = cur.el !== null;
+    const zoom = readZoom(), hasWebTaskbar = cur.el !== null && !isNativeOverlay();
     const vw = window.innerWidth, vh = window.innerHeight;
     const explicitMax = cur.el ? cur.el.dataset.maximized === "true" : isRealTopFlushWindow(linkWindowById(cur.id), cur.base, vh);
     const baseSize = a.refreshSlotRect().width || 56;
-    const span = computeVisiblePerchSpan(cur.base, vw, vh, zoom, hasHost, explicitMax, undefined, baseSize);
+    const span = computeVisiblePerchSpan(cur.base, vw, vh, zoom, hasWebTaskbar, explicitMax, undefined, baseSize);
     if (span.usable) cur.s.syncVisibleX(span.minLocalX, span.maxLocalX);
     const p = cur.s.perch();
-    const rawPy = computePerchY(cur.base.y, p.y, hasHost, explicitMax, zoom, undefined, baseSize);
-    const { x: px, y: py } = clampPerchToViewport(cur.base.x + p.x, rawPy, vw, vh, zoom, hasHost, undefined, baseSize);
+    const rawPy = computePerchY(cur.base.y, p.y, hasWebTaskbar, explicitMax, zoom, undefined, baseSize);
+    const { x: px, y: py } = clampPerchToViewport(cur.base.x + p.x, rawPy, vw, vh, zoom, hasWebTaskbar, undefined, baseSize);
     if (snapToViewport) {
       const lift = baseSize * 0.46 * zoom;
       a.snapTo(px, py - lift);
@@ -185,8 +186,9 @@ export function useLinkTracking({
       if (cur && phaseRef.current === "linked") {
         const baseSize = document.querySelector<HTMLElement>(SLOT)?.clientWidth || 56;
         const explicitMax = cur.el ? cur.el.dataset.maximized === "true" : isRealTopFlushWindow(w, cur.base, window.innerHeight);
+        const hasWebTaskbar = cur.el !== null && !isNativeOverlay();
         const span = computeVisiblePerchSpan(
-          cur.base, window.innerWidth, window.innerHeight, readZoom(), cur.el !== null, explicitMax, undefined, baseSize,
+          cur.base, window.innerWidth, window.innerHeight, readZoom(), hasWebTaskbar, explicitMax, undefined, baseSize,
         );
         if (!span.usable) {
           if (!offscreenTimer) {

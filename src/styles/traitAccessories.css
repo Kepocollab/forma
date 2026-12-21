@@ -110,7 +110,7 @@
 @keyframes acc-halo { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-3px); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .trait-stage .acc-group, .trait-stage .acc-group *, .draw-nib-ring {
+  .trait-stage .acc-group, .trait-stage .acc-group *, .trait-stage .da-fedora-tip, .trait-stage .da-mask-flip, .draw-nib, .draw-nib-ring {
     animation: none !important; transition: none !important;
   }
 }

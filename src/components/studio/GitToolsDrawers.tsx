@@ -1,19 +1,20 @@
 import { ExternalLink, FolderPlus, Loader2, Lock, RotateCw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import { LiquidTime } from "@/openui/components/outils/temps/LiquidTime";
 import { GitHubIcon } from "./GitBrandIcons";
 import { GridRevealRow } from "./GridRevealRow";
 import type { GitHubConnectionStatus, GitHubUserRepo } from "@/engine/gitBridgeClient";
 import type { LocalGitRepo } from "@/engine/gitDiscoveryClient";
 
-const SOFT = "forma-press forma-focus-glow inline-flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[12px] font-medium text-[var(--fg)] transition-colors duration-150 hover:bg-[var(--surface-hover)] disabled:opacity-40";
-const PRIMARY = "forma-press forma-focus-glow inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-[12px] font-medium text-[var(--accent-fg)] transition-opacity duration-150 disabled:cursor-not-allowed disabled:opacity-40";
+const SOFT = "forma-press forma-focus-glow inline-flex h-7 max-sm:min-h-11 [@media(pointer:coarse)]:min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[12px] font-medium text-[var(--fg)] transition-colors duration-150 hover:bg-[var(--surface-hover)] disabled:opacity-40";
+const PRIMARY = "forma-press forma-focus-glow inline-flex h-8 max-sm:min-h-11 [@media(pointer:coarse)]:min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-[12px] font-medium text-[var(--accent-fg)] transition-opacity duration-150 disabled:cursor-not-allowed disabled:opacity-40";
 const PANEL = "gt-anim-panel mx-1.5 mt-2 mb-2.5 flex flex-col rounded-[12px] border border-[var(--line)] bg-[var(--surface-alt)] p-3";
-const ROW = "forma-field-flat flex h-8 min-w-0 flex-1 items-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 transition-colors duration-150";
-const INPUT = "w-full min-w-0 border-0 bg-transparent text-[12.5px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]";
+const ROW = "forma-field-flat flex h-8 max-sm:min-h-11 [@media(pointer:coarse)]:min-h-11 min-w-0 flex-1 items-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 transition-colors duration-150";
+const INPUT = "w-full min-w-0 border-0 bg-transparent text-[12.5px] max-sm:text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]";
 const NOTE = "min-w-0 text-[12px] leading-snug text-[var(--fg-muted)]";
-const REPO_ROW = "gt-repo-row forma-focus-glow flex min-h-[34px] items-center justify-between gap-3 rounded-[8px] px-2.5 text-left text-[12.5px] text-[var(--fg)]";
+const REPO_ROW = "gt-repo-row forma-focus-glow flex min-h-[34px] max-sm:min-h-11 [@media(pointer:coarse)]:min-h-11 items-center justify-between gap-3 rounded-[8px] px-2.5 text-left text-[12.5px] text-[var(--fg)]";
 
 function RovingGroup({
   active, selector, className, role, ariaLabel, children,
@@ -101,7 +102,7 @@ export function GitHubDrawer({
                       {repo.isPrivate && <Lock size={12} strokeWidth={1.9} className="shrink-0 text-[var(--fg-muted)]" aria-hidden="true" />}
                       <span className="truncate">{repo.fullName}</span>
                     </span>
-                    <span className="num shrink-0 text-[12px] text-[var(--fg-muted)]">★ {repo.stars}</span>
+                    <span className="num shrink-0 text-[12px] text-[var(--fg-muted)]">★ <LiquidValue text={String(repo.stars)} /></span>
                   </button>
                 ))}
               </RovingGroup>
@@ -145,7 +146,7 @@ export function GitHubDrawer({
               <span>{fr ? "Essayer avec des données démo" : "Try with demo data"}</span>
             </button>
             <button type="button" data-testid="github-oneclick-connect" disabled={!active || busy} onClick={onOneClickConnect} className={`${SOFT} h-8 w-full gap-1.5`}>
-              {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <GitHubIcon size={15} />}
+              {busy ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <GitHubIcon size={15} />}
               <span>{busy ? (fr ? "Connexion…" : "Connecting…") : (fr ? "Se connecter avec GitHub" : "Sign in with GitHub")}</span>
             </button>
             <div className="flex flex-col">
@@ -209,22 +210,24 @@ export function GitLocalDrawer({
   return (
     <div className={PANEL} data-testid={active ? "git-tools-git-panel" : undefined}>
       {unavailable ? (
-        connected ? (
-          <div className="flex flex-col gap-2.5">
-            <button type="button" disabled={!active} onClick={(e) => onOpenDemoGit(e.currentTarget)} className={`${REPO_ROW} gt-repo-selected w-full font-medium`}>
-              <span className="truncate">portfolio-site</span>
-              <span className="gt-git-branch shrink-0">main · 2</span>
+        <div key={connected ? "demo" : "cta"} className="gt-view-swap flex flex-col gap-2.5">
+          {connected ? (
+            <>
+              <button type="button" disabled={!active} onClick={(e) => onOpenDemoGit(e.currentTarget)} className={`${REPO_ROW} gt-repo-selected w-full font-medium`}>
+                <span className="truncate">portfolio-site</span>
+                <span className="gt-git-branch shrink-0">main · 2</span>
+              </button>
+              <RovingGroup active={active} selector=".gt-action-btn:not(:disabled)" className="gt-git-actions">
+                <button type="button" data-testid="git-demo-open" disabled={!active} onClick={(e) => onOpenDemoGit(e.currentTarget)} className="gt-action-btn forma-focus-glow">{fr ? "Ouvrir Commit Box" : "Open Commit Box"}</button>
+                <button type="button" disabled={!active} onClick={onDisconnect} className="gt-action-btn forma-focus-glow">{fr ? "Quitter" : "Exit"}</button>
+              </RovingGroup>
+            </>
+          ) : (
+            <button type="button" data-testid="git-demo-btn" disabled={!active} onClick={(e) => onTryDemo(e.currentTarget)} className={`${PRIMARY} w-full`}>
+              <span>{fr ? "Essayer avec des données démo" : "Try with demo data"}</span>
             </button>
-            <RovingGroup active={active} selector=".gt-action-btn:not(:disabled)" className="gt-git-actions">
-              <button type="button" data-testid="git-demo-open" disabled={!active} onClick={(e) => onOpenDemoGit(e.currentTarget)} className="gt-action-btn forma-focus-glow">{fr ? "Ouvrir Commit Box" : "Open Commit Box"}</button>
-              <button type="button" disabled={!active} onClick={onDisconnect} className="gt-action-btn forma-focus-glow">{fr ? "Quitter" : "Exit"}</button>
-            </RovingGroup>
-          </div>
-        ) : (
-          <button type="button" data-testid="git-demo-btn" disabled={!active} onClick={(e) => onTryDemo(e.currentTarget)} className={`${PRIMARY} w-full`}>
-            <span>{fr ? "Essayer avec des données démo" : "Try with demo data"}</span>
-          </button>
-        )
+          )}
+        </div>
       ) : (
         <>
           <div className="flex flex-col gap-2.5">
@@ -274,7 +277,7 @@ export function GitLocalDrawer({
               <span>{adding ? (fr ? "Annuler" : "Cancel") : (fr ? "Autre dossier" : "Other folder")}</span>
             </button>
             <button type="button" data-testid="git-refresh-repos" disabled={!active || loading} onClick={onRefresh} className="gt-action-btn forma-focus-glow">
-              <RotateCw size={12} strokeWidth={2} className={loading ? "animate-spin" : undefined} aria-hidden="true" />
+              <RotateCw size={12} strokeWidth={2} className={loading ? "animate-spin motion-reduce:animate-none" : undefined} aria-hidden="true" />
               <span>{fr ? "Actualiser" : "Refresh"}</span>
             </button>
           </RovingGroup>

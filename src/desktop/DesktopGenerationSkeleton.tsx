@@ -101,7 +101,9 @@ export function DesktopGenerationSkeleton({
       ref={cardRef}
       className="dg-skeleton pointer-events-auto"
       data-testid="desktop-generation-skeleton"
+      data-native-hit={active ? "" : undefined}
       data-closing={!active ? "true" : undefined}
+      inert={!active || undefined}
       role="status"
       aria-live="polite"
       aria-label={steps[stepIdx]}

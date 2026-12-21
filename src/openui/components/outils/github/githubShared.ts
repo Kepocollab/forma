@@ -255,7 +255,7 @@ export function buildDefaultIssues(rawItems: readonly string[], lang: GitLang): 
   if (rawItems.length > 0) {
     return rawItems.slice(0, 8).map((raw, i) => {
       const [title, repo] = raw.split("|").map((s) => s.trim());
-      return { id: `i-custom-${i}`, num: 25 + i, title: title || raw, repo: repo || "portfolio-site", urgent: i === 0, done: false, note: fr ? "Exemple de démonstration · lecture seule." : "Read-only demo sample." };
+      return { id: `i-custom-${i}`, num: 25 + i, title: title || raw, repo: repo || "portfolio-site", urgent: i === 0, done: false, note: fr ? "Exemple de démonstration." : "Demo sample." };
     });
   }
   return [

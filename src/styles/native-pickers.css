@@ -53,6 +53,23 @@
 .forma-footer-swap {
   animation: forma-footer-in 200ms var(--ease-morph) backwards;
 }
+.forma-mode-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.forma-mode-glyph-idle,
+.forma-mode-glyph-done {
+  grid-area: 1 / 1;
+  transition: transform 200ms var(--ease-morph), opacity 160ms var(--ease-morph);
+}
+.forma-mode-glyph-idle { opacity: 1; transform: scale(1); }
+.forma-mode-glyph-done { opacity: 0; transform: scale(0.55); }
+[data-pulse="true"] .forma-mode-glyph-idle { opacity: 0; transform: scale(0.55); }
+[data-pulse="true"] .forma-mode-glyph-done { opacity: 1; transform: scale(1); }
 @keyframes forma-footer-in {
   from { opacity: 0; transform: translate3d(0, 3px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
@@ -61,7 +78,9 @@
 @media (prefers-reduced-motion: reduce) {
   .forma-copy-icon .forma-copy-glyph,
   .forma-copy-icon .forma-check-glyph,
+  .forma-mode-glyph-idle,
+  .forma-mode-glyph-done,
   .forma-label-swap-idle,
-  .forma-label-swap-active { transition: none; }
-  .forma-footer-swap { animation: none; }
+  .forma-label-swap-active { transition: none !important; }
+  .forma-footer-swap { animation: none !important; }
 }

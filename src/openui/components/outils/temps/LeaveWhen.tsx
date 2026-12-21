@@ -69,6 +69,7 @@ export const LeaveWhen = defineComponent({
     const rootRef = useRef<HTMLDivElement | null>(null);
     const holeRef = useRef<HTMLSpanElement | null>(null);
     const inRef = useRef<HTMLDivElement | null>(null);
+    const origEventRef = useRef(ticket.event);
 
     const selection = useOutilSelection(["stub"]);
     const clearSelection = selection.clearSelection;
@@ -168,9 +169,11 @@ export const LeaveWhen = defineComponent({
               <input
                 className="ttl tk-name" data-ink="" maxLength={22} value={ticket.event}
                 aria-label={fr ? "Rendez-vous" : "Appointment"}
+                onFocus={() => { origEventRef.current = ticket.event; }}
                 onChange={(e) => commit({ ...ticket, event: e.target.value })}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); }
+                  if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+                  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); commit({ ...ticket, event: origEventRef.current }); e.currentTarget.blur(); }
                 }}
                 onBlur={() => { if (!ticket.event.trim()) commit({ ...ticket, event: fr ? "Dentiste" : "Dentist" }); }}
               />

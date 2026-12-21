@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, Search } from "lucide-react";
+import { usePanelPresence } from "@/components/studio/Popup";
 import { action, defineComponent, reactive, useFormName, useStateField, useTriggerAction } from "@openuidev/react-lang";
 import { z } from "zod";
 import { useFormaHost } from "../../hostContext";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import type { ActionValue } from "../../types";
-import { columnTemplate, compareCells, detectNumericColumns, type SortState, type TableRowEntry } from "./dataTableHelpers";
+import { columnTemplate, compareCells, detectNumericColumns, tableMinWidth, type SortState, type TableRowEntry } from "./dataTableHelpers";
 import { LiquidValue, useListFlip } from "./interactiveMotion";
 
 interface DataTableState {
@@ -122,7 +123,10 @@ export const DataTable = defineComponent({
       () => (Array.isArray(props.columns) ? props.columns : []).filter((c): c is string => typeof c === "string"),
       [props.columns],
     );
-    const template = useMemo(() => columnTemplate(Math.max(columns.length, 1)), [columns.length]);
+    const colCount = Math.max(columns.length, 1);
+    const template = useMemo(() => columnTemplate(colCount), [colCount]);
+    const minWidth = tableMinWidth(colCount);
+    const rowGroupStyle = minWidth !== undefined ? { minWidth: `${minWidth}px` } : undefined;
     const numericCols = useMemo(() => detectNumericColumns(columns, entries), [columns, entries]);
 
     const registerRow = useCallback((entry: TableRowEntry) => {
@@ -187,27 +191,34 @@ export const DataTable = defineComponent({
     const shownCount = visibleIds ? visibleIds.size : entries.length;
     const isEmpty = shownCount === 0 && entries.length > 0;
     const showFilterCount = trimmedQuery.length > 0;
+    const filterPresent = usePanelPresence(showFilter, 220);
+    const countPresent = usePanelPresence(showFilterCount, 180);
     const countLabel = `${shownCount}/${entries.length}`;
+    const lastCountRef = useRef(countLabel);
+    if (showFilterCount) lastCountRef.current = countLabel;
+    const shownCountLabel = showFilterCount ? countLabel : lastCountRef.current;
 
     return (
       <section {...bind} {...patchAttrs(isPatched, pulseKey)} aria-label={props.title} data-testid="forma-data-table" className={`forma-reveal flex flex-col gap-2 ${patchClass(isPatched, pulseKey)}`}>
         <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
           <div className="flex min-w-0 items-baseline gap-2">
             <h3 className="truncate font-[family-name:var(--font-display)] text-[14px] font-semibold tracking-[-0.015em] text-[var(--fg)]">{props.title}</h3>
-            {showFilterCount ? (
-              <span className="shrink-0 text-[12px] font-medium tabular-nums text-[var(--fg-muted)]">
-                <LiquidValue text={countLabel} />
+            {countPresent ? (
+              <span
+                aria-hidden={!showFilterCount || undefined}
+                className={`shrink-0 text-[12px] font-medium tabular-nums text-[var(--fg-muted)] transition-[opacity,transform] duration-[180ms] ease-[var(--ease-tactile)] motion-reduce:transition-none ${showFilterCount ? "opacity-100 scale-100" : "opacity-0 scale-95"}`}
+              >
+                <LiquidValue text={shownCountLabel} />
               </span>
             ) : null}
           </div>
-          <div
-            data-open={showFilter ? "true" : "false"}
-            aria-hidden={!showFilter || undefined}
-            inert={!showFilter || undefined}
-            style={{ gridTemplateColumns: showFilter ? "1fr" : "0fr" }}
-            className={`grid shrink-0 transition-[grid-template-columns,opacity,transform] duration-[260ms] ease-[var(--ease-morph)] motion-reduce:transition-none ${showFilter ? "opacity-100 translate-x-0" : "pointer-events-none opacity-0 translate-x-1"}`}
-          >
-            <div className="min-w-0 overflow-hidden">
+          {filterPresent ? (
+            <div
+              data-open={showFilter ? "true" : "false"}
+              aria-hidden={!showFilter || undefined}
+              inert={!showFilter || undefined}
+              className={`shrink-0 transition-[opacity,transform] duration-[220ms] ease-[var(--ease-morph)] motion-reduce:transition-none ${showFilter ? "opacity-100 translate-x-0 scale-100" : "pointer-events-none opacity-0 translate-x-1 scale-95"}`}
+            >
               <label className="relative flex items-center">
                 <Search size={12} aria-hidden="true" className="pointer-events-none absolute left-2.5 text-[var(--fg-muted)]" />
                 <input
@@ -217,25 +228,27 @@ export const DataTable = defineComponent({
                   onChange={(event) => setQuery(event.currentTarget.value)}
                   placeholder={fr ? "Filtrer…" : "Filter…"}
                   aria-label={fr ? `Filtrer ${props.title}` : `Filter ${props.title}`}
-                  className="forma-field-flat min-h-8 w-36 rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] pl-7 pr-2.5 text-[12px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] [@media(pointer:coarse)]:min-h-11"
+                  className="forma-field-flat min-h-8 max-[639px]:min-h-11 w-36 rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] pl-7 pr-2.5 text-[12px] max-sm:text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] [@media(pointer:coarse)]:min-h-11"
                 />
               </label>
             </div>
-          </div>
+          ) : null}
         </div>
         <div role="grid" aria-label={props.title} className="overflow-x-auto rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
-          <div role="rowgroup" className="min-w-[20rem]">
+          <div role="rowgroup" style={rowGroupStyle} className="w-full min-w-full">
             <div role="row" style={{ gridTemplateColumns: template }} className="grid border-b border-[color:var(--line)] bg-[var(--surface-alt)]">
               {columns.map((col, idx) => {
                 const active = sort?.col === idx;
                 const numeric = numericCols[idx] === true;
-                const arrow = active ? (
-                  <ArrowUp size={11} aria-hidden="true" className={`shrink-0 transition-transform duration-200 motion-reduce:transition-none ${sort.dir === "desc" ? "rotate-180" : ""}`} />
-                ) : null;
+                const arrow = (
+                  <ArrowUp size={11} aria-hidden="true" className={`shrink-0 overflow-hidden transition-[width,transform,opacity] duration-200 ease-[var(--ease-morph)] motion-reduce:transition-none ${active ? (sort.dir === "desc" ? "w-[11px] opacity-100 scale-100 rotate-180" : "w-[11px] opacity-100 scale-100 rotate-0") : "w-0 opacity-0 scale-75"}`} />
+                );
                 return (
                   <div key={`${col}-${idx}`} role="columnheader" aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"} className="min-w-0">
                     <button type="button" onClick={() => cycleSort(idx)}
-                      className={`forma-press forma-focus-glow inline-flex min-h-9 w-full cursor-pointer items-center gap-1 py-2 text-[12px] font-semibold tracking-[-0.01em] transition-colors duration-150 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11 ${
+                      className={`forma-press forma-focus-glow inline-flex min-h-9 max-[639px]:min-h-11 w-full cursor-pointer items-center py-2 text-[12px] font-semibold tracking-[-0.01em] transition-colors duration-150 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11 ${
+                        active ? "gap-1" : "gap-0"
+                      } ${
                         idx === 0 ? "pl-3.5 pr-2.5 text-left" : numeric ? "justify-end px-2.5 text-right" : "px-2.5 text-left"
                       } ${active ? "text-[var(--fg)]" : "text-[var(--fg-muted)] [@media(hover:hover)]:hover:text-[var(--fg)]"}`}>
                       {numeric ? arrow : null}
@@ -248,7 +261,7 @@ export const DataTable = defineComponent({
             </div>
           </div>
           <DataTableContext.Provider value={value}>
-            <div ref={bodyRef} role="rowgroup" className="-mb-px flex min-w-[20rem] flex-col">
+            <div ref={bodyRef} role="rowgroup" style={rowGroupStyle} className="-mb-px flex w-full min-w-full flex-col">
               {renderNode(props.rows ?? [])}
               <div
                 data-open={isEmpty ? "true" : "false"}

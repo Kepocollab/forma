@@ -5,7 +5,7 @@ import type { NotebookPaper } from "@/engine/notebookIntent";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { FormaHostContext } from "@/openui/hostContext";
 import { CheckGlyph } from "@/openui/components/interactive/CheckGlyph";
-import { LiquidTime } from "@/openui/components/outils/temps/LiquidTime";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import { NotebookDrawStage } from "./NotebookDrawStage";
 import { hydrateNotebookState, nextRowId, runHingedPageTurn, serializeNotebookState, type NotebookRow, type NotebookState } from "./notebookModel";
 import { NotebookPaperPopup, NotebookSpine } from "./NotebookPaperPopup";
@@ -60,7 +60,9 @@ export const NotebookBoard = defineComponent({
     const underShadowRef = useRef<HTMLDivElement | null>(null);
     const freeRef = useRef<HTMLTextAreaElement | null>(null);
     const wiresRef = useRef<(HTMLDivElement | null)[]>([]);
+    const focusTimerRef = useRef<number | null>(null);
     const footRoving = useRovingHighlight(".nb-mini-btn");
+    useEffect(() => () => { if (focusTimerRef.current !== null) window.clearTimeout(focusTimerRef.current); }, []);
 
     const closeNotebook = () => {
       if (closingRef.current) return;
@@ -119,14 +121,17 @@ export const NotebookBoard = defineComponent({
       const idx = afterId ? page.rows.findIndex((r) => r.id === afterId) : -1;
       setInkRowId(id);
       updatePage({ rows: idx >= 0 ? [...page.rows.slice(0, idx + 1), row, ...page.rows.slice(idx + 1)] : [...page.rows, row] });
-      window.setTimeout(() => { bodyRef.current?.querySelector<HTMLInputElement>(`[data-row-id="${id}"]`)?.focus(); if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight; }, 16);
+      if (focusTimerRef.current !== null) window.clearTimeout(focusTimerRef.current);
+      focusTimerRef.current = window.setTimeout(() => { focusTimerRef.current = null; bodyRef.current?.querySelector<HTMLInputElement>(`[data-row-id="${id}"]`)?.focus(); if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight; }, 16);
     };
     const removeRow = (id: string) => {
       const idx = page.rows.findIndex((r) => r.id === id);
       if (idx < 0) return;
       const rows = page.rows.filter((r) => r.id !== id), focusTarget = rows[Math.max(0, idx - 1)]?.id ?? null;
       updatePage({ rows });
-      window.setTimeout(() => {
+      if (focusTimerRef.current !== null) window.clearTimeout(focusTimerRef.current);
+      focusTimerRef.current = window.setTimeout(() => {
+        focusTimerRef.current = null;
         const el = focusTarget ? bodyRef.current?.querySelector<HTMLInputElement>(`[data-row-id="${focusTarget}"]`) : null;
         if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } else { freeRef.current?.focus(); }
       }, 16);
@@ -221,7 +226,7 @@ export const NotebookBoard = defineComponent({
                     </div>
                     <div className="nb-page-nav">
                       {nb.activeIdx > 0 && <button type="button" className="nb-mini-btn" aria-label={fr ? "Page précédente" : "Previous page"} onClick={() => switchPage(nb.activeIdx - 1, -1)}>‹</button>}
-                      <span className="nb-page-count"><LiquidTime text={`Page ${nb.activeIdx + 1}/${nb.pages.length}`} running={false} done={false} /></span>
+                      <span className="nb-page-count"><LiquidValue text={`Page ${nb.activeIdx + 1}/${nb.pages.length}`} /></span>
                       <button type="button" className="nb-mini-btn"
                         aria-label={nb.activeIdx < nb.pages.length - 1 ? (fr ? "Page suivante" : "Next page") : (fr ? "Nouvelle page" : "New page")}
                         onClick={() => (nb.activeIdx < nb.pages.length - 1 ? switchPage(nb.activeIdx + 1, 1) : addPage())}>

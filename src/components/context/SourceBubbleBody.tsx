@@ -28,7 +28,7 @@ function htmlDocument(raw: string): string {
   if (TAG_RE.test(raw)) return raw;
   const text = raw.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-    + '<style>body{margin:0;padding:22px;font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1c1a17;background:#fff}'
+    + '<style>body{margin:0;padding:22px;font:15px/1.6 system-ui,-apple-system,sans-serif;color:#1c1a17;background:#fff}'
     + 'article{max-width:68ch;margin:0 auto;white-space:pre-wrap}</style></head><body><article>' + text + '</article></body></html>';
 }
 function prettyJson(raw: string): string {
@@ -176,7 +176,7 @@ function SvgPreview({ source, rawSvg, lang, view, onViewChange }: {
       {hasRaw ? <PreviewToggle view={view} lang={lang} onChange={onViewChange} /> : null}
       <div key={hasRaw ? view : "img"} className="forma-tab-enter">
         {hasRaw && view === "code" ? <CodeBlock text={rawSvg} /> : src ? (
-          <img src={src} alt={source.title} className="fcb-image" draggable={false} />
+          <img src={src} alt={source.title} className="fcb-image forma-img-reveal" draggable={false} />
         ) : <p className="fcb-note forma-tab-enter">{fr ? "Aperçu SVG indisponible." : "No SVG preview available."}</p>}
       </div>
     </div>
@@ -222,7 +222,7 @@ function PdfView({ source, lang, fallback }: { source: LocalSource; lang: Contex
   const go = (next: number) => setIndex(Math.max(0, Math.min(pages.length - 1, next)));
   return (
     <div className="fcb-pdf">
-      {image ? <img src={image} alt={`Page ${pageNum}`} className="fcb-pdf-page" draggable={false} /> : null}
+      {image ? <img key={pageNum} src={image} alt={`Page ${pageNum}`} className="fcb-pdf-page" draggable={false} /> : null}
       {total > 1 ? (
         <div className="fcb-pager">
           <button type="button" className="fcb-pager-btn forma-press" aria-label={fr ? "Page précédente" : "Previous page"} disabled={safeIndex <= 0} onClick={() => go(safeIndex - 1)}><ChevronLeft size={14} strokeWidth={1.8} aria-hidden="true" /></button>
@@ -230,7 +230,7 @@ function PdfView({ source, lang, fallback }: { source: LocalSource; lang: Contex
           <button type="button" className="fcb-pager-btn forma-press" aria-label={fr ? "Page suivante" : "Next page"} disabled={safeIndex >= pages.length - 1} onClick={() => go(safeIndex + 1)}><ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" /></button>
         </div>
       ) : null}
-      {text ? <pre className="fcb-text fcb-pdf-text">{text}</pre> : <p className="fcb-note forma-tab-enter">{fr ? "Pas de texte lisible sur cette page." : "No readable text on this page."}</p>}
+      {text ? <pre key={`t-${pageNum}`} className="fcb-text fcb-pdf-text forma-tab-enter">{text}</pre> : <p className="fcb-note forma-tab-enter">{fr ? "Pas de texte lisible sur cette page." : "No readable text on this page."}</p>}
     </div>
   );
 }
@@ -251,7 +251,7 @@ export function SourceBubbleBody({ source, excerpts, lang }: { source: LocalSour
   }
   if (source.kind === "image") {
     const src = source.objectUrl || source.previewDataUrl;
-    return src ? <img src={src} alt={source.title} className="fcb-image" draggable={false} /> : <p className="fcb-note forma-tab-enter">{fr ? "Aucun aperçu d’image." : "No image preview."}</p>;
+    return src ? <img src={src} alt={source.title} className="fcb-image forma-img-reveal" draggable={false} /> : <p className="fcb-note forma-tab-enter">{fr ? "Aucun aperçu d’image." : "No image preview."}</p>;
   }
   if (source.kind === "video") {
     const poster = source.previewDataUrl?.startsWith("data:image/") ? source.previewDataUrl : undefined;

@@ -1,9 +1,14 @@
 /** Window geometry: first placement, launch origins and the minimise target. */
 import type { DesktopAppId, DesktopWindowState } from "./desktopTypes";
-import { computeTraitSafeMargins, isNativeShell } from "@/components/companion/trait/traitBounds";
+import { computeTraitSafeMargins, isNativeOverlay } from "@/components/companion/trait/traitBounds";
 import { readActiveToastRects } from "./companionOrigin";
 
 export const TASKBAR_H = 48;
+export const HANDLE_CLEAR = 74;
+const nativeHandleBox = (vp: { w: number; h: number }): DesktopAvoidBox | null =>
+  (isNativeOverlay() && vp.w > HANDLE_CLEAR && vp.h > HANDLE_CLEAR
+    ? { left: vp.w - HANDLE_CLEAR, top: vp.h - HANDLE_CLEAR, right: vp.w, bottom: vp.h }
+    : null);
 
 /** Each desktop window owns a 4-slot z-band: z = window, z+1 = marks, z+2 = pins/card/dock, z+3 = headroom. */
 let topWindowZ = 18;
@@ -99,12 +104,16 @@ export function resolveDockedCompanionSpot(
   radius?: number,
 ): { x: number; y: number } {
   const r = radius ?? (vp.w <= 639 ? 26 : 30);
-  const safe = computeTraitSafeMargins(r, undefined, TASKBAR_H);
+  const native = isNativeOverlay(), bottomChrome = native ? 0 : TASKBAR_H;
+  const safe = computeTraitSafeMargins(r, undefined, bottomChrome);
   const minX = Math.max(r + 8, safe.left - (r <= 30 ? 8 : 0)), maxX = Math.max(minX, vp.w - Math.max(r + 8, safe.right));
-  const minY = Math.max(r + 8, safe.top), maxY = Math.max(minY, vp.h - (r > 30 ? safe.bottom : TASKBAR_H + r + 8));
-  const br = vp.w <= 639
-    ? { x: Math.min(maxX, Math.max(36, vp.w - 38)), y: Math.min(maxY, Math.max(48, vp.h - TASKBAR_H - 34)) }
-    : { x: Math.min(maxX, Math.max(48, vp.w - 56)), y: Math.min(maxY, Math.max(48, vp.h - TASKBAR_H - 42)) };
+  const minY = Math.max(r + 8, safe.top), maxY = Math.max(minY, vp.h - (r > 30 ? safe.bottom : bottomChrome + r + 8));
+  const handle = nativeHandleBox(vp);
+  const brRaw = vp.w <= 639
+    ? { x: Math.min(maxX, Math.max(36, vp.w - 38)), y: Math.min(maxY, Math.max(48, vp.h - bottomChrome - 34)) }
+    : { x: Math.min(maxX, Math.max(48, vp.w - 56)), y: Math.min(maxY, Math.max(48, vp.h - bottomChrome - 42)) };
+  const hitsHandle = (p: { x: number; y: number }) => Boolean(handle && p.x + r > handle.left && p.y + r > handle.top);
+  const br = hitsHandle(brRaw) ? { x: brRaw.x, y: Math.max(minY, Math.min(maxY, Math.floor(handle!.top - r - 4))) } : brRaw;
   const winPad = r + 4, clearPad = Math.ceil(r) + 12, toastPad = clearPad;
   const toasts = readActiveToastRects();
   const hitsBox = (p: { x: number; y: number }, b: DesktopAvoidBox, pad: number) =>
@@ -135,9 +144,9 @@ export function resolveDockedCompanionSpot(
       { x: Math.max(minX, Math.min(maxX, Math.round((box.left + box.right) / 2))), y: Math.ceil(box.bottom + s) },
     );
   }
-  for (const c of candidates) if (inBounds(c) && !hitsWin(c) && !hitsOverlay(c) && !hitsToast(c)) return c;
-  for (const c of candidates) if (inBounds(c) && !hitsOverlay(c) && !hitsToast(c)) return c;
-  for (const c of candidates) if (inBounds(c) && !hitsToast(c)) return c;
+  for (const c of candidates) if (inBounds(c) && !hitsWin(c) && !hitsOverlay(c) && !hitsToast(c) && !hitsHandle(c)) return c;
+  for (const c of candidates) if (inBounds(c) && !hitsOverlay(c) && !hitsToast(c) && !hitsHandle(c)) return c;
+  for (const c of candidates) if (inBounds(c) && !hitsToast(c) && !hitsHandle(c)) return c;
   return br;
 }
 
@@ -181,13 +190,14 @@ export function computeCompanionSlotPos(
   avoidRect?: DesktopAvoidBox | null, orbRadius?: number, bubbleScale = 1,
 ): CompanionSlotPos {
   const orbR = orbRadius ?? (vp.w <= 639 ? 26 : 30);
-  const bottomChrome = isNativeShell() ? 0 : TASKBAR_H;
+  const bottomChrome = isNativeOverlay() ? 0 : TASKBAR_H;
   const sc = vp.w <= 639 ? 1 : clampRange(Number.isFinite(bubbleScale) ? bubbleScale : 1, 0.75, 1.25);
   const visH = slotH * sc;
   const base = baseCompanionSlotPos(anchor, vp, maxWidth, visH, gap, docked, orbR, sc, bottomChrome);
   const primary = avoidRect && isValidBox(avoidRect) ? avoidRect : null;
   const toasts = readActiveToastRects();
-  if (!primary && toasts.length === 0) return base;
+  const handle = nativeHandleBox(vp);
+  if (!primary && toasts.length === 0 && !handle) return base;
   const obstacles: DesktopAvoidBox[] = primary ? [primary, ...toasts] : toasts;
   const EDGE = 12, orbClear = orbR + 12;
   const orbBox: DesktopAvoidBox = { left: anchor.x - orbR - 10, top: anchor.y - orbR - 10, right: anchor.x + orbR + 10, bottom: anchor.y + orbR + 10 };
@@ -201,7 +211,7 @@ export function computeCompanionSlotPos(
     const rw = Math.floor(visW / sc), actualVisW = rw * sc;
     return { x: Math.round(visLeft + actualVisW / 2), y: above ? Math.round(visTop + visH) : Math.round(visTop), width: rw, above, side };
   };
-  const hitsAny = (b: DesktopAvoidBox, pad: number) => obstacles.some((o) => boxesOverlap(b, o, pad));
+  const hitsAny = (b: DesktopAvoidBox, pad: number) => Boolean(handle && boxesOverlap(b, handle)) || obstacles.some((o) => boxesOverlap(b, o, pad));
   const corridorBias = (b: DesktopAvoidBox, pad: number) => {
     if (!primary) return 0;
     if (b.top >= primary.bottom + pad - 0.5) return -28;
@@ -213,6 +223,7 @@ export function computeCompanionSlotPos(
       && !boxesOverlap(baseBox, orbBox) && !hitsAny(baseBox, avoidPad)) return base;
     const ys = new Set<number>([clampRange(Math.round(anchor.y - visH / 2), EDGE, maxBottom - visH), Math.max(EDGE, maxBottom - visH), Math.round(anchor.y + gap), Math.round(anchor.y - gap - visH), EDGE]);
     const spans: Array<[number, number]> = [[EDGE, vp.w - EDGE], [EDGE, anchor.x - orbClear], [anchor.x + orbClear, vp.w - EDGE]];
+    if (handle) { ys.add(Math.floor(handle.top - visH)); spans.push([EDGE, Math.floor(handle.left)], [anchor.x + orbClear, Math.floor(handle.left)]); }
     for (const o of obstacles) {
       const rMin = Math.ceil(o.right + avoidPad), lMax = Math.floor(o.left - avoidPad);
       const yB = Math.ceil(o.bottom + avoidPad), yA = Math.floor(o.top - avoidPad - visH);
@@ -270,7 +281,7 @@ export function computeCompanionSlotPos(
   for (const cand of fallbackCands) {
     const box = toBox(cand);
     const avoidA = primary ? overlapArea(box, primary) * 2 : 0;
-    const toastA = toasts.reduce((s, t) => s + overlapArea(box, t), 0);
+    const toastA = toasts.reduce((s, t) => s + overlapArea(box, t), 0) + (handle ? overlapArea(box, handle) * 4 : 0);
     const area = avoidA + toastA + (boxesOverlap(box, orbBox) ? 1e9 : 0) + corridorBias(box, 0) * 10;
     if (area < bestArea) { bestArea = area; best = cand; }
   }

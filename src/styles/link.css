@@ -57,6 +57,6 @@ html[data-shell="native"] .lk-hint {
 html[data-link-active="true"] [data-testid="desktop-companion-layer"] { z-index: 144 !important; }
 
 @media (prefers-reduced-motion: reduce) {
-  .lk-hint, .lk-ring { transition: none; animation: none; }
+  .lk-hint, .lk-ring { transition: none !important; animation: none !important; }
   .rp:not(.obj) :is(.rp-card, .rp-dock, .rp-pin, .rp-mark) { animation: none !important; transition: none !important; }
 }

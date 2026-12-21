@@ -266,12 +266,14 @@ export const BillSplit = defineComponent({
               onRenamePerson={handleRenamePerson} onEditPaid={handleEditPaid} onAddPerson={handleAddPerson} onRemovePerson={handleRemovePerson}
             />
 
-            {oweHeader || oweClauses.length > 0 ? (
-              <div className="rc-owe" data-ink="">
-                {oweHeader ? <span className="rc-owe-payer">{oweHeader}</span> : null}
-                {oweClauses.map((d) => <span key={d.key} className="rc-owe-item" aria-label={d.label}>{d.before}{d.amount ? <LiquidTime text={d.amount} running={false} done={false} /> : null}{d.after}</span>)}
+            <div className="forma-liquid-expand" data-open={oweHeader || oweClauses.length > 0 ? "true" : "false"} aria-hidden={!(oweHeader || oweClauses.length > 0) || undefined}>
+              <div className="forma-liquid-inner">
+                <div className="rc-owe" data-ink="">
+                  {oweHeader ? <span className="rc-owe-payer">{oweHeader}</span> : null}
+                  {oweClauses.map((d) => <span key={d.key} className="rc-owe-item" aria-label={d.label}>{d.before}{d.amount ? <LiquidTime text={d.amount} running={false} done={false} /> : null}{d.after}</span>)}
+                </div>
               </div>
-            ) : null}
+            </div>
             <BillUtilityFooter
               fr={fr} readOnly={readOnly} advancesOpen={showAdvances}
               onToggleAdvances={!settlement.hasAdvances ? () => setAdvancesOpen((prev) => !prev) : undefined}

@@ -76,6 +76,8 @@ export const LoanTags = defineComponent({
     const formRef = useRef<HTMLFormElement | null>(null);
     const objInputRef = useRef<HTMLInputElement | null>(null);
     const tagBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+    const dropAnimRef = useRef<Animation | null>(null);
+    useEffect(() => () => { dropAnimRef.current?.cancel(); dropAnimRef.current = null; }, []);
 
     const selection = useOutilSelection(useMemo(() => state.items.map((x) => x.id), [state.items]));
     const barRoving = useRovingHighlight(".ln-bar button:not(:disabled)");
@@ -177,10 +179,13 @@ export const LoanTags = defineComponent({
       };
       if (!el || prefersReduced() || typeof el.animate !== "function") { finish(); return; }
       setDroppingId(id);
-      el.animate(
+      const a = el.animate(
         [{ transform: baseTransform, opacity: 1 }, { transform: dropTransform, opacity: 0 }],
         { duration: 480, easing: EASE.fall, fill: "forwards" },
-      ).onfinish = finish;
+      );
+      dropAnimRef.current = a;
+      a.onfinish = () => { dropAnimRef.current = null; finish(); };
+      a.oncancel = () => { dropAnimRef.current = null; };
     };
 
     const copyReminder = (loan: LoanEntry) => {

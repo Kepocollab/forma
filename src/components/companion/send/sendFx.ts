@@ -16,6 +16,7 @@ const SNAP_TICKS = [-2.2, -1.6, -1.0];
 const FIRE_RGB: Rgb = [249, 115, 22];
 const FALLBACK_INK_RGB: Rgb = [59, 42, 30];
 const BURN_GLOW = "0 0 8px rgba(249, 115, 22, 0.52)";
+const revealCleanups = new WeakMap<TextField, () => void>();
 let current: SendFxRun | null = null;
 
 /** Pre-parses computed ink / CSS-var colors once so frames never build color-mix strings. */
@@ -64,6 +65,8 @@ class SendFxRun {
   private readonly region: { right: number; cy: number; spread: number };
   private readonly aspiring: boolean;
   private readonly origin: DOMRect;
+  private readonly vw: number;
+  private readonly vh: number;
   private mouth: ScreenPoint | null;
   private snapped = false;
   private fadingAt: number | null = null;
@@ -76,7 +79,8 @@ class SendFxRun {
     this.host.setAttribute("aria-hidden", "true");
     const canvas = document.createElement("canvas");
     const dpr = Math.min(1.5, window.devicePixelRatio || 1);
-    canvas.width = Math.round(window.innerWidth * dpr); canvas.height = Math.round(window.innerHeight * dpr);
+    this.vw = window.innerWidth; this.vh = window.innerHeight;
+    canvas.width = Math.round(this.vw * dpr); canvas.height = Math.round(this.vh * dpr);
     this.ctx = canvas.getContext("2d");
     this.ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.host.append(canvas);
@@ -240,7 +244,7 @@ class SendFxRun {
     if (this.aspiring) this.tickAspire(dt); else { if (!this.snapped) this.actor(); this.tickBurn(); }
     while (this.cues.length && this.t >= (this.cues[0] as Cue).at) this.cues.shift()?.run();
     this.fx.step(dt);
-    if (this.ctx) { this.ctx.clearRect(0, 0, window.innerWidth, window.innerHeight); this.fx.draw(this.ctx); }
+    if (this.ctx) { this.ctx.clearRect(0, 0, this.vw, this.vh); this.fx.draw(this.ctx); }
     if (this.fadingAt !== null) {
       const fade = Math.max(0, 1 - (this.t - this.fadingAt) / FADE_OUT_MS);
       this.host.style.opacity = fade.toFixed(3);
@@ -253,12 +257,16 @@ class SendFxRun {
   /** Removes the overlay; the field shows its text again only once it changes or is focused. */
   stop(): void {
     window.cancelAnimationFrame(this.raf);
+    this.raf = 0;
     for (const cue of this.cues.splice(0)) if (cue.at > this.end) cue.run();
     this.host.remove();
     if (current === this) current = null;
     const f = this.field;
+    revealCleanups.get(f)?.();
+    revealCleanups.delete(f);
     if (!f.isConnected || f.value.trim() !== this.text) { delete f.dataset.sendFx; return; }
-    const reveal = (): void => { delete f.dataset.sendFx; f.removeEventListener("input", reveal); f.removeEventListener("focus", reveal); };
+    const reveal = (): void => { delete f.dataset.sendFx; f.removeEventListener("input", reveal); f.removeEventListener("focus", reveal); revealCleanups.delete(f); };
+    revealCleanups.set(f, () => { f.removeEventListener("input", reveal); f.removeEventListener("focus", reveal); });
     f.addEventListener("input", reveal);
     f.addEventListener("focus", reveal);
   }

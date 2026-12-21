@@ -193,7 +193,10 @@ export function NativeDockPopover({
             <div className="ns-sep" aria-hidden="true" />
             <NativeRovingGroup className="ns-foot" itemsKey={`${theme}:${fr}`}>
               <button type="button" className="ns-item forma-press forma-focus-glow" onClick={choose(onToggleTheme)}>
-                {theme === "dark" ? <Sun size={15} strokeWidth={1.8} aria-hidden="true" /> : <Moon size={15} strokeWidth={1.8} aria-hidden="true" />}
+                <span className="ns-theme-stack" aria-hidden="true">
+                  <span className="ns-theme-ico" data-shown={theme === "dark" ? "true" : "false"}><Sun size={15} strokeWidth={1.8} /></span>
+                  <span className="ns-theme-ico" data-shown={theme === "light" ? "true" : "false"}><Moon size={15} strokeWidth={1.8} /></span>
+                </span>
                 <span>{themeLabel}</span>
               </button>
               <button type="button" className="ns-item ns-hide forma-press forma-focus-glow" data-testid="native-dock-hide" onClick={choose(onHide)}>

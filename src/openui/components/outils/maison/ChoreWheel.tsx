@@ -55,7 +55,7 @@ export const ChoreWheel = defineComponent({
 
     const [state, commit] = useMaisonState<ChoreState>({ toolId: "corvees", field, seedKey, hasExplicitSeed: rawPeople.length > 0 || rawChores.length > 0, buildFromProps });
 
-    const [edit, setEdit] = useState<{ k: string; v: string } | null>(null);
+    const [edit, setEdit] = useState<{ k: string; v: string; orig: string } | null>(null);
     const { copied, triggerCopy } = useCopyFeedback(1200);
     const rootRef = useRef<HTMLDivElement | null>(null);
     const svgRef = useRef<SVGSVGElement | null>(null);

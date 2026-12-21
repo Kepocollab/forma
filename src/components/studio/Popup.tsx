@@ -31,6 +31,7 @@ export function Popup({ anchor, close, children, align = "end", label, wide = fa
   align?: "start" | "end"; label: string; wide?: boolean; open?: boolean; kind?: "dialog" | "menu"; testId?: string; id?: string; variant?: "plan"; page?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const placeRef = useRef<(() => void) | null>(null);
   const pageAnimRef = useRef<Animation | null>(null);
   const prevPageRef = useRef(page);
   const dismiss = useRef(close);
@@ -62,6 +63,7 @@ export function Popup({ anchor, close, children, align = "end", label, wide = fa
       root.style.bottom = pos.up ? Math.round(window.innerHeight - bounds.top + 6) + "px" : "auto";
       root.style.maxHeight = Math.round(pos.max) + "px";
     };
+    placeRef.current = place;
     place();
     const requestPlace = (event?: Event) => {
       if (!active || frame || (event?.target instanceof Node && root.contains(event.target))) return;
@@ -104,6 +106,7 @@ export function Popup({ anchor, close, children, align = "end", label, wide = fa
     viewport?.addEventListener("scroll", requestPlace);
     return () => {
       active = false;
+      placeRef.current = null;
       observer.disconnect();
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("keydown", onKey, true);
@@ -117,7 +120,9 @@ export function Popup({ anchor, close, children, align = "end", label, wide = fa
   }, [align, anchor, kind, open]);
   useLayoutEffect(() => {
     const root = ref.current;
-    if (!open || !root || !page) return;
+    if (!open || !root) return;
+    placeRef.current?.();
+    if (!page) return;
     root.scrollTop = 0;
     if (!root.contains(document.activeElement)) {
       (root.querySelector<HTMLElement>("button.fs-back") ?? root).focus({ preventScroll: true });
@@ -151,7 +156,7 @@ export function Popup({ anchor, close, children, align = "end", label, wide = fa
   }, [open, page]);
   if (!present || typeof document === "undefined") return null;
   return createPortal(<div id={id} tabIndex={-1} ref={ref} className={variant === "plan" ? "fs-popup fp-view-menu" : "fs-popup"} data-forma-portal="" data-wide={wide}
-    data-closing={!open || undefined} inert={!open} data-testid={testId} role={kind} aria-label={label}>
+    data-page={page || undefined} data-closing={!open || undefined} inert={!open} data-testid={testId} role={kind} aria-label={label}>
     {children}
   </div>, document.body);
 }

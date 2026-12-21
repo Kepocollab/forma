@@ -83,7 +83,8 @@ impl LiveConfig {
         let (opencode, thesys, openui_base, requested) = (get("OPENCODE_API_KEY"), get("THESYS_API_KEY"), get("OPENUI_BASE_URL"), get("OPENUI_MODEL"));
         let opencode_base = get("OPENCODE_BASE_URL").or_else(|| openui_base.clone().filter(|url| is_opencode_base(url)));
         if let (Some(key), Some(base)) = (opencode, opencode_base) {
-            return LiveConfig { api_key: Some(key), provider: "openai-compatible", base_url: base, default_model: OPENCODE_MODEL.to_string(), models: vec![OPENCODE_MODEL.to_string()], source: "env" };
+            let model = requested.unwrap_or_else(|| OPENCODE_MODEL.to_string());
+            return LiveConfig { api_key: Some(key), provider: "openai-compatible", base_url: base, default_model: model.clone(), models: vec![model], source: "env" };
         }
         let (api_key, provider, base_url, default_model) = match thesys {
             Some(key) => {

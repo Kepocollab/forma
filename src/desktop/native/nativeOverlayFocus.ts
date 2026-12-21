@@ -19,9 +19,11 @@ const INTERACTIVE_TARGET_SELECTOR = [
   "[role='textbox']", "button", "a[href]", "[role='button']", "[role='menuitem']",
   "[role='option']", "[tabindex]:not([tabindex='-1'])", ".rp-dock", ".rp-card", ".rp-pin",
   ".wd-desktop-chat-slot", ".wd-sp-surface", ".ns-handle", ".ns-pop", ".wd-win", ".ft-win",
-  ".outil-frame", ".outil-vignette", ".nb-board-box", ".sf-modal-panel", ".fs-popup",
-  ".outil-ctx-menu", ".outil-dp", ".ep-add-pop", ".wd-menu", ".forma-toast",
-  ".fc-attach-menu-list", ".fcb-surface", ...LASSO_HIT_SELECTORS,
+  ".outil-frame", ".outil-vignette", ".outil-status-card", ".outil-status-wrap",
+  ".nb-board-box", ".nb-torn-sheet", ".oui-sheet", ".rich-draw-card", ".mn-pop", ".av-size",
+  ".dg-skeleton", ".sf-modal-panel", ".fs-popup", ".outil-ctx-menu", ".outil-dp",
+  ".ep-add-pop", ".wd-menu", ".forma-toast", ".fc-attach-menu-list", ".fcb-surface",
+  ...LASSO_HIT_SELECTORS,
 ].join(", ");
 
 const BLOCKED_FOCUS_ANCESTOR = "[data-dragging-companion], [inert], [data-closing='true']";

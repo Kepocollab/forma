@@ -31,7 +31,7 @@
   border-color: color-mix(in srgb, var(--positive) 68%, var(--fg));
   color: color-mix(in srgb, var(--positive) 68%, var(--fg));
 }
-.gpr-check-btn:active { transform: scale(0.93); }
+.gpr-check-btn:active { transform: scale(0.93); transition-duration: 85ms; }
 @media (hover: hover) {
   .gpr-check-btn:hover:not([aria-pressed="true"]) {
     background: var(--surface-hover); border-color: var(--control-edge);
@@ -64,7 +64,7 @@
   font-family: var(--font-sans); font-size: 12px; font-weight: 560; color: var(--fg-muted); cursor: pointer;
   transition: color 160ms var(--ease-tactile), background-color 160ms var(--ease-tactile), border-color 160ms var(--ease-tactile), transform 140ms var(--ease-tactile);
 }
-.gdf-nbtn:active { transform: scale(0.93); }
+.gdf-nbtn:active { transform: scale(0.93); transition-duration: 85ms; }
 @media (hover: hover) {
   .gdf-nbtn:hover { color: var(--fg); border-color: var(--control-edge); }
 }
@@ -108,6 +108,7 @@
 .gis-list > .forma-liquid-expand:not([data-open="true"]) { margin-bottom: -6px; }
 .gis-list > .forma-roving-pill { border-radius: 9px; background: color-mix(in srgb, var(--fg) 6%, transparent); }
 .gis-row { display: flex; flex-direction: column; border-radius: 9px; background: var(--chip); transition: background-color 180ms var(--ease-settle); }
+.gis-row[data-active="true"] { background: var(--ink-soft); }
 .gis-main { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 9px; }
 .gis-btn {
   display: flex; align-items: center; min-height: 28px; min-width: 0; width: 100%;
@@ -115,7 +116,7 @@
   font-size: 12.5px; font-weight: 580; color: var(--fg); border-radius: 6px;
   transition: color 160ms var(--ease-tactile), transform 140ms var(--ease-tactile);
 }
-.gis-btn:active { transform: scale(0.985); }
+.gis-btn:active { transform: scale(0.985); transition-duration: 85ms; }
 .gis-tag:not(.is-err) { background: var(--paper); border: 1px solid var(--line-strong); color: var(--fg); }
 .gt-line-in.gis-search-in::placeholder { color: var(--fg-muted); opacity: 1; }
 .gis-det { position: relative; z-index: 1; display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 260ms var(--ease-settle), opacity 200ms var(--ease-tactile); }
@@ -154,7 +155,7 @@
 .gci-ring.is-err { stroke: var(--verm); fill: color-mix(in srgb, var(--verm) 14%, var(--paper)); }
 .gci-ring.is-run { stroke: var(--amber); fill: color-mix(in srgb, var(--amber) 18%, var(--paper)); animation: gci-run-breathe 2.2s var(--ease-morph) infinite alternate; }
 .gci-ring.is-sel { stroke-width: 3; transform: scale(1.04); }
-.gci-st:active .gci-ring { transform: scale(0.92); }
+.gci-st:active .gci-ring { transform: scale(0.92); transition-duration: 85ms; }
 @keyframes gci-wire-flow { from { stroke-dashoffset: 28; } to { stroke-dashoffset: 0; } }
 @keyframes gci-run-breathe { from { opacity: 0.8; } to { opacity: 1; } }
 @keyframes gci-halo-wave { 0% { opacity: 0.34; transform: scale(1); } 100% { opacity: 0; transform: scale(1.36); } }
@@ -197,8 +198,9 @@
   display: inline-flex; align-items: center; gap: 5px;
   min-height: 28px; padding: 4px 6px; margin: -4px -6px; border: 0; border-radius: 6px;
   background: transparent; font: inherit; color: inherit; cursor: pointer;
-  transition: opacity 200ms var(--ease-tactile), color 200ms var(--ease-tactile);
+  transition: transform 180ms var(--ease-settle), opacity 200ms var(--ease-tactile), color 200ms var(--ease-tactile);
 }
+.grp-lkey:active:not(:disabled) { transform: scale(0.94); transition-duration: 85ms; }
 .grp-lkey[data-active="true"] { color: var(--fg); }
 .grp-lkey[data-muted="true"] { opacity: 0.42; }
 @media (hover: hover) { .grp-lkey:hover { color: var(--fg); } }
@@ -242,5 +244,6 @@
   .gis-row, .gis-btn, .gis-det,
   .gci-wire, .gci-halo, .gci-ring, .gci-diag, .gci-diag::before,
   .grp-seg, .grp-lkey, .grp-drawer { transition: none !important; animation: none !important; }
-  .gpr-check-btn:active, .gdf-nbtn:active, .gis-btn:active, .gci-st:active .gci-ring { transform: none !important; }
+  .gpr-check-btn:active, .gdf-nbtn:active, .gis-btn:active, .gci-st:active .gci-ring, .grp-lkey:active,
+  .outil-frame[data-outil-id^="gh-"] :is(button, a, [role="button"]):active { transform: none !important; }
 }

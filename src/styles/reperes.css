@@ -221,14 +221,17 @@
 .rp-q[data-closing="true"] { animation: rp-fade 170ms ease-in forwards; pointer-events: none; }
 
 @media (pointer: coarse) {
-  .rp-pin, .rp-nav, .rp-send, .rp-ib { min-width: 44px; min-height: 44px; }
+  .rp-pin { min-width: 44px; min-height: 44px; }
+}
+@media (pointer: coarse), (max-width: 639px) {
+  .rp-nav, .rp-send, .rp-ib { min-width: 44px; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rp:not(.obj), .rp:not(.obj) * { animation: none !important; transition: none !important; }
   .rp:not(.obj) .rp-scan { display: none; }
-  .rp-pin:hover { scale: 1; }
+  .rp-pin:hover { scale: 1 !important; }
   .rp-pin[aria-pressed="true"] { scale: 1.2; }
-  .rp-act:active { scale: 1; }
-  .rp-pin:active, .rp-nav:active, .rp-send:active, .rp-ib:active { transform: none; }
+  .rp-act:active { scale: 1 !important; }
+  .rp-pin:active, .rp-nav:active, .rp-send:active, .rp-ib:active { transform: none !important; }
   :is(.rp-card, .rp-dock, .rp-pin, .rp-mark, .rp-acts-pane)[data-closing="true"] { opacity: 0; }
 }

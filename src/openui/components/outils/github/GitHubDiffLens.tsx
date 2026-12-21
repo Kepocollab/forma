@@ -211,7 +211,7 @@ export const GitHubDiffLens = defineComponent({
                           <div className={`gdf-ln${l.t === "add" ? " is-add" : l.t === "del" ? " is-del" : ""}`}>
                             <span className="gdf-sig">{l.t === "add" ? "+" : l.t === "del" ? "−" : " "}</span>
                             <span className="truncate">{l.txt}</span>
-                            {l.t !== "ctx" ? <button type="button" className="gdf-nbtn" onClick={toggleNote}>{hasNote ? "✓" : "+ Note"}</button> : <span />}
+                            {l.t !== "ctx" ? <button type="button" className="gdf-nbtn" aria-pressed={hasNote} onClick={toggleNote}>{hasNote ? "✓" : "+ Note"}</button> : <span />}
                           </div>
                           <DiffLineNote note={model.notes[key]} />
                         </div>

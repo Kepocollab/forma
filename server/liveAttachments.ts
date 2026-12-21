@@ -1,6 +1,7 @@
 /** Multimodal attachment validation, data-URL scrubbing, and vision-fallback helpers for `api/live.ts`. */
 
 export const MAX_ATTACHMENTS = 6;
+export const MAX_CODE_CHARS = 16_000;
 export const MAX_ATTACHMENT_TEXT_CHARS = 24_000;
 export const MAX_ATTACHMENT_IMAGE_CHARS = 2_500_000;
 export const LASSO_MAX_IMAGES = 2;
@@ -43,6 +44,13 @@ export type ReadAttachmentsResult =
 function cleanString(value: unknown): string { return typeof value === "string" ? value.trim() : ""; }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }
 function clip(text: string, limit: number): string { return text.length <= limit ? text : `${text.slice(0, limit)}…`; }
+export function clipLines(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  if (text[limit] === "\n") return text.slice(0, limit);
+  const slice = text.slice(0, limit);
+  const lastNl = slice.lastIndexOf("\n");
+  return lastNl > 0 ? slice.slice(0, lastNl) : slice;
+}
 
 /** Exact decoded byte size for a validated base64 payload. */
 export function decodedBase64Bytes(base64: string): number {
@@ -246,7 +254,7 @@ export function buildLiveMessages(
   system: string,
   attachments: readonly CleanAttachment[],
   maxHistory = 6,
-  maxCodeChars = 8000,
+  maxCodeChars = MAX_CODE_CHARS,
 ): { messages: ChatMessage[]; userText: string } {
   const patch = isPatchMode(record);
   const add = cleanString(record.systemAddendum);
@@ -257,12 +265,12 @@ export function buildLiveMessages(
       const role = cleanString(item.role);
       const content = cleanString(item.content);
       if ((role === "user" || role === "assistant") && content.length > 0) {
-        messages.push({ role, content: clip(content, maxCodeChars) });
+        messages.push({ role, content: clipLines(content, maxCodeChars) });
       }
     }
   }
   const currentCode = cleanString(record.currentCode);
-  if (currentCode.length > 0) messages.push({ role: "assistant", content: clip(currentCode, maxCodeChars) });
+  if (currentCode.length > 0) messages.push({ role: "assistant", content: clipLines(currentCode, maxCodeChars) });
   const userText = composeUserText(patch ? patchUserMessage(record, prompt) : prompt, attachments);
   messages.push({ role: "user", content: buildUserMessageContent(userText, attachments) });
   return { messages, userText };

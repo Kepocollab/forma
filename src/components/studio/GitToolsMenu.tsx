@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import "@/styles/gitMenu.css";
 import { GitIcon, GitHubIcon, MonidIcon } from "./GitBrandIcons";
 import { GridRevealRow } from "./GridRevealRow";
@@ -27,11 +28,11 @@ const GIT_TOOLS = [
   { id: "github", label: "GitHub", Icon: GitHubIcon, ink: true },
   { id: "git", label: "Git", Icon: GitIcon, ink: false },
 ] as const;
-const SOFT = "forma-press forma-focus-glow inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[12px] font-medium text-[var(--fg)] transition-colors duration-150 hover:bg-[var(--surface-hover)] disabled:opacity-40";
-const PRIMARY = "forma-press forma-focus-glow inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--accent)] px-3.5 text-[12px] font-medium text-[var(--accent-fg)] disabled:cursor-not-allowed disabled:opacity-40";
+const SOFT = "forma-press forma-focus-glow inline-flex h-8 max-sm:min-h-11 [@media(pointer:coarse)]:min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[12px] font-medium text-[var(--fg)] transition-colors duration-150 hover:bg-[var(--surface-hover)] disabled:opacity-40";
+const PRIMARY = "forma-press forma-focus-glow inline-flex h-8 max-sm:min-h-11 [@media(pointer:coarse)]:min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--accent)] px-3.5 text-[12px] font-medium text-[var(--accent-fg)] disabled:cursor-not-allowed disabled:opacity-40";
 const PANEL = "mx-1.5 mt-2 mb-2.5 flex flex-col rounded-[12px] border border-[var(--line)] bg-[var(--surface-alt)] p-3";
-const ROW = "forma-field-flat flex h-8 min-w-0 flex-1 items-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 transition-colors duration-150";
-const INPUT = "w-full min-w-0 border-0 bg-transparent text-[12.5px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]";
+const ROW = "forma-field-flat flex h-8 max-sm:min-h-11 [@media(pointer:coarse)]:min-h-11 min-w-0 flex-1 items-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 transition-colors duration-150";
+const INPUT = "w-full min-w-0 border-0 bg-transparent text-[12.5px] max-sm:text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]";
 const NOTE = "min-w-0 text-[12px] leading-snug text-[var(--fg-muted)]";
 
 export function GitToolsMenu({ onBeforeOpen, onLaunchDemo, lang = "en" }: GitToolsMenuProps) {
@@ -212,7 +213,7 @@ export function GitToolsMenu({ onBeforeOpen, onLaunchDemo, lang = "en" }: GitToo
                 <button type="button" role="menuitem" className="fs-item gt-item forma-press text-[14px]" data-testid="git-tools-monid" aria-expanded={activePanel === "monid"} onClick={() => togglePanel("monid")}>
                   <span className="gt-item-icon"><MonidIcon size={19} className="gt-item-monid-logo gt-monid-mark" /></span>
                   <span className="gt-item-label">Monid</span>
-                  <span className="gt-item-sub gt-monid-status" data-on="">{monidLabel}</span>
+                  <span className="gt-item-sub gt-monid-status" data-on=""><LiquidValue text={monidLabel} /></span>
                   <ChevronDown size={14} strokeWidth={1.9} aria-hidden="true" className="gt-item-arrow" />
                 </button>
                 <div className="gt-drawer-wrap" data-open={activePanel === "monid" ? "true" : "false"} aria-hidden={activePanel !== "monid"} inert={activePanel !== "monid" ? true : undefined}>

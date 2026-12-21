@@ -72,6 +72,7 @@
 }
 .lasso-surface-stack { display: flex; flex-direction: column; gap: 8px; max-width: calc(100vw - 24px); pointer-events: none; }
 .lasso-surface {
+  container-type: inline-size;
   position: relative; display: flex; flex-direction: column;
   width: 100%; max-width: calc(100vw - 24px); max-height: min(620px, calc(100dvh - 134px));
   border-radius: 20px; border: 1px solid var(--line-strong);
@@ -80,8 +81,9 @@
   animation: lasso-surface-in 240ms var(--ease-morph) backwards;
 }
 .lasso-surface::before {
-  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2.5px;
-  background: var(--lasso-ink, var(--ink-steel)); pointer-events: none; z-index: 2;
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; opacity: 0.72;
+  background: linear-gradient(90deg, transparent 0%, var(--lasso-ink, var(--ink-steel)) 14%, var(--lasso-ink, var(--ink-steel)) 86%, transparent 100%);
+  pointer-events: none; z-index: 2;
 }
 .lasso-surface[data-closing="true"], .lasso-surface-wrap[data-closing="true"] .lasso-surface {
   pointer-events: none; will-change: transform, opacity; animation: lasso-surface-out 210ms var(--ease-tactile) forwards;
@@ -173,15 +175,16 @@
   transition: background-color 160ms var(--ease-tactile), border-color 160ms var(--ease-tactile), color 160ms var(--ease-tactile), transform 140ms var(--ease-tactile);
   animation: lasso-chip-in 190ms var(--ease-morph) backwards;
 }
-.lasso-rail-select { height: 100%; padding: 0 4px; border-radius: 999px; min-width: 0; font-size: 12px; line-height: 1.2; }
-.lasso-rail-remove { width: 24px; height: 24px; flex: none; transition: opacity 150ms var(--ease-tactile), transform 140ms var(--ease-tactile); }
+.lasso-rail-select { height: 100%; padding: 0 4px; border-radius: 999px; min-width: 0; font-size: 12px; line-height: 1.2; transition: transform 140ms var(--ease-tactile); }
+.lasso-rail-remove { width: 24px; height: 24px; flex: none; opacity: 0.65; transition: opacity 150ms var(--ease-tactile), transform 140ms var(--ease-tactile); }
 .lasso-rail-chip[data-active="true"] { background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 14%, var(--surface)); border-color: var(--lasso-ink, var(--ink-steel)); color: var(--fg); font-weight: 600; }
 :root.dark .lasso-rail-chip[data-active="true"], [data-theme="dark"] .lasso-rail-chip[data-active="true"] { background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 20%, var(--surface)); }
 .lasso-rail-chip[data-closing="true"] { pointer-events: none; animation: lasso-chip-out 180ms var(--ease-tactile) forwards; }
 
 /* ---- Tactile Press, Neutral Focus Rings (Zero Blue), Hover & Trait FX ---- */
 :is(.lasso-bar-toggle, .lasso-undo-btn):active:not(:disabled) { transform: scale(0.96); }
-:is(.lasso-bar-close, .lasso-icon-btn):active:not(:disabled) { transform: scale(0.92); }
+:is(.lasso-bar-close, .lasso-icon-btn, .lasso-rail-remove):active:not(:disabled) { transform: scale(0.92); }
+.lasso-rail-select:active:not(:disabled) { transform: scale(0.95); }
 :is(.lasso-bar, .lasso-surface, .lasso-rail) button:focus:not(:focus-visible) { outline: none; box-shadow: none; }
 :is(.lasso-bar, .lasso-surface, .lasso-rail) button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--control-edge), var(--focus-ring-glow); }
 @media (hover: hover) {
@@ -190,6 +193,7 @@
   .lasso-bar-close:not(:disabled):hover, .lasso-surface-foot .lasso-icon-btn:not(:disabled):not([aria-pressed="true"]):not([data-copied="true"]):hover { background: var(--surface-hover); }
   .lasso-refine-form button[type="submit"]:not(:disabled):hover { opacity: 0.9; }
   .lasso-rail-chip:not([data-active="true"]):hover { border-color: var(--lasso-ink, var(--ink-steel)); color: var(--fg); }
+  .lasso-rail-remove:not(:disabled):hover { opacity: 1; }
 }
 .trait-root-layer.is-gulp { animation: lasso-trait-gulp 380ms var(--ease-settle) both; }
 .trait-root-layer.is-hmm-shake { animation: lasso-trait-hmm-shake 380ms var(--ease-tactile) both; }
@@ -230,14 +234,15 @@
   .lasso-bar-close, .lasso-icon-btn { width: 44px; height: 44px; }
   .lasso-surface-stack { position: fixed; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); width: auto; max-width: calc(100vw - 20px); }
   .lasso-surface-wrap[data-has-taskbar="true"] .lasso-surface-stack, .lasso-surface-stack[data-has-taskbar="true"] { bottom: max(56px, calc(env(safe-area-inset-bottom) + 48px)); }
-  .lasso-surface { width: auto; max-width: 100%; max-height: 58dvh; }
+  .lasso-surface { width: 100%; max-width: 100%; max-height: 58dvh; }
   .lasso-surface-head { padding: 10px 10px 10px 14px; }
   .lasso-surface-body { padding: 12px 14px 14px; }
   .lasso-surface-foot { padding: 8px 10px 10px; }
   .lasso-refine-input { min-height: 44px; font-size: 16px; }
   .lasso-undo-btn { min-height: 44px; }
-  .lasso-rail-chip { height: 36px; min-height: 36px; }
-  .lasso-rail-remove { width: 32px; height: 32px; }
+  .lasso-rail-chip { height: auto; min-height: 44px; }
+  .lasso-rail-select { min-height: 44px; display: inline-flex; align-items: center; padding: 0 8px; }
+  .lasso-rail-remove { width: 44px; height: 44px; }
 }
 @media (pointer: coarse) {
   .lasso-bar-close, .lasso-icon-btn, .lasso-rail-remove { width: 44px; height: 44px; }

@@ -60,8 +60,8 @@ html[data-forma-notebook-drawing="true"] [data-testid="desktop-companion-layer"]
   .wd-win-bar { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .wd-stage::before, .wd-stage::after, .wd-icons, .wd-wp-layer {
+  .wd-stage::before, .wd-stage::after, .wd-icons {
     animation: none !important; transition: none !important;
   }
-  .wd-win[data-minimized="true"] { transform: none; }
+  .wd-win[data-minimized="true"] { transform: none !important; }
 }

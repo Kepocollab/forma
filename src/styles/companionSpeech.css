@@ -156,14 +156,16 @@
   -webkit-tap-highlight-color: transparent;
   transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease, color 180ms ease, transform 140ms var(--ease-tactile);
 }
-.wd-sp-close:focus-visible { outline: none; color: var(--wd-sp-fg); box-shadow: var(--focus-ring-glow); opacity: 1; }
+.wd-sp-close svg { transition: transform 180ms var(--ease-tactile); }
+.wd-sp-close:focus-visible { outline: none; color: var(--wd-sp-fg); box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge); opacity: 1; }
 .wd-sp-close:active { transform: scale(0.92); }
 @media (hover: hover) {
   .wd-sp-close { opacity: 0; }
   .wd-sp:hover .wd-sp-close, .wd-sp-close:focus-visible { opacity: 0.78; }
   .wd-sp-close:hover { opacity: 1; color: var(--wd-sp-fg); background: color-mix(in oklab, var(--wd-sp-fg) 8%, transparent); }
+  .wd-sp-close:hover svg { transform: rotate(90deg); }
 }
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 639px) {
   .wd-sp-close { width: 44px; height: 44px; margin: -11px -10px -11px 0; }
 }
 
@@ -199,5 +201,5 @@
   .wd-sp-thinking, .wd-sp-content, .wd-sp-surface { animation: none !important; transition: none !important; }
   .wd-sp-tail { transition: none !important; }
   .wd-sp-dots i { animation: none !important; opacity: 0.68; transform: none; }
-  .wd-sp-close, .wd-sp-close:active { transition: none !important; transform: none !important; scale: none; }
+  .wd-sp-close, .wd-sp-close svg, .wd-sp-close:hover svg, .wd-sp-close:active { transition: none !important; transform: none !important; scale: none; }
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { computeTraitSafeMargins } from "@/components/companion/trait/traitBounds";
-import { applyMainLang, applyMainTheme, installMainResumeHandshake, LANG_SYNC_EVENT } from "./mainHandshake";
+import { applyMainLang, applyMainTheme, installMainResumeHandshake, LANG_SYNC_EVENT, THEME_SYNC_EVENT } from "./mainHandshake";
 import { resolveHandoffTrait } from "./nativeOverlayFocus";
 import { fadeOutReturnCover } from "./returnCover";
 import { hideOverlay, notifyMainPainted, notifyReturnRevealed, onReturnReveal } from "./tauriBridge";
@@ -194,6 +194,40 @@ describe("native WKWebView motion, handoff & zero-reflow invariants", () => {
     expect(src).toContain("STAGE_EXIT_MS = 170");
     expect(src).toContain("playStageExit(desktopHost())");
     expect(src).toContain("prefersReturnReducedMotion()");
+    expect(src).toContain("hideOverlay({ theme, lang, cover: false })");
+    expect(src).not.toContain("cover: true");
+  });
+
+  it("syncs main theme and language on visibilitychange recovery too", () => {
+    const target = new EventTarget();
+    const doc = new EventTarget();
+    const storage = new Map<string, string>([["forma-theme", "dark"], ["forma-language", "fr"]]);
+    const toggle = vi.fn();
+    const synced: unknown[] = [];
+    const syncedThemes: unknown[] = [];
+    Object.assign(target, {
+      setTimeout: globalThis.setTimeout.bind(globalThis),
+      clearTimeout: globalThis.clearTimeout.bind(globalThis),
+      localStorage: {
+        getItem: (k: string) => storage.get(k) ?? null,
+        setItem: (k: string, v: string) => { storage.set(k, v); },
+      },
+    });
+    target.addEventListener(LANG_SYNC_EVENT, (ev) => synced.push((ev as CustomEvent<{ lang?: unknown }>).detail?.lang));
+    target.addEventListener(THEME_SYNC_EVENT, (ev) => syncedThemes.push((ev as CustomEvent<{ theme?: unknown }>).detail?.theme));
+    const root = { lang: "en", dataset: { theme: "light" } as Record<string, string>, classList: { toggle } };
+    Object.assign(doc, { hidden: false, documentElement: root });
+    vi.stubGlobal("window", target);
+    vi.stubGlobal("document", doc);
+    const uninstall = installMainResumeHandshake();
+    doc.dispatchEvent(new Event("visibilitychange"));
+    expect(root.dataset.theme).toBe("dark");
+    expect(toggle).toHaveBeenCalledWith("dark", true);
+    expect(root.lang).toBe("fr");
+    expect(synced).toEqual(["fr"]);
+    expect(syncedThemes).toEqual(["dark"]);
+    expect(readFileSync(new URL("../../App.tsx", import.meta.url), "utf8")).toContain("forma:theme-sync");
+    uninstall();
   });
 
   it("eliminates sync offsetWidth reflow in nativeDockRoving and filters ambient hit-region wakes", () => {

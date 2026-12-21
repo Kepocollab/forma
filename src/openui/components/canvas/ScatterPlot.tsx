@@ -243,7 +243,7 @@ export const ScatterPlot = defineComponent({
 
             {active ? (
               <div data-testid="scatter-selected-detail">
-                <div className="tc-stat"><span>{fr ? "Sélection" : "Selected"}</span><strong>{active.label}</strong></div>
+                <div className="tc-stat"><span>{fr ? "Sélection" : "Selected"}</span><strong key={active.id} className="forma-blur-swap">{active.label}</strong></div>
                 <div className="tc-stat"><span>{yLabel}</span><strong><LiquidValue text={formatCanvasNum(active.y, lang)} /></strong></div>
                 <div className="tc-stat"><span>{xLabel}</span><strong><LiquidValue text={formatCanvasNum(active.x, lang)} /></strong></div>
                 {hasSize && active.size > 0 ? (
@@ -253,7 +253,7 @@ export const ScatterPlot = defineComponent({
                   <span>Pareto</span>
                   <strong>{paretoIds.has(active.id) ? (fr ? "Sur la frontière" : "Pareto optimal") : (fr ? "Dominé" : "Dominated")}</strong>
                 </div>
-                {active.note ? <p className="m-0 pt-2 text-[12.5px] leading-[1.42] text-[var(--fg-muted)]">{active.note}</p> : null}
+                {active.note ? <p key={`${active.id}-note`} className="forma-blur-swap m-0 pt-2 text-[12.5px] leading-[1.42] text-[var(--fg-muted)]">{active.note}</p> : null}
               </div>
             ) : null}
           </div>

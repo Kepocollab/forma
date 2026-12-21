@@ -186,7 +186,7 @@ function GoogleChecklistBody({ lang, redirectUri, focusPulse, onClose }: GoogleC
               <span className="gcl-count" data-done={allDone ? "true" : undefined}>
                 <LiquidTime text={`${doneCount} / ${steps.length}`} running={false} done={false} />
               </span>
-              <button type="button" className="gcl-close forma-press" data-no-drag="" data-testid="google-cloud-checklist-close"
+              <button type="button" className="gcl-close forma-close-x forma-press" data-no-drag="" data-testid="google-cloud-checklist-close"
                 aria-label={fr ? "Fermer le guide" : "Close guide"} onClick={dismiss}>
                 <X size={13} strokeWidth={2} aria-hidden="true" />
               </button>

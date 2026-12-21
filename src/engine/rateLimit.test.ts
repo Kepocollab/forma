@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_MAX_SSE_BYTES, streamUpstream } from "../../server/liveSse";
 import { DEFAULT_MODELS, GATEWAY_DEFAULT_MODEL, POST, buildLiveStatus } from "../../api/live";
 import {
   RATE_LIMIT_MAX_REQUESTS,
@@ -47,8 +48,15 @@ describe("checkServerRateLimit", () => {
     expect(checkServerRateLimit(IP, base + 120_001)).toEqual({ allowed: true, retryAfterSec: 0 });
   });
 
-  it("extracts the first x-forwarded-for hop, falls back to x-real-ip, then unknown", () => {
-    expect(extractClientIp(new Headers({ "x-forwarded-for": "203.0.113.9, 198.51.100.1", "x-real-ip": "198.51.100.2" }))).toBe("203.0.113.9");
+  it("prioritizes x-vercel-forwarded-for, then x-real-ip, then last x-forwarded-for hop, then unknown", () => {
+    expect(extractClientIp(new Headers({
+      "x-vercel-forwarded-for": "203.0.113.5",
+      "x-real-ip": "198.51.100.2",
+      "x-forwarded-for": "198.51.100.9, 203.0.113.9",
+    }))).toBe("203.0.113.5");
+    expect(extractClientIp(new Headers({ "x-forwarded-for": "203.0.113.9, 198.51.100.1", "x-real-ip": "198.51.100.2" }))).toBe("198.51.100.2");
+    expect(extractClientIp(new Headers({ "x-forwarded-for": "198.51.100.1, 203.0.113.9" }))).toBe("203.0.113.9");
+    expect(extractClientIp(new Headers({ "x-forwarded-for": "203.0.113.9, " }))).toBe("203.0.113.9");
     expect(extractClientIp(new Headers({ "x-real-ip": "198.51.100.2" }))).toBe("198.51.100.2");
     expect(extractClientIp(new Headers())).toBe("unknown");
     expect(extractClientIp(new Headers({ "x-forwarded-for": "  " }))).toBe("unknown");
@@ -78,7 +86,7 @@ describe("api/live rate limiting", () => {
     process.env.THESYS_API_KEY = "demo-server-key";
     exhaustIp(IP);
     const fetchMock = stubFetch(() => Promise.resolve(sseResponse([openAiDelta("root = Surface([])\n"), "data: [DONE]\n\n"])));
-    const limited = await POST(postRequest({ prompt: "Plan a surface" }, `${IP}, 198.51.100.1`));
+    const limited = await POST(postRequest({ prompt: "Plan a surface" }, `198.51.100.1, ${IP}`));
     expect(limited.status).toBe(429);
     expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
     expect(Number(limited.headers.get("Retry-After"))).toBeLessThanOrEqual(120);
@@ -87,6 +95,8 @@ describe("api/live rate limiting", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     const byok = await POST(postRequest({ prompt: "Plan a surface", byok: { apiKey: "demo-byok-key", provider: "openui-gateway", baseUrl: "https://provider.example/v1" } }, IP));
     expect(byok.status).toBe(200);
+    expect(byok.headers.get("Cache-Control")).toBe("no-cache, no-store, no-transform");
+    expect(byok.headers.get("X-Accel-Buffering")).toBe("no");
     const byokText = await byok.text();
     expect(byokText).toContain("event: delta");
     expect(byokText).not.toContain("demo-byok-key");
@@ -102,5 +112,69 @@ describe("api/live rate limiting", () => {
     expect(response.status).toBe(429);
     const body = await response.json() as { error: { type: string; message: string } };
     expect(body.error).toEqual({ type: "promotion_blocked", message: "Promotion blocked for this model." });
+  });
+
+  it("enforces 4 MiB body cap with HTTP 413 before rate-limiting, respects OPENUI_MODEL + OPENUI_SESSION_HEADER, and caps ordinary SSE at 512 KiB", async () => {
+    process.env.THESYS_API_KEY = "demo-server-key";
+    exhaustIp(IP);
+    const overHeader = await POST(new Request("https://example.test/api/live", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Content-Length": String(4 * 1024 * 1024 + 1), "x-vercel-forwarded-for": IP },
+      body: JSON.stringify({ prompt: "small" }),
+    }));
+    expect(overHeader.status).toBe(413);
+    expect(await overHeader.json()).toMatchObject({ ok: false, error: { type: "payload_too_large" } });
+
+    const chunkedBig = new ReadableStream<Uint8Array>({
+      start(ctrl) {
+        const chunk = new Uint8Array(1024 * 1024).fill(97);
+        for (let i = 0; i < 5; i += 1) ctrl.enqueue(chunk);
+        ctrl.close();
+      },
+    });
+    const overStream = await POST(new Request("https://example.test/api/live", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-vercel-forwarded-for": IP },
+      body: chunkedBig,
+      duplex: "half",
+    } as RequestInit));
+    expect(overStream.status).toBe(413);
+
+    const ocOverride = buildLiveStatus({
+      OPENCODE_API_KEY: "demo-oc-key",
+      OPENCODE_BASE_URL: "https://api.opencode.ai/v1",
+      OPENUI_MODEL: "custom-oc-model",
+    });
+    expect(ocOverride.model).toBe("custom-oc-model");
+    expect(ocOverride.models).toEqual(["custom-oc-model"]);
+
+    const prevSessionHdr = process.env.OPENUI_SESSION_HEADER;
+    process.env.OPENUI_SESSION_HEADER = "X-Custom-Session";
+    try {
+      const fetchMock = stubFetch(() => Promise.resolve(sseResponse([openAiDelta("root = Surface([])\n"), "data: [DONE]\n\n"])));
+      const res = await POST(postRequest({
+        prompt: "Plan",
+        byok: { apiKey: "demo-byok-key", provider: "openai-compatible", baseUrl: "https://provider.example/v1", model: "gpt-6-luna" },
+      }, IP));
+      expect(res.status).toBe(200);
+      await res.text();
+      const hdrs = fetchMock.mock.calls[0]?.[1]?.headers as Record<string, string>;
+      expect(hdrs["X-Custom-Session"]).toMatch(/^ses_forma_[0-9a-f]{16}$/);
+    } finally {
+      if (prevSessionHdr === undefined) delete process.env.OPENUI_SESSION_HEADER;
+      else process.env.OPENUI_SESSION_HEADER = prevSessionHdr;
+    }
+
+    expect(DEFAULT_MAX_SSE_BYTES).toBe(512 * 1024);
+    const enc = new TextEncoder();
+    const big = new ReadableStream<Uint8Array>({
+      start(ctrl) {
+        ctrl.enqueue(enc.encode(openAiDelta("x".repeat(DEFAULT_MAX_SSE_BYTES + 128))));
+        ctrl.close();
+      },
+    });
+    const out = await new Response(streamUpstream(big, { scenarioId: "live", title: "Big", engine: "live-gateway", totalLines: 0 })).text();
+    expect(out).toContain("event: error");
+    expect(out).toContain("too large");
   });
 });

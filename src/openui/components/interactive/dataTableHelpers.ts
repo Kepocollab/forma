@@ -48,6 +48,12 @@ export function detectNumericColumns(columns: readonly string[], entries: readon
 
 export function columnTemplate(count: number): string {
   if (count <= 1) return "minmax(0, 1fr)";
-  if (count === 2) return "minmax(0, 1fr) minmax(0, 1.35fr)";
-  return `minmax(0, 1.65fr) repeat(${count - 1}, minmax(0, 1fr))`;
+  if (count === 2) return "minmax(120px, 1fr) minmax(92px, 1.25fr)";
+  return `minmax(116px, 1.55fr) repeat(${count - 1}, minmax(86px, 1fr))`;
+}
+
+export function tableMinWidth(count: number): number | undefined {
+  if (count <= 1) return undefined;
+  if (count === 2) return 212;
+  return 116 + (count - 1) * 86;
 }

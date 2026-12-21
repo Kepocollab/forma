@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { formaLibrary } from "@/openui/library";
 import {
+  buildCanonicalProofCode,
   clearActiveOpenUiCode,
   dispatchOpenUiCode,
   inspectOpenUiProof,
@@ -44,23 +45,31 @@ describe("OpenUiProofPanel & live OpenUI introspection", () => {
       expect(snap.isLiveSurface).toBe(false);
       expect(snap.parserErrors).toBe(0);
       expect(snap.savingsPct).toBeGreaterThanOrEqual(50);
+      for (const line of buildCanonicalProofCode(lang).split("\n")) {
+        expect(line.length).toBeLessThanOrEqual(48);
+      }
     }
   });
 
-  it("switches to live surface OpenUI code, keeps .forma-mono strictly on code, and avoids package truncation", () => {
+  it("renders a single clean header row, wraps code with no horizontal scroll, keeps .forma-mono strictly on code, and switches live", () => {
     const stripTags = (html: string): string => html.replace(/<[^>]+>/g, "");
     const idleHtml = renderToStaticMarkup(<OpenUiProofPanel lang="en" />);
     expect(idleHtml).toContain("OpenUI Lang 1.0");
-    expect(stripTags(idleHtml)).toContain("76 components");
-    expect(stripTags(idleHtml)).toContain("16 groups");
-    expect(idleHtml).toContain("0 errors");
+    expect(stripTags(idleHtml)).toContain("76 components · 0 errors");
+    expect(idleHtml).not.toContain('data-testid="openui-proof-stats"');
+    expect(idleHtml).not.toContain('data-testid="openui-proof-packages"');
+    expect(idleHtml).not.toContain("vs JSON");
+    expect(idleHtml).not.toContain("~");
     expect(idleHtml).not.toContain('data-testid="openui-proof-inspect"');
     expect(idleHtml).not.toContain("●");
     expect(idleHtml.match(/forma-mono/g)).toHaveLength(1);
-    const pkgTag = idleHtml.match(/<div[^>]*data-testid="openui-proof-packages"[^>]*>/)?.[0] ?? "";
-    expect(pkgTag).not.toContain("forma-mono");
-    expect(pkgTag).not.toContain("truncate");
-    expect(pkgTag).toContain("flex-wrap");
+    const codeTag = idleHtml.match(/<pre[^>]*data-testid="openui-proof-code"[^>]*>/)?.[0] ?? "";
+    expect(codeTag).toContain("overflow-x-hidden");
+    expect(codeTag).toContain("whitespace-pre-wrap");
+    expect(codeTag).toContain("break-words");
+    expect(codeTag).not.toContain("max-h-[144px]");
+    const outsideCode = idleHtml.replace(/<pre[\s\S]*?<\/pre>/, "");
+    expect(outsideCode).not.toContain("trait-openui");
 
     const liveProgram = [
       "root = Surface([h, m])",
@@ -74,13 +83,12 @@ describe("OpenUiProofPanel & live OpenUI introspection", () => {
     const liveHtml = renderToStaticMarkup(<OpenUiProofPanel lang="en" />);
     expect(liveHtml).toContain("Live OpenUI surface");
     expect(liveHtml).toContain("Sprint check");
-    expect(liveHtml).toContain("0 errors");
+    expect(stripTags(liveHtml)).toContain("76 components · 0 errors");
     expect(liveHtml).toContain('data-testid="openui-proof-inspect"');
 
     clearActiveOpenUiCode(testKeyA);
     const afterClear = renderToStaticMarkup(<OpenUiProofPanel lang="fr" />);
-    expect(stripTags(afterClear)).toContain("76 composants");
-    expect(afterClear).toContain("0 erreur");
+    expect(stripTags(afterClear)).toContain("76 composants · 0 erreur");
     expect(afterClear).not.toContain("Sprint check");
   });
 
@@ -134,6 +142,6 @@ describe("OpenUiProofPanel & live OpenUI introspection", () => {
     const nativeCss = readFileSync(new URL("../../desktop/native/native.css", import.meta.url), "utf8");
     expect(nativeCss).toContain("@keyframes ns-view-fwd");
     expect(nativeCss).toContain("@keyframes ns-view-back");
-    expect(nativeCss).toMatch(/prefers-reduced-motion: reduce[\s\S]*\.ns-view\s*\{\s*animation:\s*none;/);
+    expect(nativeCss).toMatch(/prefers-reduced-motion: reduce[\s\S]*\.ns-view\s*\{\s*animation:\s*none\s*!important;/);
   });
 });

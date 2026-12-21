@@ -157,7 +157,10 @@ export function buildTracerClone(sourceEl: HTMLElement, visualEl: HTMLElement, r
   clone.style.translate = "none";
   clone.style.transform = "none";
   if (visualEl.offsetWidth > 0 && Math.abs(rect.width - visualEl.offsetWidth) > 1.5) {
-    clone.style.zoom = (rect.width / visualEl.offsetWidth).toFixed(4);
+    const ratio = (rect.width / visualEl.offsetWidth).toFixed(4);
+    clone.style.width = `${visualEl.offsetWidth}px`;
+    clone.style.transformOrigin = "top left";
+    clone.style.transform = `scale(${ratio})`;
   }
   ghost.appendChild(clone);
   return ghost;

@@ -16,6 +16,7 @@ import type { ContextLang, LocalSource, SourceExcerpt, SourceKind } from "@/cont
 import { revokeTrackedObjectUrl, simplifyAttachmentName } from "@/context/sources/mediaUtils";
 import { getSourceCopy } from "./contextLabels";
 import { includedPageNumbers, selectedPreview } from "./PdfPageView";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import "@/styles/attachmentBubble.css";
 
 export interface SourceThumbChipProps {
@@ -180,7 +181,6 @@ export function SourceThumbChip({
   const copy = getSourceCopy(lang);
   const chipRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const returningFromReader = useRef(false);
   const removeTimerRef = useRef<number | null>(null);
   const [removing, setRemoving] = useState(false);
   useEffect(() => () => {
@@ -233,7 +233,6 @@ export function SourceThumbChip({
         type="button"
         onClick={() => {
           cancelHover();
-          returningFromReader.current = true;
           onInspect(source.id, triggerRef.current);
         }}
         onKeyDown={handleKeyDown}
@@ -243,7 +242,7 @@ export function SourceThumbChip({
         {renderPreviewThumb(source, primaryExcerpt)}
         <span className="fcb-chip-copy">
           <span className="fcb-chip-name">{displayName}</span>
-          <span className="fcb-chip-meta">{meta}</span>
+          <span className="fcb-chip-meta"><LiquidValue text={meta} /></span>
         </span>
       </button>
 
@@ -263,7 +262,7 @@ export function SourceThumbChip({
         data-testid={`source-chip-remove-${source.id}`}
         onClick={handleRemove}
         aria-label={`${copy.removeSource} ${source.title}`}
-        className="fc-source-chip-act fcb-chip-act forma-press"
+        className="fc-source-chip-act fcb-chip-act forma-close-x forma-press"
       >
         <X size={12} strokeWidth={2} aria-hidden="true" />
       </button>

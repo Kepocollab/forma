@@ -255,7 +255,7 @@
   .gcl-host[data-closing="true"] .gcl-anchor > *,
   .gcl-anchor[data-pulsing="true"] .gcl-card,
   .gcl-anchor[data-pulsing="true"] .gcl-card::after,
-  .gcl-rule { animation: none; }
-  .gcl-rule-fill, .gcl-step-title::after, .gcl-box, .gcl-box-swap > *, .gcl-api-swap > *, .gcl-close, .gcl-btn, .gcl-next, .gcl-body-wrap, .gcl-step, .gcl-input { transition: none; }
-  .gcl-close:active, .gcl-btn:active:not(:disabled), .gcl-next:active { transform: none; }
+  .gcl-rule { animation: none !important; }
+  .gcl-rule-fill, .gcl-step-title::after, .gcl-box, .gcl-box-swap > *, .gcl-api-swap > *, .gcl-close, .gcl-btn, .gcl-next, .gcl-body-wrap, .gcl-step, .gcl-input { transition: none !important; }
+  .gcl-close:active, .gcl-btn:active:not(:disabled), .gcl-next:active { transform: none !important; }
 }

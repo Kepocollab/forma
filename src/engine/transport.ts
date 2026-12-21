@@ -82,7 +82,7 @@ export function sleep(ms: number, signal: AbortSignal): Promise<void> {
 
 /**
  * Fetches with a short connection budget. The timeout only covers the wait
- * for response headers; body reads stay open until the stream ends.
+ * for response headers; caller `signal` stays bound during SSE body streaming.
  */
 export async function fetchWithTimeout(
   url: string,
@@ -90,16 +90,29 @@ export async function fetchWithTimeout(
   signal: AbortSignal,
   timeoutMs: number = CONNECT_TIMEOUT_MS,
 ): Promise<Response> {
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function" && signal instanceof AbortSignal) {
+    const timeoutController = new AbortController();
+    const timer = setTimeout(() => timeoutController.abort(), timeoutMs);
+    const combined = AbortSignal.any([signal, timeoutController.signal]);
+    try {
+      return await fetch(url, { ...init, signal: combined });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   const controller = new AbortController();
   const relayAbort = (): void => controller.abort();
   if (signal.aborted) controller.abort();
   else signal.addEventListener("abort", relayAbort, { once: true });
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let succeeded = false;
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    const response = await fetch(url, { ...init, signal: controller.signal });
+    succeeded = true;
+    return response;
   } finally {
     clearTimeout(timer);
-    signal.removeEventListener("abort", relayAbort);
+    if (!succeeded) signal.removeEventListener("abort", relayAbort);
   }
 }
 

@@ -255,7 +255,7 @@ export const AxisCompare = defineComponent({
 
         <div className="tc-verdict">
           <div className="tc-verdict-txt">
-            <strong style={{ color: "var(--tc-ink-text)" }}>{liveInsight}</strong>
+            <strong key={leftWins ? "L" : rightWins ? "R" : "T"} className="forma-blur-swap inline-block" style={{ color: "var(--tc-ink-text)" }}>{liveInsight}</strong>
             {verdict ? ` — ${verdict}` : ""}
           </div>
           <button

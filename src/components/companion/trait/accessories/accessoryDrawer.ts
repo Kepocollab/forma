@@ -8,8 +8,6 @@ import { ACCESSORY_BY_ID, buildAccessoryMarkup } from "./catalog";
 import { resolveOutfitDef } from "./traitOutfitStore";
 import type { AccessoryAction, AccessoryCategory, AccessoryDef, AccessoryOutfit } from "./types";
 
-const wait = (ms: number): Promise<void> => new Promise((r) => { window.setTimeout(r, ms); });
-
 export interface AccessoryHostCallbacks {
   onPulse?: () => void;
   onWink?: () => void;
@@ -30,6 +28,7 @@ export class TraitAccessoryDrawer {
   private compassY = 0;
   private token = 0;
   private dead = false;
+  private readonly timers = new Map<number, () => void>();
 
   constructor(slot: HTMLElement, callbacks: AccessoryHostCallbacks = {}) {
     this.slot = slot;
@@ -44,6 +43,8 @@ export class TraitAccessoryDrawer {
     this.token += 1;
     this.cancelCompassFrame();
     this.cancelStrokeFrame();
+    for (const [id, done] of this.timers) { window.clearTimeout(id); done(); }
+    this.timers.clear();
     this.needle = null;
     this.slotRect?.destroy();
     this.slotRect = null;
@@ -97,7 +98,7 @@ export class TraitAccessoryDrawer {
     for (const def of defs) {
       if (this.dead || tk !== this.token) return;
       await this.drawDef(def, tk);
-      if (!this.reduced && defs.length > 1) await wait(90);
+      if (!this.reduced && defs.length > 1) await this.wait(90);
     }
   }
 
@@ -171,7 +172,7 @@ export class TraitAccessoryDrawer {
       p.style.transition = "stroke-dashoffset 160ms cubic-bezier(0.45, 0, 0.15, 1)";
       p.style.strokeDashoffset = "1";
     });
-    await wait(170);
+    await this.wait(170);
     if (!this.dead && tk === this.token) {
       slot.innerHTML = "";
       if (cat === "hand") this.refreshNeedle();
@@ -199,7 +200,7 @@ export class TraitAccessoryDrawer {
     this.stage.dataset.eyes = "neutral";
     this.stage.dataset.mouth = "tongue";
     this.stage.dataset.brows = "focus";
-    await wait(110);
+    await this.wait(110);
     if (this.dead || tk !== this.token) return;
 
     // Phase 2: live self-sketching with amber nib
@@ -226,10 +227,19 @@ export class TraitAccessoryDrawer {
     const cls = def.cat === "head" ? "acc-head-settle" : def.cat === "eyes" ? "acc-eyes-settle" : "acc-hand-settle";
     if (grp) {
       grp.classList.add(cls);
-      window.setTimeout(() => grp.classList.remove(cls), 420);
+      const id = window.setTimeout(() => { this.timers.delete(id); grp.classList.remove(cls); }, 420);
+      this.timers.set(id, () => { grp.classList.remove(cls); });
     }
     this.applySettleFace(def);
     if (def.settleFace.wink) this.callbacks.onWink?.();
+  }
+
+  private wait(ms: number): Promise<void> {
+    if (this.dead) return Promise.resolve();
+    return new Promise((resolve) => {
+      const id = window.setTimeout(() => { this.timers.delete(id); resolve(); }, ms);
+      this.timers.set(id, resolve);
+    });
   }
 
   private applySettleFace(def: AccessoryDef): void {

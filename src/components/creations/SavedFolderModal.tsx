@@ -85,12 +85,12 @@ export function SavedFolderDrawerView({
         <SavedFolderTabs open={open} showTabs={showTabs} fr={fr} tabs={tabs} activeFilter={activeFilter} onFilterChange={onFilterChange} />
 
         {items.length === 0 ? (
-          <div className="sf-empty" data-testid="saved-folder-empty">
+          <div key="empty" className="sf-empty forma-tab-enter" data-testid="saved-folder-empty">
             <FolderOpen size={28} strokeWidth={1.4} aria-hidden="true" />
             <p className="sf-empty-title">{fr ? "Aucune création enregistrée" : "No saved micro-apps yet"}</p>
           </div>
         ) : (
-          <div ref={setGridRef} className="sf-grid" data-testid="saved-folder-grid">
+          <div key="grid" ref={setGridRef} className="sf-grid forma-tab-enter" data-testid="saved-folder-grid">
             {visible.map((item, i) => (
               <CreationPreviewCard key={item.id} item={item} lang={lang} index={i} deleting={deletingIds.has(item.id)}
                 onOpen={onOpen} onRename={onRename} onDelete={onDelete} />

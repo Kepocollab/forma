@@ -253,7 +253,7 @@ export function WeightedAddCriterionForm() {
             <div className="flex flex-col">
               <MatrixErrorAlert error={error} spacing="pb-2.5" />
               <div className="flex justify-end gap-2">
-                <button type="button" onClick={close} className="forma-press forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
+                <button type="button" onClick={close} className="forma-press forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] [@media(hover:hover)]:hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
                 <button type="submit" className="forma-press forma-focus-glow min-h-11 rounded-xl bg-[var(--accent)] px-3.5 text-sm font-medium text-[var(--accent-fg)]">{fr ? "Ajouter" : "Add"}</button>
               </div>
             </div>

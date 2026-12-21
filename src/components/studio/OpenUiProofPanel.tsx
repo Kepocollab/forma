@@ -6,7 +6,7 @@ import { Check, ChevronDown, Code2, Copy } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type JSX } from "react";
 import { LiveModalRow } from "@/components/LiveConnectFields";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
-import { LiquidTime } from "@/openui/components/outils/temps/LiquidTime";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import { formaLibrary } from "@/openui/library";
 import { dispatchOpenUiCode, inspectOpenUiProof, useActiveOpenUiCode } from "@/openui/openUiProofData";
 import { OpenUiMark } from "./OpenUiMark";
@@ -66,15 +66,15 @@ export function OpenUiProofPanel({ lang = "en", compact = false, onInspect }: Op
     else dispatchOpenUiCode(true);
   };
 
-  const errLabel = proof.parserErrors === 0
-    ? (fr ? "0 erreur" : "0 errors")
-    : (fr ? `${proof.parserErrors} erreur${proof.parserErrors > 1 ? "s" : ""}` : `${proof.parserErrors} error${proof.parserErrors > 1 ? "s" : ""}`);
+  const countSummary = fr
+    ? `${proof.componentCount} composants · ${proof.parserErrors} erreur${proof.parserErrors > 1 ? "s" : ""}`
+    : `${proof.componentCount} components · ${proof.parserErrors} error${proof.parserErrors === 1 ? "" : "s"}`;
 
   return (
     <section
       data-testid="openui-proof-panel"
       aria-label={fr ? "Preuve OpenUI Lang 1.0" : "OpenUI Lang 1.0 code proof"}
-      className={`flex flex-col gap-2 text-[var(--fg)] ${compact ? "px-1.5 pt-1 pb-1.5" : "p-1"}`}
+      className={`flex flex-col gap-2.5 text-[var(--fg)] ${compact ? "px-1.5 pt-1 pb-1.5" : "p-1"}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div className="inline-flex min-w-0 items-center gap-1.5" data-testid="openui-proof-meta">
@@ -85,32 +85,15 @@ export function OpenUiProofPanel({ lang = "en", compact = false, onInspect }: Op
         </div>
         <span
           data-testid="openui-proof-counts"
-          className="text-[12px] font-medium tabular-nums text-[var(--fg-muted)]"
+          className="shrink-0 whitespace-nowrap text-[12px] font-medium tabular-nums text-[var(--fg-muted)]"
         >
-          <LiquidTime text={String(proof.componentCount)} running={false} done={false} /> {fr ? "composants" : "components"} · {proof.groupCount} {fr ? "groupes" : "groups"}
+          <LiquidValue text={countSummary} />
         </span>
-      </div>
-
-      <div
-        data-testid="openui-proof-stats"
-        className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[12px] tabular-nums text-[var(--fg-muted)]"
-      >
-        <span className="font-medium text-[var(--fg)]">{errLabel}</span>
-        <span>~<LiquidTime text={`${proof.savingsPct}%`} running={false} done={false} /> vs JSON · {proof.root}</span>
-      </div>
-
-      <div
-        data-testid="openui-proof-packages"
-        className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]"
-      >
-        {proof.packages.map((pkg) => (
-          <span key={pkg}>{pkg}</span>
-        ))}
       </div>
 
       <pre
         data-testid="openui-proof-code"
-        className="forma-mono m-0 max-h-[144px] overflow-auto overscroll-contain rounded-[12px] bg-[var(--surface-alt)] px-2.5 py-2 text-[12px] leading-[1.45] text-[var(--fg)]"
+        className="forma-mono m-0 max-h-[min(460px,58dvh)] overflow-y-auto overflow-x-hidden overscroll-contain whitespace-pre-wrap break-words rounded-[12px] bg-[var(--surface-alt)] px-3 py-2.5 text-[12px] leading-[1.55] text-[var(--fg)]"
       >
         <code>{proof.code}</code>
       </pre>
@@ -122,7 +105,7 @@ export function OpenUiProofPanel({ lang = "en", compact = false, onInspect }: Op
           data-copied={copied ? "true" : "false"}
           onPointerDown={copyWave.onPointerDown}
           onClick={(event) => { copyWave.trigger(event, "positive"); handleCopy(); }}
-          className={`forma-press forma-focus-glow forma-wave-host inline-flex min-h-9 [@media(pointer:coarse)]:min-h-11 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[12px] font-medium transition-colors duration-150 ${copied ? "text-[var(--positive)]" : "text-[var(--fg)] hover:bg-[var(--surface-hover)]"}`}
+          className={`forma-press forma-focus-glow forma-wave-host inline-flex min-h-9 max-sm:min-h-11 [@media(pointer:coarse)]:min-h-11 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[12px] font-medium transition-colors duration-150 ${copied ? "text-[var(--positive)]" : "text-[var(--fg)] hover:bg-[var(--surface-hover)]"}`}
         >
           <span className="forma-copy-icon" aria-hidden="true">
             <Copy size={12} strokeWidth={1.85} className="forma-copy-glyph" aria-hidden="true" />
@@ -143,14 +126,12 @@ export function OpenUiProofPanel({ lang = "en", compact = false, onInspect }: Op
             type="button"
             data-testid="openui-proof-inspect"
             onClick={handleInspect}
-            className="forma-press forma-focus-glow inline-flex min-h-9 [@media(pointer:coarse)]:min-h-11 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[12px] font-medium text-[var(--fg)] transition-colors duration-150 hover:bg-[var(--surface-hover)]"
+            className="forma-press forma-focus-glow inline-flex min-h-9 max-sm:min-h-11 [@media(pointer:coarse)]:min-h-11 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[12px] font-medium text-[var(--fg)] transition-colors duration-150 hover:bg-[var(--surface-hover)]"
           >
             <Code2 size={13} strokeWidth={1.9} aria-hidden="true" />
             <span>{fr ? "Inspecter </>" : "Inspect live </>"}</span>
           </button>
-        ) : (
-          <span className="truncate text-[12px] tabular-nums text-[var(--fg-muted)]">{proof.libraryId}</span>
-        )}
+        ) : null}
       </div>
     </section>
   );
@@ -182,7 +163,7 @@ export function LiveOpenUiProofDisclosure({ open, lang = "en", onToggle, onInspe
           <span className="truncate text-[var(--fg)]">{fr ? "Preuve OpenUI" : "OpenUI code"}</span>
         </span>
         <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] tabular-nums text-[var(--fg-muted)]">
-          <span>{count}</span>
+          <span><LiquidValue text={String(count)} /></span>
           <ChevronDown
             size={14}
             strokeWidth={1.8}

@@ -13,27 +13,28 @@ export function rovingHostProps(r: RovingHighlight) {
   };
 }
 
-/** Smooth horizontal 0fr <-> 1fr reveal/exit slot using usePanelPresence (zero hard unmount). */
+/** Smooth horizontal pure-GPU reveal/exit slot using usePanelPresence (zero grid-template-columns reflow). */
 export function PresenceSlotX({
   open,
   className = "",
-  delay = 200,
+  delay = 220,
   children,
 }: {
   readonly open: boolean;
   readonly className?: string;
   readonly delay?: number;
   readonly children: ReactNode;
-}): JSX.Element {
+}): JSX.Element | null {
   const present = usePanelPresence(open, delay);
+  if (!present) return null;
   return (
     <span
       className={`gt-slot-x${open ? " is-open" : ""}${className ? ` ${className}` : ""}`}
-      data-closing={!open && present ? "true" : undefined}
+      data-closing={!open ? "true" : undefined}
       aria-hidden={!open || undefined}
       inert={!open || undefined}
     >
-      <span>{present ? children : null}</span>
+      <span>{children}</span>
     </span>
   );
 }

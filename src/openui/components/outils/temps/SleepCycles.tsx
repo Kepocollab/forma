@@ -128,8 +128,8 @@ export const SleepCycles = defineComponent({
       if (!waves || typeof waves.getTotalLength !== "function") return;
       const L = waves.getTotalLength();
       if (L <= 0) return;
+      if (prefersReduced()) { waves.style.strokeDasharray = ""; waves.style.strokeDashoffset = ""; return; }
       waves.style.strokeDasharray = `${L}`;
-      if (prefersReduced()) return;
       anim(waves, [{ strokeDashoffset: L }, { strokeDashoffset: 0 }], { duration: 700, easing: EASE.morph });
       anim(moon, [{ transform: "translate(22px, 16px)", opacity: 0.35 }, { transform: "translate(22px, 11px)", opacity: 1 }], { duration: 520, easing: EASE.settle });
     }, []);

@@ -1,3 +1,4 @@
+export const DEFAULT_MAX_SSE_BYTES = 512 * 1024;
 export interface StreamMeta { scenarioId: string; title: string; engine: "live-gateway"; totalLines: number }
 export interface StreamHooks { onClose?: () => void; isTimedOut?: () => boolean }
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -20,6 +21,7 @@ function frameText(event: string, data: unknown): string { return `event: ${even
 /** Re-emits upstream OpenAI SSE deltas as Forma meta/ping/delta/error/done frames. */
 export function streamUpstream(body: ReadableStream<Uint8Array>, meta: StreamMeta, maxApprovedBytes?: number, strictField = false, hooks?: StreamHooks): ReadableStream<Uint8Array> {
   const reviewed = maxApprovedBytes !== undefined;
+  const maxBytes = maxApprovedBytes ?? DEFAULT_MAX_SSE_BYTES;
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
@@ -77,7 +79,7 @@ export function streamUpstream(body: ReadableStream<Uint8Array>, meta: StreamMet
             const { value, done } = await reader.read();
             if (done) break;
             bytes += value.byteLength;
-            if (maxApprovedBytes !== undefined && bytes > maxApprovedBytes) { fail("stream_error", "The AI response is too large."); break; }
+            if (bytes > maxBytes) { fail("stream_error", "The AI response is too large."); break; }
             buffer += decoder.decode(value, { stream: true });
             let newline = buffer.indexOf("\n");
             while (newline >= 0 && !finished) {

@@ -12,7 +12,7 @@ export type LiveErrorKind = "quota" | "auth" | "provider";
 const QUOTA_TYPE_RE = /^(?:promotion_blocked|rate_limited|limit_exceeded|insufficient_quota|quota_exceeded)$/i;
 const QUOTA_MSG_RE = /\b429\b|promotion_blocked|free-model requests|quota|rate[_ -]?limit|daily[_ -]?limit|too[_ -]?many[_ -]?requests|insufficient[_ -]?credits/i;
 const AUTH_TYPE_RE = /^(?:byok_key_rejected|invalid_api_key|authentication_error|permission_error|missing_api_key)$/i;
-const PROVIDER_TYPE_RE = /^(?:upstream_error|upstream_timeout|upstream_format|stream_error|stream_interrupted|empty_stream|empty_response|live_error|http_error)$/i;
+const PROVIDER_TYPE_RE = /^(?:timeout|upstream_error|upstream_timeout|upstream_format|stream_error|stream_interrupted|empty_stream|empty_response|live_error|http_error)$/i;
 
 export function toLiveErrorInfo(error: unknown): LiveErrorInfo | null {
   if (error instanceof LiveStreamError) return error.info;

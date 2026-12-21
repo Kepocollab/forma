@@ -226,6 +226,14 @@
   to { transform: translate3d(100%, 0, 0); }
 }
 
+@media (pointer: coarse), (max-width: 639px) {
+  .dg-cancel {
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 14px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dg-skeleton,
   .dg-skeleton[data-closing="true"],

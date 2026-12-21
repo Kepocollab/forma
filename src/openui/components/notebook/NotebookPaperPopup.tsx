@@ -141,7 +141,13 @@ export function NotebookPaperPopup({ value, lang, onSelect }: NotebookPaperPopup
               >
                 <PaperThumb paper={paper} />
                 <span className="nb-paper-lbl">{PAPER_LABELS[lang][paper]}</span>
-                <span className="nb-paper-mark" aria-hidden="true">{active ? "✓" : ""}</span>
+                <span className="nb-paper-mark" aria-hidden="true">
+                  {active ? (
+                    <svg viewBox="0 0 12 12" width="12" height="12" fill="none">
+                      <path d="M2.5 6.2 L4.8 8.4 L9.5 3.6" pathLength={1} stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" className="forma-tick-draw" />
+                    </svg>
+                  ) : null}
+                </span>
               </button>
             );
           })}

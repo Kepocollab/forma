@@ -78,21 +78,12 @@ function htmlResponse(html: string, setCookies: readonly string[] = []): Respons
   for (const c of setCookies) headers.append("Set-Cookie", c);
   return new Response(html, { status: 200, headers });
 }
-function callbackHtml(ok: boolean, err?: string): string {
+function callbackHtml(ok: boolean, targetOrigin: string, err?: string): string {
   const escHtml = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const escJs = (s: string): string => JSON.stringify(s).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/\//g, "\\/");
   const msg = ok ? "Google account connected. You can close this window." : `Google sign-in failed (${escHtml(err ?? "oauth_failed")}). You can close this window.`;
   const payload = ok ? '{type:"forma:google-auth",ok:true}' : `{type:"forma:google-auth",ok:false,error:${escJs(err ?? "oauth_failed")}}`;
-  return `<!doctype html><meta charset="utf-8"><title>TRAIT · Google</title><body style="font-family:system-ui,sans-serif;padding:24px;color:#111"><p>${msg}</p><script>if(window.opener){window.opener.postMessage(${payload},"*");}window.close();</script></body>`;
-}
-function validateOrigin(raw: string): string | null {
-  try {
-    const u = new URL(raw.trim());
-    if (u.username || u.password || u.pathname !== "/" || u.search || u.hash) return null;
-    if (u.protocol === "https:") return u.origin;
-    if (u.protocol === "http:" && (u.hostname === "127.0.0.1" || u.hostname === "localhost")) return u.origin;
-    return null;
-  } catch { return null; }
+  return `<!doctype html><meta charset="utf-8"><title>TRAIT · Google</title><body style="font-family:system-ui,sans-serif;padding:24px;color:#111"><p>${msg}</p><script>if(window.opener){window.opener.postMessage(${payload},${escJs(targetOrigin)});}window.close();</script></body>`;
 }
 function constEq(a: string, b: string): boolean {
   const ab = Buffer.from(a, "utf8"), bb = Buffer.from(b, "utf8");
@@ -169,7 +160,7 @@ async function handleAuthStart(req: Request, secure: boolean): Promise<Response>
   let body: Record<string, unknown> = {};
   try { const raw: unknown = await req.json(); if (isRecord(raw)) body = raw; } catch { body = {}; }
   const services = normalizeServices(body.services);
-  const origin = validateOrigin(str(body.origin)) ?? new URL(req.url).origin;
+  const origin = new URL(req.url).origin;
   const redirectUri = `${origin}/api/google/auth/callback`;
   const state = randomBytes(24).toString("base64url");
   const verifier = randomBytes(36).toString("base64url");
@@ -183,28 +174,29 @@ async function handleAuthStart(req: Request, secure: boolean): Promise<Response>
   return jsonResponse(200, { ok: true, readOnly: true, configured: true, authUrl: `https://accounts.google.com/o/oauth2/v2/auth?${qs.toString()}` }, [encodeCookie(PENDING_COOKIE, pending, secure, PENDING_TTL_SEC)]);
 }
 async function handleAuthCallback(req: Request, secure: boolean): Promise<Response> {
-  const url = new URL(req.url), clearPending = encodeCookie(PENDING_COOKIE, null, secure);
+  const url = new URL(req.url), origin = url.origin, clearPending = encodeCookie(PENDING_COOKIE, null, secure);
   const errParam = (url.searchParams.get("error") ?? "").trim();
-  if (errParam) return htmlResponse(callbackHtml(false, errParam), [clearPending]);
+  if (errParam) return htmlResponse(callbackHtml(false, origin, errParam), [clearPending]);
   const code = (url.searchParams.get("code") ?? "").trim(), state = (url.searchParams.get("state") ?? "").trim();
-  if (!code || !state) return htmlResponse(callbackHtml(false, "missing_code_or_state"), [clearPending]);
+  if (!code || !state) return htmlResponse(callbackHtml(false, origin, "missing_code_or_state"), [clearPending]);
+  const expectedRedirect = `${origin}/api/google/auth/callback`;
   const pending = readPending(req);
-  if (!pending || !constEq(pending.s, state) || nowSec() - pending.t > PENDING_TTL_SEC) return htmlResponse(callbackHtml(false, "invalid_state"), [clearPending]);
+  if (!pending || !constEq(pending.s, state) || !constEq(pending.r, expectedRedirect) || nowSec() - pending.t > PENDING_TTL_SEC) return htmlResponse(callbackHtml(false, origin, "invalid_state"), [clearPending]);
   const cid = clientId();
-  if (!cid) return htmlResponse(callbackHtml(false, "missing_client_id"), [clearPending]);
-  const params: Record<string, string> = { client_id: cid, code, code_verifier: pending.v, grant_type: "authorization_code", redirect_uri: pending.r };
+  if (!cid) return htmlResponse(callbackHtml(false, origin, "missing_client_id"), [clearPending]);
+  const params: Record<string, string> = { client_id: cid, code, code_verifier: pending.v, grant_type: "authorization_code", redirect_uri: expectedRedirect };
   if (clientSecret()) params.client_secret = clientSecret();
   const tokRes = await postForm("https://oauth2.googleapis.com/token", params);
   const at = str(tokRes?.data?.access_token).trim();
-  if (!tokRes || tokRes.status !== 200 || !at) return htmlResponse(callbackHtml(false, "token_exchange_failed"), [clearPending]);
+  if (!tokRes || tokRes.status !== 200 || !at) return htmlResponse(callbackHtml(false, origin, "token_exchange_failed"), [clearPending]);
   const infoRes = await googleGet("https://www.googleapis.com/oauth2/v2/userinfo", at);
-  if (!infoRes || infoRes.status !== 200 || !isRecord(infoRes.data)) return htmlResponse(callbackHtml(false, "userinfo_failed"), [clearPending]);
+  if (!infoRes || infoRes.status !== 200 || !isRecord(infoRes.data)) return htmlResponse(callbackHtml(false, origin, "userinfo_failed"), [clearPending]);
   const sess: GoogleSession = {
     at, rt: str(tokRes.data?.refresh_token).trim(), exp: nowSec() + Math.max(60, num(tokRes.data?.expires_in) || 3600),
     em: str(infoRes.data.email).trim().slice(0, 160), nm: str(infoRes.data.name).trim().slice(0, 120),
     pic: str(infoRes.data.picture).trim().slice(0, 320), sc: parseGrantedScopes(str(tokRes.data?.scope), pending.sv),
   };
-  return htmlResponse(callbackHtml(true), [encodeCookie(SESS_COOKIE, sess, secure), clearPending]);
+  return htmlResponse(callbackHtml(true, origin), [encodeCookie(SESS_COOKIE, sess, secure), clearPending]);
 }
 async function handleGmail(req: Request, secure: boolean): Promise<Response> {
   const ready = await ensureSession(req, secure);

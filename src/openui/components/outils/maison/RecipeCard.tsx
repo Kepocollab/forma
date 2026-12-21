@@ -78,6 +78,7 @@ export const RecipeCard = defineComponent({
 
     const cardRef = useRef<HTMLDivElement | null>(null);
     const redRef = useRef<HTMLSpanElement | null>(null);
+    const origTitleRef = useRef(state.title);
 
     const orderedIds = useMemo(() => [
       ...state.ingredients.map((_, i) => `ing:${i}`),
@@ -166,8 +167,12 @@ export const RecipeCard = defineComponent({
                 <input
                   className="ttl rp-title" data-ink maxLength={28}
                   value={state.title} aria-label={fr ? "Recette" : "Recipe"}
+                  onFocus={() => { origTitleRef.current = state.title; }}
                   onChange={(e) => commit({ ...state, title: e.target.value })}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); } }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+                    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); commit({ ...state, title: origTitleRef.current }); e.currentTarget.blur(); }
+                  }}
                   onBlur={() => {
                     const clean = state.title.trim();
                     const nextTitle = clean || (fr ? "Crêpes" : "Crepes");

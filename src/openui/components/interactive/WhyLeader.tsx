@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { signedText, matrixLabels, type MatrixLanguage } from "./matrixLabels";
 import { useDampedValues } from "./ContributionBars";
+import { LiquidValue } from "./interactiveMotion";
 import type { WhyBreakdown } from "./matrixTipping";
 
 /** Open by default from 800px tall (MacBook 14"); shorter windows keep the ranking above the fold. */
@@ -49,7 +50,7 @@ export function WhyLeader({
 
   return (
     <section data-testid="matrix-why" className="matrix-why" data-open={open ? "true" : "false"}>
-      <button type="button" aria-expanded={open} onClick={onToggle} className="matrix-why-toggle forma-focus-glow">
+      <button type="button" aria-expanded={open} onClick={onToggle} className="matrix-why-toggle forma-press forma-focus-glow">
         <span>{labels.why}</span>
         <svg aria-hidden="true" viewBox="0 0 12 12" width="12" height="12" className="matrix-why-chevron">
           <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
@@ -89,7 +90,7 @@ export function WhyLeader({
                     <span className="matrix-why-lane" data-side="right">
                       <span data-why-bar="right" style={{ transform: `scaleX(${value < 0 ? ratio : 0})` }} />
                     </span>
-                    <span className="matrix-why-value">{signedText(value, lang)}</span>
+                    <span className="matrix-why-value"><LiquidValue text={signedText(value, lang)} /></span>
                   </div>
                 );
               })}

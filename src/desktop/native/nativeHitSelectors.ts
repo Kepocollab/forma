@@ -62,7 +62,7 @@ export const NATIVE_HIT_SELECTOR = [
   ".outil-status-wrap", ".nb-board-box", ".nb-torn-sheet", ".outil-ctx-menu",
   ".outil-action-bar", ".outil-dp", ".ep-add-pop", ".mn-pop", ".rp-card", ".rp-dock", ".rp-pin",
   ".forma-toast", ".sf-modal-backdrop", ".sf-modal-panel", ".fs-popup",
-  ".fc-attach-menu-list", ".fcb-surface", ".wd-menu",
+  ".fc-attach-menu-list", ".fcb-surface", ".wd-menu", ".dg-skeleton",
   ...LASSO_HIT_SELECTORS,
 ].join(", ");
 
@@ -71,7 +71,7 @@ export const PRIORITY_SELECTOR = [
   ".av-size", ".wd-desktop-chat-slot", ".wd-sp-surface", ".rp-dock", ".rp-card", ".rp-pin",
   ".sf-modal-backdrop", ".sf-modal-panel", ".forma-toast", ".fs-popup", ".fc-attach-menu-list",
   ".outil-ctx-menu", ".outil-action-bar", ".outil-dp", ".ep-add-pop", ".mn-pop", ".wd-menu",
-  ...LASSO_HIT_SELECTORS,
+  ".dg-skeleton", ...LASSO_HIT_SELECTORS,
 ].join(", ");
 
 export interface HitViewport {
@@ -135,7 +135,9 @@ export function createLassoArmedHitTracker(
   };
   const onDisarm = (): void => apply(false, "disarm-event");
   const onKeyDown = (event: Event): void => {
-    if ((event as { readonly key?: unknown }).key === "Escape") apply(false, "escape");
+    const ke = event as { readonly key?: unknown; readonly defaultPrevented?: unknown; readonly isComposing?: unknown };
+    if (ke.defaultPrevented === true || ke.isComposing === true) return;
+    if (ke.key === "Escape") apply(false, "escape");
   };
   const onBlur = (): void => apply(false, "blur");
   const onHide = (): void => apply(false, "forma-hide");

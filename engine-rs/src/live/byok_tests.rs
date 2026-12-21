@@ -152,3 +152,35 @@ fn per_request_byok_never_overrides_approved_routes() {
     let err = prepare(&approved_creation, &server).err().expect("reject approvedCreation + byok");
     assert_eq!((err.0, err.1), (409, "reviewed_route_changed"));
 }
+
+#[test]
+fn byok_custom_model_validation_clip_lines_and_opencode_model_override() {
+    let unconfigured = LiveConfig::from_lookup(&|_: &str| None);
+    let ok_req = r#"{"prompt":"Plan","model":"vendor/custom-model-v2","byok":{"apiKey":"demo-byok-key","provider":"openai-compatible","baseUrl":"https://api.openai.com/v1"}}"#;
+    let (_, upstream, _, _, _, _) = prepare(ok_req, &unconfigured).expect("custom BYOK model accepted");
+    assert!(upstream.contains("\"model\":\"vendor/custom-model-v2\""));
+
+    let too_long = "m".repeat(129);
+    let long_req = format!(r#"{{"prompt":"Plan","model":"{too_long}","byok":{{"apiKey":"demo-byok-key","provider":"openai-compatible"}}}}"#);
+    assert_eq!(prepare(&long_req, &unconfigured).err().map(|e| (e.0, e.1)), Some((400, "invalid_model")));
+    let ctrl_req = r#"{"prompt":"Plan","model":"bad\nmodel","byok":{"apiKey":"demo-byok-key","provider":"openai-compatible"}}"#;
+    assert_eq!(prepare(ctrl_req, &unconfigured).err().map(|e| (e.0, e.1)), Some((400, "invalid_model")));
+    let byok_long = format!(r#"{{"prompt":"Plan","byok":{{"apiKey":"demo-byok-key","provider":"openai-compatible","model":"{too_long}"}}}}"#);
+    assert_eq!(prepare(&byok_long, &unconfigured).err().map(|e| (e.0, e.1)), Some((400, "invalid_model")));
+    let byok_ctrl = r#"{"prompt":"Plan","byok":{"apiKey":"demo-byok-key","provider":"openai-compatible","model":"bad\nmodel"}}"#;
+    assert_eq!(prepare(byok_ctrl, &unconfigured).err().map(|e| (e.0, e.1)), Some((400, "invalid_model")));
+
+    assert_eq!(MAX_CODE_CHARS, 16_000);
+    assert_eq!(clip_lines("a = 1\nb = 2\nc = 3", 10), "a = 1");
+    assert_eq!(clip_lines("a = 1\nb = 2\nc = 3", 11), "a = 1\nb = 2");
+    assert_eq!(clip_lines("nobreaks12345", 8), "nobreaks");
+
+    let oc = LiveConfig::from_lookup(&|k: &str| match k {
+        "OPENCODE_API_KEY" => Some("demo-oc".into()),
+        "OPENCODE_BASE_URL" => Some("https://api.opencode.ai/v1".into()),
+        "OPENUI_MODEL" => Some("custom-oc-model".into()),
+        _ => None,
+    });
+    assert_eq!(oc.default_model, "custom-oc-model");
+    assert_eq!(oc.models, vec!["custom-oc-model"]);
+}

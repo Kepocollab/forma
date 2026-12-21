@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { ArrowLeft, Moon, Sun } from "lucide-react";
 import { usePanelPresence } from "@/components/studio/Popup";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import type { DesktopAppId, DesktopWindowState } from "./desktopTypes";
 import { TaskbarStartMenu } from "./TaskbarStartMenu";
 import {
@@ -245,7 +246,7 @@ export function WindowsTaskbar({
             <WinTrayBatteryIcon />
           </span>
           <div className="wd-clock">
-            <span className="wd-clock-time">{time}</span>
+            <span className="wd-clock-time"><LiquidValue text={time} numericOnly /></span>
             <span className="wd-clock-date">{date}</span>
           </div>
         </div>

@@ -11,8 +11,8 @@ export interface ChoreListProps {
   readonly steps: number;
   readonly count: number;
   readonly doneSet: ReadonlySet<string>;
-  readonly edit: { k: string; v: string } | null;
-  readonly setEdit: (next: { k: string; v: string } | null) => void;
+  readonly edit: { k: string; v: string; orig: string } | null;
+  readonly setEdit: (next: { k: string; v: string; orig: string } | null) => void;
   readonly fr: boolean;
   readonly isSelected: (id: string) => boolean;
   readonly toggleSelect: (id: string, modifiers?: SelectionModifiers) => void;
@@ -40,12 +40,9 @@ export function ChoreWheelList({
           const rowId = `p:${person}`, done = doneSet.has(`${steps}:${chore}`);
           const choreIdx = (((i + steps) % count) + count) % count;
           const pKey = `p-${i}`, cKey = `c-${i}`;
-          const closeOnKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-            if (e.key === "Enter" || e.key === "Escape") {
-              e.preventDefault();
-              e.stopPropagation();
-              e.currentTarget.blur();
-            }
+          const closeOnKey = (e: ReactKeyboardEvent<HTMLInputElement>, onEsc: () => void) => {
+            if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); e.currentTarget.blur(); }
+            else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onEsc(); setEdit(null); e.currentTarget.blur(); }
           };
           return (
             <li
@@ -75,9 +72,10 @@ export function ChoreWheelList({
                   type="text" className="wh-edit-in wh-edit-p" maxLength={20}
                   aria-label={fr ? `Personne ${i + 1}` : `Person ${i + 1}`}
                   value={edit?.k === pKey ? edit.v : person}
-                  onFocus={() => setEdit({ k: pKey, v: person })}
-                  onChange={(e) => { const v = e.target.value; setEdit({ k: pKey, v }); if (v.trim()) onRenamePerson(i, v.trim().slice(0, 20)); }}
-                  onBlur={() => setEdit(null)} onKeyDown={closeOnKey}
+                  onFocus={() => setEdit({ k: pKey, v: person, orig: person })}
+                  onChange={(e) => { const v = e.target.value; setEdit({ k: pKey, v, orig: edit?.k === pKey ? edit.orig : person }); if (v.trim()) onRenamePerson(i, v.trim().slice(0, 20)); }}
+                  onBlur={() => setEdit(null)}
+                  onKeyDown={(e) => closeOnKey(e, () => { if (edit?.k === pKey) onRenamePerson(i, edit.orig); })}
                 />
               </span>
               <span className="wh-edit-wrap wh-chore-wrap" onClick={(e) => e.stopPropagation()}>
@@ -85,9 +83,10 @@ export function ChoreWheelList({
                   type="text" className="wh-edit-in wh-edit-c" maxLength={24}
                   aria-label={fr ? `Corvée de ${person}` : `${person}'s chore`}
                   value={edit?.k === cKey ? edit.v : chore}
-                  onFocus={() => setEdit({ k: cKey, v: chore })}
-                  onChange={(e) => { const v = e.target.value; setEdit({ k: cKey, v }); if (v.trim()) onRenameChore(choreIdx, chore, v.trim().slice(0, 24)); }}
-                  onBlur={() => setEdit(null)} onKeyDown={closeOnKey}
+                  onFocus={() => setEdit({ k: cKey, v: chore, orig: chore })}
+                  onChange={(e) => { const v = e.target.value; setEdit({ k: cKey, v, orig: edit?.k === cKey ? edit.orig : chore }); if (v.trim()) onRenameChore(choreIdx, chore, v.trim().slice(0, 24)); }}
+                  onBlur={() => setEdit(null)}
+                  onKeyDown={(e) => closeOnKey(e, () => { if (edit?.k === cKey) onRenameChore(choreIdx, chore, edit.orig); })}
                 />
               </span>
             </li>

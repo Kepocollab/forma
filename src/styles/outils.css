@@ -236,7 +236,9 @@ input.ttl { display: block; width: 100%; height: 36px; min-height: 36px; padding
 .link {
   display: inline-flex; align-items: center; min-height: 32px; padding: 0 2px; border: 0; background: none; font-size: 12.5px; font-weight: 550;
   color: var(--fg-muted); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; cursor: pointer;
+  transition: color 160ms var(--ease-tactile), transform 160ms var(--ease-settle);
 }
+.link:active { transform: scale(0.96); transition-duration: 85ms; }
 .icon-btn {
   display: inline-grid; place-items: center; width: 32px; height: 32px; min-width: 32px; min-height: 32px; border: 0; border-radius: 6px;
   background: none; color: var(--fg-muted); font-size: 16px; line-height: 1; cursor: pointer;
@@ -280,9 +282,9 @@ input.ttl { display: block; width: 100%; height: 36px; min-height: 36px; padding
 }
 @media (prefers-reduced-motion: reduce) {
   .outil-frame, .outil-frame *, .outil-vignette, .outil-ctx-menu, .outil-ctx-menu *, .outil-toast, .fly-chip, .trait-draw-actor, .trait-draw-actor * { animation: none !important; transition: none !important; }
-  .btn-primary:active, .step-b:active, .chip:active, .btn:active, .outil-vignette:active, .outil-ctx-item:active, .outil-toast-action:active, .icon-btn:active { transform: none !important; }
+  .btn-primary:active, .step-b:active, .chip:active, .btn:active, .link:active, .outil-vignette:active, .outil-ctx-item:active, .outil-toast-action:active, .icon-btn:active { transform: none !important; }
 }
 
 .outil-frame.outil-status-card { cursor: default; }
 .outil-status-wrap, .rich-draw-frame { animation: outil-status-in 240ms var(--ease-morph) backwards; } .outil-status-wrap[data-closing="true"], .rich-draw-frame[data-closing="true"] { animation: outil-status-out 200ms var(--ease-tactile) forwards; pointer-events: none; }
-@keyframes outil-status-in { from { opacity: 0; transform: translate3d(0, 10px, 0) scale(.96); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } } @keyframes outil-status-out { from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } to { opacity: 0; transform: translate3d(0, 6px, 0) scale(.95); } } @media (prefers-reduced-motion: reduce) { .outil-status-wrap, .outil-status-wrap[data-closing="true"], .rich-draw-frame, .rich-draw-frame[data-closing="true"] { animation: none; } }
+@keyframes outil-status-in { from { opacity: 0; transform: translate3d(0, 10px, 0) scale(.96); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } } @keyframes outil-status-out { from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } to { opacity: 0; transform: translate3d(0, 6px, 0) scale(.95); } } @media (prefers-reduced-motion: reduce) { .outil-status-wrap, .outil-status-wrap[data-closing="true"], .rich-draw-frame, .rich-draw-frame[data-closing="true"] { animation: none !important; transition: none !important; } }

@@ -5,7 +5,7 @@
  */
 import "@/styles/traitCanvas.css";
 import "@/styles/traitCanvasActions.css";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { Check, Copy, RotateCcw } from "lucide-react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
@@ -155,6 +155,10 @@ export const LiveFormula = defineComponent({
       const num = formatCanvasNum(absDiff, lang, 2);
       return { text: unit ? `${sign}${num} ${unit}` : `${sign}${num}`, neg: diff < 0 };
     }, [isDirty, computed, initialComputed, unit, lang]);
+    const deltaPresent = usePanelPresence(Boolean(deltaInfo), 180);
+    const lastDeltaRef = useRef<{ text: string; neg: boolean } | null>(null);
+    if (deltaInfo) lastDeltaRef.current = deltaInfo;
+    const shownDelta = deltaInfo ?? lastDeltaRef.current;
 
     const updateVar = useCallback((key: string, nextVal: number) => {
       const next = { ...currentMap, [key]: nextVal };
@@ -180,9 +184,15 @@ export const LiveFormula = defineComponent({
           </div>
           <div className="tc-formula-right">
             <div className="tc-formula-actions">
-              {deltaInfo ? (
-                <span className="tc-formula-delta" data-testid="live-formula-delta" data-sign={deltaInfo.neg ? "neg" : "pos"}>
-                  {deltaInfo.text}
+              {deltaPresent && shownDelta ? (
+                <span
+                  className="tc-formula-delta"
+                  data-testid="live-formula-delta"
+                  data-sign={shownDelta.neg ? "neg" : "pos"}
+                  data-closing={!deltaInfo ? "true" : undefined}
+                  aria-hidden={!deltaInfo || undefined}
+                >
+                  <LiquidValue text={shownDelta.text} active={!drag.dragging} />
                 </span>
               ) : null}
               <div className="tc-formula-result whitespace-nowrap" data-testid="live-formula-result" title={expr || undefined}>

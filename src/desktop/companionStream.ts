@@ -12,7 +12,7 @@ import { classifyLiveError } from "./liveErrorNotice";
 type Lang = "fr" | "en";
 type ReplyState = { reply: string; finished: boolean; error: LiveErrorInfo | null };
 
-const COMPANION_TIMEOUT_MS = 28_000;
+const COMPANION_TIMEOUT_MS = 45_000;
 const DONE_DRAIN_MS = 150;
 const isStaticStatus = (s: number): boolean => s === 404 || s === 405 || s === 501;
 
@@ -160,7 +160,14 @@ async function tryDirectCompanionByok(
   } catch (err) {
     if (err instanceof LiveStreamError) {
       const kind = classifyLiveError(err.info);
-      return { text: null, status: err.info.status ?? null, nonRetryable: kind === "quota" || kind === "auth", error: err.info };
+      const isTimeout = err.info.type === "timeout" || err.info.type === "upstream_timeout";
+      const status = err.info.status ?? (isTimeout ? 504 : null);
+      return {
+        text: null,
+        status,
+        nonRetryable: kind === "quota" || kind === "auth" || isTimeout,
+        error: isTimeout ? { ...err.info, type: "timeout", status: status ?? 504 } : err.info,
+      };
     }
     return { text: null, status: null, nonRetryable: false, error: null };
   }
@@ -178,9 +185,13 @@ export async function fetchCompanionRawWithStatus(
   if (!sent || signal?.aborted) return { text: null, status: null, nonRetryable: false, error: null };
   const byok = getSessionLiveKey();
   const controller = new AbortController();
+  let timedOut = false;
   const onAbort = () => controller.abort();
   signal?.addEventListener("abort", onAbort, { once: true });
-  const timeout = globalThis.setTimeout(() => controller.abort(), COMPANION_TIMEOUT_MS);
+  const timeout = globalThis.setTimeout(() => { timedOut = true; controller.abort(); }, COMPANION_TIMEOUT_MS);
+  const timeoutResult = (): CompanionRawResult => ({
+    text: null, status: 504, nonRetryable: true, error: { type: "timeout", message: "The AI request timed out.", status: 504 },
+  });
   try {
     let response: Response;
     try {
@@ -193,15 +204,22 @@ export async function fetchCompanionRawWithStatus(
         { systemAddendum, ...(extra?.attachments?.length ? { attachments: extra.attachments } : {}) },
       );
     } catch (err) {
+      if (timedOut) return timeoutResult();
       if (byok && !controller.signal.aborted && err instanceof LiveStreamError && (err.info.type === "network_error" || err.info.type === "timeout")) {
-        return await tryDirectCompanionByok(byok, sent, systemAddendum, controller.signal, extra);
+        const direct = await tryDirectCompanionByok(byok, sent, systemAddendum, controller.signal, extra);
+        return timedOut ? timeoutResult() : direct;
+      }
+      if (err instanceof LiveStreamError && (err.info.type === "timeout" || err.info.type === "upstream_timeout")) {
+        const status = err.info.status ?? 504;
+        return { text: null, status, nonRetryable: true, error: { ...err.info, type: "timeout", status } };
       }
       return { text: null, status: null, nonRetryable: false, error: null };
     }
     const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
     if (byok && (isStaticStatus(response.status) || contentType.includes("text/html"))) {
       void response.body?.cancel().catch(() => undefined);
-      return await tryDirectCompanionByok(byok, sent, systemAddendum, controller.signal, extra);
+      const direct = await tryDirectCompanionByok(byok, sent, systemAddendum, controller.signal, extra);
+      return timedOut ? timeoutResult() : direct;
     }
     if (!response.ok) {
       const s = response.status;
@@ -210,15 +228,17 @@ export async function fetchCompanionRawWithStatus(
       const error: LiveErrorInfo = parsed
         ? { ...parsed, status: parsed.status ?? s }
         : { type: "http_error", message: errText.trim().slice(0, 180) || `HTTP ${s}`, status: s };
-      return { text: null, status: s, nonRetryable: s === 429 || s === 401 || s === 403, error };
+      const isTimeout = s === 504 || error.type === "timeout" || error.type === "upstream_timeout";
+      return { text: null, status: s, nonRetryable: s === 429 || s === 401 || s === 403 || isTimeout, error: isTimeout ? { ...error, type: "timeout" } : error };
     }
     if (contentType.includes("text/html")) return { text: null, status: response.status, nonRetryable: false, error: null };
     if (contentType.includes("text/event-stream") && response.body) {
       const streamRes = await consumeReplyStream(response.body, controller.signal);
       if (streamRes.error) {
         const kind = classifyLiveError(streamRes.error);
-        const effStatus = streamRes.error.status ?? response.status;
-        return { text: null, status: effStatus, nonRetryable: kind === "quota" || kind === "auth", error: streamRes.error };
+        const isTimeout = streamRes.error.type === "timeout" || streamRes.error.type === "upstream_timeout";
+        const effStatus = isTimeout ? (streamRes.error.status ?? 504) : (streamRes.error.status ?? response.status);
+        return { text: null, status: effStatus, nonRetryable: kind === "quota" || kind === "auth" || isTimeout, error: isTimeout ? { ...streamRes.error, type: "timeout", status: effStatus } : streamRes.error };
       }
       const raw = streamRes.reply;
       if (!raw.trim() || /^\s*<(?:!doctype|html)/i.test(raw) || containsSecretLeak(raw)) {
@@ -232,6 +252,7 @@ export async function fetchCompanionRawWithStatus(
     }
     return { text: raw.trim(), status: response.status, nonRetryable: false, error: null };
   } catch {
+    if (timedOut) return timeoutResult();
     return { text: null, status: null, nonRetryable: false, error: null };
   } finally {
     globalThis.clearTimeout(timeout);

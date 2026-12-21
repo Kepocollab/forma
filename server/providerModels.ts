@@ -46,11 +46,20 @@ export function isOpenCodeBase(value: string): boolean {
   try { const hostname = new URL(value).hostname.toLowerCase(); return hostname === "opencode.ai" || hostname.endsWith(".opencode.ai"); } catch { return false; }
 }
 
-/** Stable, privacy-preserving `x-opencode-session` id required by OpenCode Go routing & prompt caching. */
-export function openCodeSessionHeaders(baseUrl: string, apiKey: string, clientIp: string): Record<string, string> {
-  if (!isOpenCodeBase(baseUrl)) return {};
+const SESSION_HEADER_RE = /^[A-Za-z0-9-]{1,64}$/;
+
+/** Stable, privacy-preserving session header (`OPENUI_SESSION_HEADER` override or `x-opencode-session` for OpenCode Go). */
+export function openCodeSessionHeaders(
+  baseUrl: string,
+  apiKey: string,
+  clientIp: string,
+  sessionHeader = process.env.OPENUI_SESSION_HEADER,
+): Record<string, string> {
+  const custom = typeof sessionHeader === "string" ? sessionHeader.trim() : "";
+  const headerName = SESSION_HEADER_RE.test(custom) ? custom : isOpenCodeBase(baseUrl) ? "x-opencode-session" : "";
+  if (!headerName) return {};
   const tag = createHmac("sha256", apiKey).update(`forma-opencode-session:${clientIp || "default"}`).digest("hex").slice(0, 16);
-  return { "x-opencode-session": `ses_forma_${tag}` };
+  return { [headerName]: `ses_forma_${tag}` };
 }
 
 export function curatedModelsForBase(baseUrl: string): string[] {

@@ -95,6 +95,12 @@
   outline: 2px solid transparent;
   box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge);
 }
+.fs-entry button { touch-action: manipulation; transition: transform 150ms var(--ease-tactile), background-color 160ms var(--ease-morph); }
+.fs-entry button:enabled:active { transform: scale(0.97); }
 @media (hover:hover) {
   .fs-entry :is(.fs-new,.fs-icon):hover { background: var(--surface-alt); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fs-entry button { transition: none !important; }
+  .fs-entry button:enabled:active { transform: none !important; }
 }

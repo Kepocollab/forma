@@ -55,9 +55,9 @@ export const GmailStack = defineComponent({
       if (!liveOn) { setLiveItems(null); return; }
       setLiveItems(null);
       let alive = true; const ac = new AbortController();
-      void fetchGoogleGmail(buildGmailLiveQuery(model.filter, model.query), ac.signal).then((res) => {
-        if (alive && !ac.signal.aborted) setLiveItems(res ? mapLiveGmailMessages(res.messages, lang) : []);
-      });
+      void fetchGoogleGmail(buildGmailLiveQuery(model.filter, model.query), ac.signal)
+        .then((res) => { if (alive && !ac.signal.aborted) setLiveItems(res ? mapLiveGmailMessages(res.messages, lang) : []); })
+        .catch(() => { if (alive && !ac.signal.aborted) setLiveItems([]); });
       return () => { alive = false; ac.abort(); };
     }, [liveOn, model.filter, model.query, lang, liveTick]);
 

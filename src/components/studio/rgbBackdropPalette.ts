@@ -171,9 +171,3 @@ export function buildGlowAtlas(lut: PrismLut): HTMLCanvasElement | null {
   }
   return atlas;
 }
-
-export function fillPixel(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
-  if (size > 3.2 && typeof ctx.roundRect === "function") {
-    ctx.beginPath(); ctx.roundRect(x, y, size, size, Math.min(1.8, size * 0.32)); ctx.fill();
-  } else ctx.fillRect(x, y, size, size);
-}

@@ -168,11 +168,15 @@
     100% { transform: scale(1); opacity: 1; }
   }
 }
+@media (pointer: coarse), (max-width: 639px) {
+  .forma-capsule-stop { min-height: 44px; }
+  .forma-dock-grip { min-height: 44px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .forma-capsule-stage, .forma-glass-bar, .forma-send-orb, .forma-capsule-pill,
-  .forma-capsule-pill.forma-glass-bar, .forma-capsule-stop, .forma-dock-grip, .forma-dock-snap-guide { transition: none; }
-  .forma-capsule-stage[data-phase=streaming] .forma-glass-bar::before { animation: none; opacity: 0; }
-  .forma-capsule-stage[data-phase=streaming] .forma-text-sheen::after { display: none; animation: none; }
-  .forma-dock-snap-guide[data-active=true] { transform: none; }
+  .forma-capsule-pill.forma-glass-bar, .forma-capsule-stop, .forma-dock-grip, .forma-dock-snap-guide { transition: none !important; }
+  .forma-capsule-stage[data-phase=streaming] .forma-glass-bar::before { animation: none !important; opacity: 0; }
+  .forma-capsule-stage[data-phase=streaming] .forma-text-sheen::after { display: none; animation: none !important; }
+  .forma-dock-snap-guide[data-active=true], .forma-capsule-pill:active, .forma-capsule-stop:active, .forma-send-orb:enabled:active { transform: none !important; }
   .forma-liquid-bridge { display: none; }
 }

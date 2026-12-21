@@ -182,7 +182,7 @@ export function LassoHistoryRail({
                   aria-label={removeLabel}
                   title={removeLabel}
                   onClick={() => handleRemove(entry.id)}
-                  className="lasso-rail-remove forma-press inline-flex cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-current opacity-65 hover:opacity-100"
+                  className="lasso-rail-remove forma-close-x forma-press inline-flex cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-current"
                 >
                   <X size={12} strokeWidth={2} aria-hidden="true" />
                 </button>

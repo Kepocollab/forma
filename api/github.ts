@@ -188,16 +188,18 @@ function applyConfig(raw: unknown, sess: GhSession, secure: boolean): Response {
   return jsonResponse(200, statusPayload(next), [encodeCookie(SESS_COOKIE, { u: next.username, r: next.defaultRepo, t: next.token }, secure)]);
 }
 async function postGitHubForm(url: string, params: Record<string, string>): Promise<Record<string, unknown> | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12_000);
   try {
     const res = await fetch(url, {
-      method: "POST", redirect: "error",
+      method: "POST", redirect: "error", signal: controller.signal,
       headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "forma-studio" },
       body: new URLSearchParams(params).toString(),
     });
     if (!res.ok) return null;
     const raw: unknown = await res.json();
     return isRecord(raw) ? raw : null;
-  } catch { return null; }
+  } catch { return null; } finally { clearTimeout(timer); }
 }
 async function handleOAuthStart(secure: boolean): Promise<Response> {
   const clientId = (process.env.FORMA_GITHUB_CLIENT_ID ?? "").trim();

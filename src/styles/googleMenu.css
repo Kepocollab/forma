@@ -19,12 +19,14 @@
   background: var(--surface-alt); border: 1px solid var(--line); border-radius: 999px; color: var(--fg);
 }
 .fs-header .fs-icon.gw-settings-btn::after { content: ""; position: absolute; inset: -4px; border-radius: 999px; }
+.fs-header .fs-icon.gw-settings-btn > svg { transition: transform 260ms var(--ease-morph); transform-origin: center; }
 
 @media (hover: hover) {
   .gw-trigger:enabled:hover,
   .fs-header .fs-icon.gw-settings-btn:enabled:hover {
     background: var(--surface-hover); border-color: var(--line-strong); color: var(--fg);
   }
+  .fs-header .fs-icon.gw-settings-btn:enabled:not([aria-expanded="true"]):hover > svg { transform: rotate(35deg); }
   .gw-trigger:enabled:not([aria-expanded="true"]):hover {
     transform: translate3d(0, -1.5px, 0);
   }
@@ -43,6 +45,7 @@
   background: var(--surface-hover); border-color: var(--line-strong); color: var(--fg);
   transform: translate3d(0, 0, 0) scale(1);
 }
+.fs-header .fs-icon.gw-settings-btn[aria-expanded="true"] > svg { transform: rotate(90deg); }
 .gw-trigger:enabled:active { transform: translate3d(0, 0, 0) scale(0.97); }
 .gw-trigger:enabled:active .gw-icon-drive,
 .gw-trigger[aria-expanded="true"] .gw-icon-drive { transform: translate3d(0, 0, 0) scale(1); }
@@ -223,7 +226,9 @@
   display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
   font-size: 12px; font-weight: 560; color: var(--fg); text-decoration: underline;
   text-underline-offset: 2px; border-radius: 4px;
+  transition: opacity 160ms var(--ease-tactile), transform 140ms var(--ease-tactile);
 }
+.gw-setup-link:active { transform: scale(0.97); }
 .gw-alert-note { font-size: 12px; line-height: 1.35; color: var(--fg-muted); }
 
 @media (max-width: 639px), (pointer: coarse) {
@@ -234,6 +239,7 @@
   .gw-soft-btn { height: 44px; padding: 0 14px; }
   .gw-cid-input { height: 44px; font-size: 16px; }
   .gw-copy-btn { height: 44px; padding: 0 12px; }
+  .gw-setup-link { min-height: 44px; }
 }
 @media (max-width: 460px) {
   .gw-trigger { height: 44px; min-width: 44px; padding: 0 10px; }
@@ -243,16 +249,19 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gw-trigger, .gw-icon-drive, .gw-icon-gmail, .gw-icon-calendar,
-  .gw-primary-btn, .gw-secondary-btn, .gw-soft-btn, .gw-copy-btn,
-  .gw-copy-glyph, .gw-check-glyph, .gw-copy-label-idle, .gw-copy-label-done { animation: none; transition: none; }
+  .gw-trigger, .gw-icon-drive, .gw-icon-gmail, .gw-icon-calendar, .fs-header .fs-icon.gw-settings-btn > svg,
+  .gw-primary-btn, .gw-secondary-btn, .gw-soft-btn, .gw-copy-btn, .gw-setup-link,
+  .gw-copy-glyph, .gw-check-glyph, .gw-copy-label-idle, .gw-copy-label-done { animation: none !important; transition: none !important; }
   .gw-trigger:enabled:not([aria-expanded="true"]):hover,
   .gw-trigger:enabled:active,
   .gw-trigger:enabled:not([aria-expanded="true"]):hover :is(.gw-icon-drive, .gw-icon-gmail, .gw-icon-calendar),
+  .fs-header .fs-icon.gw-settings-btn:enabled:hover > svg,
+  .fs-header .fs-icon.gw-settings-btn[aria-expanded="true"] > svg,
   .gw-primary-btn:active:not(:disabled),
   .gw-secondary-btn:active:not(:disabled),
   .gw-soft-btn:active:not(:disabled),
-  .gw-copy-btn:active:not(:disabled) { transform: none; }
-  .gw-sub-drawer, .gw-sub-drawer[data-open="true"] { transition: none; }
-  .gw-view-swap { animation: none; }
+  .gw-copy-btn:active:not(:disabled),
+  .gw-setup-link:active { transform: none !important; }
+  .gw-sub-drawer, .gw-sub-drawer[data-open="true"] { transition: none !important; }
+  .gw-view-swap { animation: none !important; }
 }

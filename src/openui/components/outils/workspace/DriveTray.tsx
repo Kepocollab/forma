@@ -6,6 +6,7 @@ import "@/styles/outils-workspace.css";
 import { GoogleDriveIcon } from "@/components/studio/GoogleBrandIcons";
 import { usePanelPresence } from "@/components/studio/Popup";
 import { useFormaHost } from "@/openui/hostContext";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import { openExternalUrl } from "@/engine/externalUrl";
 import { fetchGoogleDrive, subscribeGoogleScope } from "@/engine/googleBridgeClient";
 import { OutilFrame } from "../cadre/OutilFrame";
@@ -43,9 +44,9 @@ export const DriveTray = defineComponent({
       if (!liveOn) { setLiveDocs(null); return; }
       setLiveDocs(null);
       let alive = true; const ac = new AbortController();
-      void fetchGoogleDrive(query, ac.signal).then((res) => {
-        if (alive && !ac.signal.aborted) setLiveDocs(res ? mapLiveDriveFiles(res.files, lang) : []);
-      });
+      void fetchGoogleDrive(query, ac.signal)
+        .then((res) => { if (alive && !ac.signal.aborted) setLiveDocs(res ? mapLiveDriveFiles(res.files, lang) : []); })
+        .catch(() => { if (alive && !ac.signal.aborted) setLiveDocs([]); });
       return () => { alive = false; ac.abort(); };
     }, [liveOn, query, lang, liveTick]);
 
@@ -138,6 +139,9 @@ export const DriveTray = defineComponent({
       : query.trim()
         ? `“${query.trim()}”`
         : (fr ? `${docs.length} récents` : `${docs.length} recent`);
+    const lastCountRef = useRef(countCopy);
+    if (countCopy) lastCountRef.current = countCopy;
+    const countPresent = usePanelPresence(Boolean(countCopy), 170);
     const collapsed = isLoading
       ? (fr ? "Chargement…" : "Loading…")
       : (focusedDoc?.shortTitle ?? (fr ? `${docs.length} fichiers` : `${docs.length} files`));
@@ -230,7 +234,11 @@ export const DriveTray = defineComponent({
               <GoogleDriveIcon size={20} />
               <span className="ws-drv-label">{focusedDoc ? focusedDoc.shortTitle : "Google Drive"}</span>
             </div>
-            {countCopy ? <span className="ws-drv-count num">{countCopy}</span> : null}
+            {countPresent ? (
+              <span className="ws-drv-count num ws-presence-pop" data-closing={!countCopy ? "true" : undefined}>
+                <LiquidValue text={countCopy || lastCountRef.current} />
+              </span>
+            ) : null}
           </div>
         </div>
       </OutilFrame>

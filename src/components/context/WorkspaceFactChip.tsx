@@ -62,7 +62,7 @@ export function WorkspaceFactChip({
           {(signal || extra) && <small>{signal || extra}</small>}
         </span>
       </button>
-      <button type="button" className="fc-source-chip-act forma-press" data-testid={`source-chip-remove-${source.id}`}
+      <button type="button" className="fc-source-chip-act forma-close-x forma-press" data-testid={`source-chip-remove-${source.id}`}
         onClick={handleRemove}
         aria-label={getSourceCopy(lang).removeSource + " " + name}><X size={14} aria-hidden /></button>
     </div>

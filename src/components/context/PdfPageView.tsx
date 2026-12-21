@@ -42,7 +42,7 @@ export function PdfPageView({ pages, current, lang }: {
   </p>;
   const ratio = current.width > 0 && current.height > 0 ? current.width / current.height : .75;
   return <div className={waiting ? "fc-page-view forma-shimmer" : "fc-page-view"} style={{ aspectRatio: Math.min(6,Math.max(.25,ratio)) }} aria-busy={waiting}>
-    {url ? <img key={url} src={url} alt={"Page " + current.page} /> :
+    {url ? <img key={url} src={url} alt={"Page " + current.page} className="forma-img-reveal" /> :
       <span className="sr-only">{lang === "fr" ? "Lecture de la page " + current.page + "…" : "Reading page " + current.page + "…"}</span>}
   </div>;
 }

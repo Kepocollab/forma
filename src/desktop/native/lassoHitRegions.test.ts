@@ -72,9 +72,13 @@ describe("createLassoArmedHitTracker atomic transitions", () => {
     target.dispatchEvent(makeArmedChangeEvent({ armed: false }));
     expect(tracker.isArmed()).toBe(false);
 
-    // 2. Arm -> ignore non-Escape key -> Escape disarms
+    // 2. Arm -> ignore non-Escape, defaultPrevented Escape, and IME-composing Escape -> plain Escape disarms
     target.dispatchEvent(makeArmedChangeEvent({ armed: true }));
     target.dispatchEvent(makeKeyEvent("Enter"));
+    const prevented = Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" });
+    prevented.preventDefault();
+    target.dispatchEvent(prevented);
+    target.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape", isComposing: true }));
     expect(tracker.isArmed()).toBe(true);
     target.dispatchEvent(makeKeyEvent("Escape"));
     expect(tracker.isArmed()).toBe(false);
@@ -157,13 +161,17 @@ describe("Lasso hit selectors & nativeShell non-regression", () => {
     for (const legacy of [
       "[data-native-hit]", ".ns-root", ".ns-pop", ".av-size", ".sf-modal-backdrop", ".sf-modal-panel",
       ".nb-torn-sheet", ".trait-hit", ".wd-win", ".fs-popup", ".fc-attach-menu-list", ".outil-vignette",
-      ".rp-dock", ".rp-card", ".rp-pin",
+      ".rp-dock", ".rp-card", ".rp-pin", ".dg-skeleton",
     ]) {
       expect(NATIVE_HIT_SELECTOR).toContain(legacy);
     }
     expect(NATIVE_HIT_SELECTOR).not.toContain(".lk-card");
-    for (const prio of [".rp-dock", ".rp-card", ".rp-pin", ".wd-sp-surface"]) {
+    for (const prio of [".rp-dock", ".rp-card", ".rp-pin", ".wd-sp-surface", ".dg-skeleton"]) {
       expect(PRIORITY_SELECTOR).toContain(prio);
+    }
+    const focusSrc = readFileSync(new URL("./nativeOverlayFocus.ts", import.meta.url), "utf8");
+    for (const sel of [".oui-sheet", ".rich-draw-card", ".outil-status-card", ".outil-status-wrap", ".nb-torn-sheet", ".mn-pop", ".av-size", ".dg-skeleton"]) {
+      expect(focusSrc).toContain(sel);
     }
   });
 

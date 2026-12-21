@@ -66,8 +66,10 @@
   background: transparent;
   color: var(--fg-muted);
   cursor: pointer;
-  transition: background-color 180ms var(--ease-hover), color 180ms var(--ease-hover);
+  transition: background-color 180ms var(--ease-hover), color 180ms var(--ease-hover), transform 160ms var(--ease-settle);
 }
+.matrix-criterion-remove:active { transform: scale(0.92); transition-duration: 85ms; }
+.matrix-criterion-rename-btn:active { transform: scale(0.985); }
 
 .matrix-add-crit-btn {
   display: flex;
@@ -84,8 +86,9 @@
   font-weight: 500;
   color: var(--fg-muted);
   cursor: pointer;
-  transition: background-color 220ms var(--ease-hover), color 220ms var(--ease-hover);
+  transition: background-color 220ms var(--ease-hover), color 220ms var(--ease-hover), transform 160ms var(--ease-settle);
 }
+.matrix-add-crit-btn:active { transform: scale(0.985); transition-duration: 85ms; }
 @media (hover: hover) {
   .matrix-criterion-rename-btn:hover::after { transform: scaleX(1); }
   .matrix-criterion-rename-btn:hover .matrix-criterion-pencil { opacity: 1; color: var(--fg); }
@@ -114,5 +117,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .matrix-criterion-rename-btn::after, .matrix-criterion-pencil,
-  .matrix-criterion-remove, .matrix-add-crit-btn { transition: none; }
+  .matrix-criterion-remove, .matrix-add-crit-btn { transition: none !important; }
+  .matrix-criterion-rename-btn:active, .matrix-criterion-remove:active, .matrix-add-crit-btn:active { transform: none !important; }
 }

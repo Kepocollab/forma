@@ -70,7 +70,8 @@
 .mnd-fact-btn:active:not(:disabled) { transform: scale(0.985); transition-duration: 85ms; }
 .mnd-fact-detail { padding: 4px 8px 8px 30px; display: flex; flex-direction: column; gap: 5px; }
 .mnd-fact-summary { margin: 0; font: 460 12.5px/1.4 var(--font-sans); color: var(--mnd-muted); }
-.mnd-fact-link { position: relative; align-self: flex-start; display: inline-flex; align-items: center; min-height: 28px; font: 600 12px/1.2 var(--font-sans); color: var(--ink); text-decoration: none; }
+.mnd-fact-link { position: relative; align-self: flex-start; display: inline-flex; align-items: center; min-height: 28px; font: 600 12px/1.2 var(--font-sans); color: var(--ink); text-decoration: none; transition: transform 160ms var(--ease-settle); }
+.mnd-fact-link:active:not(:disabled) { transform: scale(0.95); transition-duration: 85ms; }
 @media (hover: hover) { .mnd-fact-link:hover { text-decoration: underline; } }
 .mnd-facts-more { padding-top: 4px; border-top: 1px solid var(--line); }
 
@@ -91,11 +92,13 @@
   transition: transform 160ms var(--ease-settle), border-color 150ms var(--ease-tactile);
 }
 .mnd-more-btn:active:not(:disabled) { transform: scale(0.94); transition-duration: 85ms; }
+@media (hover: hover) { .mnd-more-btn:hover:not(:disabled) { border-color: var(--ink); } }
 .mnd-chain-btn {
   min-height: 30px; padding: 0 12px; border-radius: 8px; border: 0;
   background: var(--ink); color: var(--accent-fg); font: 600 12px/1 var(--font-sans); cursor: pointer;
   transition: transform 170ms var(--ease-settle), opacity 150ms var(--ease-tactile);
 }
+@media (hover: hover) { .mnd-chain-btn:hover:not(:disabled) { opacity: 0.9; } }
 .mnd-chain-btn:active:not(:disabled) { transform: scale(0.95); transition-duration: 85ms; }
 
 @media (max-width: 639px), (pointer: coarse) {

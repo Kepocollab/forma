@@ -30,16 +30,19 @@ export class PhenixPen {
   x = 0; y = 0; rot = HAND_ROT; op = 0; lift = 0; scale: number;
   static readonly rest = HAND_ROT;
 
+  private lastOp = "";
+  private lastTransform = "";
+
   constructor(private readonly el: SVGGElement, private readonly clock: PhenixClock, private readonly fx: PhenixParticles,
-    readonly baseScale: number, private readonly dark: () => boolean) {
+    readonly baseScale: number) {
     this.scale = baseScale;
   }
 
   apply(): void {
-    const l = this.lift;
-    this.el.style.opacity = `${this.op}`;
-    this.el.setAttribute("transform", `translate(${this.x.toFixed(2)} ${this.y.toFixed(2)}) rotate(${this.rot.toFixed(2)}) scale(${this.scale.toFixed(3)})`);
-    this.el.style.filter = `drop-shadow(${(2 + l * 0.35).toFixed(1)}px ${(4 + l * 0.6).toFixed(1)}px ${(3 + l * 0.35).toFixed(1)}px rgba(40,25,10,${this.dark() ? 0.5 : 0.16}))`;
+    const op = `${this.op}`;
+    if (op !== this.lastOp) { this.lastOp = op; this.el.style.opacity = op; }
+    const next = `translate(${this.x.toFixed(2)} ${this.y.toFixed(2)}) rotate(${this.rot.toFixed(2)}) scale(${this.scale.toFixed(3)})`;
+    if (next !== this.lastTransform) { this.lastTransform = next; this.el.setAttribute("transform", next); }
   }
 
   /** Travels in a lifted arc: closer to the viewer mid-flight, shadow growing. */

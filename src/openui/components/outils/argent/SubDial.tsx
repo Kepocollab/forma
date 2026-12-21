@@ -1,18 +1,23 @@
 /* Outil 08 · Abonnements (disque du mois 31 graduations orienté sur le jour courant). */
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
-import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent } from "react";
+import { flushSync } from "react-dom";
 import { z } from "zod";
+import { usePanelPresence } from "@/components/studio/Popup";
 import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-bill-edit.css";
 import "@/styles/outils-argent.css";
 import { dialAngle, dialPolar, formatNextDebitDate, monthlyTotal, nextDebit, parseSubPaste, parseSubs } from "./argentLogic";
 import { useArgentToolState } from "./argentShared";
 import { validateSubState } from "./argentState";
+import { exitBillElThenFlip } from "./billSplitMotion";
+import { SubDialFooter } from "./SubDialFooter";
 import { SubDialSvg, playSubDialSignature, type DialMarkerPos } from "./SubDialSvg";
 import { OutilFrame } from "../cadre/OutilFrame";
 import { writeClipboardSafe } from "../cadre/outilFrameHelpers";
-import { CURRENCY_SYMBOL, EASE, anim, detectCurrency, emitOutilToast, formatMoney, parseNum, shake, today } from "../cadre/outilKit";
+import { CURRENCY_SYMBOL, EASE, anim, detectCurrency, emitOutilToast, flip, formatMoney, today } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
+import { useCopyFeedback } from "../maison/maisonCopyMorph";
 import { LiquidTime } from "../temps/LiquidTime";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 
@@ -41,12 +46,12 @@ export const SubDial = defineComponent({
     const leadingSym = currency === "USD" || currency === "GBP" || lang === "en";
     const fmt = useCallback((n: number) => formatMoney(n, currency, lang), [currency, lang]);
     const propsSig = JSON.stringify({ subs: rawList, lang });
-    const [addName, setAddName] = useState("");
-    const [addPrice, setAddPrice] = useState("");
     const [hoveredId, setHoveredId] = useState<string | null>(null);
     const [isCompact, setIsCompact] = useState(false);
-    const nameRef = useRef<HTMLInputElement | null>(null);
-    const priceRef = useRef<HTMLInputElement | null>(null);
+    const { copied, triggerCopy } = useCopyFeedback(1200);
+    const exitAnimsRef = useRef(new Set<Animation>());
+    const exitingIdsRef = useRef(new Set<string>());
+    useEffect(() => () => { exitAnimsRef.current.forEach((a) => a.cancel()); exitAnimsRef.current.clear(); }, []);
 
     useEffect(() => {
       if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
@@ -111,25 +116,33 @@ export const SubDial = defineComponent({
         : `${s.name} · day ${s.day} · ${fmt(s.price)}/mo${s.on ? "" : " (paused)"}`).join("\n");
     }, [selection, model.subs, fr, fmt]);
 
+    const getListItems = useCallback(() => Array.from(listRoving.containerRef.current?.querySelectorAll<HTMLElement>(".sb-list li") ?? []), [listRoving.containerRef]);
+
     const canPaste = useCallback((text: string) => !readOnly && parseSubPaste(text, currentDay).length > 0, [readOnly, currentDay]);
     const onPasteText = useCallback((text: string) => {
       const added = parseSubPaste(text, currentDay);
       if (readOnly || added.length === 0) return;
-      commit({ subs: [...model.subs, ...added] });
-    }, [readOnly, currentDay, model.subs, commit]);
+      flip(getListItems, () => flushSync(() => commit({ subs: [...model.subs, ...added] })));
+    }, [readOnly, currentDay, model.subs, commit, getListItems]);
 
-    const submitAdd = (e: FormEvent) => {
-      e.preventDefault();
-      if (readOnly) return;
-      const cleanName = addName.trim().slice(0, 32);
-      const parsedPrice = parseNum(addPrice);
-      if (!cleanName) { shake(nameRef.current); return; }
-      if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) { shake(priceRef.current); return; }
-      commit({ subs: [...model.subs, { id: `sub-${Date.now().toString(36)}-${model.subs.length}`, name: cleanName, day: currentDay, price: Math.round(parsedPrice * 100) / 100, on: true }] });
-      setAddName(""); setAddPrice("");
-      nameRef.current?.focus();
+    const handleAddSub = (name: string, price: number) => {
+      flip(getListItems, () => flushSync(() => commit({
+        subs: [...model.subs, { id: `sub-${Date.now().toString(36)}-${model.subs.length}`, name, day: currentDay, price, on: true }],
+      })));
+    };
+    const handleRemoveSub = (id: string) => {
+      if (readOnly || exitingIdsRef.current.has(id)) return;
+      exitingIdsRef.current.add(id);
+      const li = listRoving.containerRef.current?.querySelector<HTMLElement>(`li[data-sub-id="${CSS.escape(id)}"]`) ?? null;
+      exitBillElThenFlip(
+        getListItems, li,
+        [{ opacity: 1, transform: "translate3d(0, 0, 0)" }, { opacity: 0, transform: "translate3d(-10px, 0, 0)" }],
+        () => flushSync(() => { exitingIdsRef.current.delete(id); commit({ subs: model.subs.filter((row) => row.id !== id) }); }),
+        (a) => exitAnimsRef.current.add(a), (a) => exitAnimsRef.current.delete(a),
+      );
     };
     const showRemove = model.subs.length > 0 && !readOnly;
+    const removePresent = usePanelPresence(showRemove, 180);
 
     return (
       <OutilFrame toolId={TOOL_ID} title={fr ? "Abonnements" : "Subscriptions"} ink="prussian"
@@ -189,9 +202,10 @@ export const SubDial = defineComponent({
                     <span className="sb-n">{s.name}</span>
                     <span className="sb-d">{fr ? `le ${s.day}` : `d.${s.day}`}</span>
                     <span className="num sb-p">{fmt(s.price)}</span>
-                    {showRemove ? (
-                      <button type="button" className="outil-row-x" aria-label={fr ? `Retirer ${s.name}` : `Remove ${s.name}`}
-                        onClick={(e) => { e.stopPropagation(); commit({ subs: model.subs.filter((row) => row.id !== s.id) }); }}>×</button>
+                    {removePresent ? (
+                      <button type="button" className="outil-row-x" data-closing={!showRemove || undefined} inert={!showRemove || undefined} disabled={!showRemove}
+                        aria-label={fr ? `Retirer ${s.name}` : `Remove ${s.name}`}
+                        onClick={(e) => { e.stopPropagation(); handleRemoveSub(s.id); }}>×</button>
                     ) : null}
                   </li>
                 ))}
@@ -207,39 +221,18 @@ export const SubDial = defineComponent({
                 </div>
               </div>
             </div>
-            {!readOnly ? (
-              <form className="outil-inline-add" data-no-drag="" data-testid="sub-add-form" onSubmit={submitAdd}>
-                <input ref={nameRef} type="text" className="outil-inline-in" value={addName} maxLength={32}
-                  placeholder={fr ? "Ajouter un abonnement…" : "Add subscription…"}
-                  aria-label={fr ? "Nom de l'abonnement" : "Subscription name"}
-                  onChange={(e) => setAddName(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Escape") { setAddName(""); setAddPrice(""); e.currentTarget.blur(); } }} />
-                <span aria-hidden="true" style={{ width: 1, height: 16, flex: "none", background: "var(--line-strong)" }} />
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 2, flex: "none" }}>
-                  {leadingSym ? <span aria-hidden="true" style={{ fontSize: 12.5, color: "var(--fg-muted)" }}>{sym}</span> : null}
-                  <input ref={priceRef} type="text" inputMode="decimal" className="num outil-inline-in outil-inline-num"
-                    style={{ width: 46, textAlign: leadingSym ? "left" : "right" }} value={addPrice}
-                    placeholder={fr ? "0,00" : "0.00"} aria-label={fr ? "Prix mensuel" : "Monthly price"}
-                    onChange={(e) => setAddPrice(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Escape") { setAddName(""); setAddPrice(""); e.currentTarget.blur(); } }} />
-                  {!leadingSym ? <span aria-hidden="true" style={{ fontSize: 12.5, color: "var(--fg-muted)" }}>{sym}</span> : null}
-                </label>
-                <button type="submit" className="outil-inline-btn" aria-label={fr ? "Ajouter" : "Add"}>+</button>
-              </form>
-            ) : null}
-            <div className="outil-util-foot" data-no-drag="">
-              <button type="button" className="outil-util-btn" data-testid="sub-copy-summary" onClick={() => {
+            <SubDialFooter
+              fr={fr} readOnly={readOnly} sym={sym} leadingSym={leadingSym} copied={copied}
+              onAdd={handleAddSub}
+              onCopy={() => {
                 const lines = model.subs.map((s) => `${s.name}: ${fmt(s.price)}/${fr ? "mois" : "mo"} (${fr ? `le ${s.day}` : `d.${s.day}`}${s.on ? "" : fr ? ", coupé" : ", paused"})`);
                 lines.push(`Total: ${monthDisplay}/${fr ? "mois" : "mo"} (${yearDisplay})`);
                 void writeClipboardSafe(lines.join("\n"));
+                triggerCopy();
                 emitOutilToast(fr ? "Résumé copié" : "Summary copied");
-              }}>{fr ? "Copier" : "Copy"}</button>
-              {!readOnly ? (
-                <button type="button" className="outil-util-btn" data-testid="sub-reset" onClick={() => commit(fallback())}>
-                  {fr ? "Réinitialiser" : "Reset"}
-                </button>
-              ) : null}
-            </div>
+              }}
+              onReset={() => flip(getListItems, () => flushSync(() => commit(fallback())))}
+            />
           </div>
         </div>
       </OutilFrame>

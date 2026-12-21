@@ -53,9 +53,9 @@ html[data-forma-cover-handoff="true"] .fm-companion-anchor { opacity: 0 !importa
 .forma-lq > * { pointer-events: auto; }
 :root.dark .forma-lq, [data-theme="dark"] .forma-lq {
   --lq-glass-bg: rgba(24, 22, 19, 0.86); --lq-glass-border: rgba(255, 255, 255, 0.28);
-  --lq-rim-top: rgba(255, 255, 255, 0.42); --lq-rim-spec: rgba(255, 255, 255, 0.16); --lq-rim-bot: rgba(0, 0, 0, 0.48);
+  --lq-rim-top: rgba(255, 255, 255, 0.42); --lq-rim-spec: rgba(255, 255, 255, 0.16); --lq-rim-bot: rgba(12, 10, 8, 0.48);
   --lq-input-well: rgba(26, 24, 21, 0.68);
-  --lq-shadow: 0 16px 38px rgba(0, 0, 0, 0.66), 0 2px 10px rgba(0, 0, 0, 0.42);
+  --lq-shadow: 0 16px 38px rgba(8, 7, 6, 0.66), 0 2px 10px rgba(8, 7, 6, 0.42);
 }
 .forma-lq-dock { position: relative; width: 100%; max-width: 430px; margin-inline: auto; transform-origin: 50% 0; }
 .forma-lq-bar-wrap {
@@ -105,15 +105,16 @@ html[data-forma-cover-handoff="true"] .fm-companion-anchor { opacity: 0 !importa
   flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
   border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg); cursor: pointer;
   box-shadow: 0 2px 8px rgba(24, 22, 19, 0.24), inset 0 1px 0 rgba(255, 253, 248, 0.18);
-  transition: transform 150ms var(--ease-tactile), background-color 200ms var(--ease-morph), opacity 180ms var(--ease-morph);
+  transition: transform 200ms var(--ease-settle), background-color 200ms var(--ease-morph), opacity 180ms var(--ease-morph);
 }
-.forma-lq-send svg { translate: 0 0.5px; }
-.forma-lq-send:enabled:active { transform: scale(0.92); }
+.forma-lq-send svg { translate: 0 0.5px; transition: transform 200ms var(--ease-settle); }
+.forma-lq-send:disabled svg { transform: scale(0.9); }
+.forma-lq-send:enabled:active { transform: scale(0.94); transition-duration: 85ms; }
 .forma-lq-send:focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge); }
 .forma-lq-send:disabled { background: #26231F; border-color: rgba(24, 22, 19, 0.5); color: rgba(250, 247, 242, 0.88); opacity: 0.78; box-shadow: none; cursor: not-allowed; }
 :root.dark .forma-lq-send, [data-theme="dark"] .forma-lq-send {
   border-color: var(--accent); background: var(--accent); color: var(--accent-fg);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 253, 248, 0.4);
+  box-shadow: 0 2px 10px rgba(8, 7, 6, 0.42), inset 0 1px 0 rgba(255, 253, 248, 0.4);
 }
 :root.dark .forma-lq-send:disabled, [data-theme="dark"] .forma-lq-send:disabled {
   background: rgba(245, 241, 233, 0.82); border-color: rgba(245, 241, 233, 0.65); color: #181613; opacity: 0.82; box-shadow: none;
@@ -149,13 +150,13 @@ html[data-forma-cover-handoff="true"] .fm-companion-anchor { opacity: 0 !importa
   border-radius: 999px; border: 0; cursor: pointer; background: var(--accent); color: var(--accent-fg);
   font-family: var(--font-sans); font-size: 13.5px; font-weight: 560; letter-spacing: -0.012em; white-space: nowrap;
   box-shadow: 0 8px 20px -6px rgba(24, 22, 19, 0.26), inset 0 1px 0 rgba(255, 253, 248, 0.22);
-  transition: transform 180ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)), background-color 260ms var(--ease-morph), color 260ms var(--ease-morph);
+  transition: transform 200ms var(--ease-settle), background-color 260ms var(--ease-morph), color 260ms var(--ease-morph);
 }
 :root.dark .forma-api-cta, [data-theme="dark"] .forma-api-cta {
-  box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  box-shadow: 0 10px 24px -8px rgba(8, 7, 6, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 @media (hover: hover) { .forma-api-cta[data-phase="open"]:hover { transform: translate3d(0, -1.5px, 0); } }
-.forma-api-cta[data-phase="open"]:active { transform: scale(0.96); transition-duration: 90ms; }
+.forma-api-cta[data-phase="open"]:active { transform: scale(0.96); transition-duration: 85ms; }
 .forma-api-cta:focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge); }
 .forma-api-cta[data-phase="opening"] { animation: forma-api-cta-in 360ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)) 240ms both; }
 .forma-api-cta[data-phase="closing"] { animation: forma-api-cta-out 190ms cubic-bezier(0.4, 0, 1, 1) both; pointer-events: none; }
@@ -189,19 +190,22 @@ html[data-forma-cover-handoff="true"] .fm-companion-anchor { opacity: 0 !importa
 }
 
 /* ── Responsive & reduced-motion parity ────────────────────────────────── */
-@media (max-width: 639px) {
+@media (pointer: coarse), (max-width: 639px) {
   .forma-lq { --lq-h: 54px; }
+  .forma-lq-bar .fc-attach-btn, .forma-lq-send { width: 44px; height: 44px; min-height: 44px; }
+  .forma-api-cta { min-height: 44px; height: 44px; }
+}
+@media (max-width: 639px) {
   .forma-lq-bar-wrap { scale: 1; }
   .forma-lq-bar { padding: 4px; }
-  .forma-lq-bar .fc-attach-btn, .forma-lq-send { width: 44px; height: 44px; min-height: 44px; }
   .forma-lq-bar textarea.forma-lq-input[data-testid] { min-height: 44px; padding: 10px 2px; font-size: 16px; line-height: 24px; }
   .forma-lq-bar textarea.forma-lq-input[data-testid]:placeholder-shown { height: 44px; min-height: 44px; }
-  .forma-api-cta { height: 44px; font-size: 15px; }
+  .forma-api-cta { font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fm-companion-stack { transition: none !important; }
-  .forma-lq-bar-wrap, .forma-lq-bar, .forma-lq-bar > *, .forma-lq-sources, .forma-lq-send, .forma-api-arch, .forma-api-slot, .forma-api-mark, .forma-api-cta { animation: none !important; transition: none !important; }
-  .forma-lq-bar, .forma-lq-sources, .forma-lq-send { transform: none !important; }
+  .forma-lq-bar-wrap, .forma-lq-bar, .forma-lq-bar > *, .forma-lq-sources, .forma-lq-send, .forma-lq-send svg, .forma-api-arch, .forma-api-slot, .forma-api-mark, .forma-api-cta { animation: none !important; transition: none !important; }
+  .forma-lq-bar, .forma-lq-sources, .forma-lq-send, .forma-lq-send svg, .forma-lq-send:enabled:active, .forma-api-cta[data-phase="open"]:active { transform: none !important; }
   .forma-lq-bar, .forma-lq-bar > *, .forma-lq-sources, .forma-api-slot { opacity: 1 !important; }
   .forma-api-cta { opacity: 1 !important; transform: none !important; }
 }

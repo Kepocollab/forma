@@ -105,9 +105,12 @@ describe("TopBar chrome purity (LOT 27)", () => {
       expect(proofHtml).toContain('data-testid="openui-proof-panel"');
       expect(proofHtml).toContain(`${Object.keys(formaLibrary.components).length}`);
       expect(proofHtml).toContain(lang === "fr" ? "0 erreur" : "0 errors");
+      expect(proofHtml).toContain('data-testid="openui-proof-code"');
       expect(proofHtml).toContain("root = Surface(");
-      expect(proofHtml).toContain("@openuidev/react-lang@1.3.0");
-      expect(proofHtml).toContain("@openuidev/lang-core@1.3.0");
+      expect(proofHtml).toContain("overflow-x-hidden");
+      expect(proofHtml).toContain("whitespace-pre-wrap");
+      expect(proofHtml).not.toContain('data-testid="openui-proof-packages"');
+      expect(proofHtml).not.toContain('data-testid="openui-proof-stats"');
       expect(proofHtml).not.toContain("●");
     }
   });

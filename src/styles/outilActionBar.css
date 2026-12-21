@@ -175,16 +175,16 @@
 @media (prefers-reduced-motion: reduce) {
   .outil-action-bar,
   .outil-action-bar .outil-action-btn {
-    animation: none;
-    transition: none;
+    animation: none !important;
+    transition: none !important;
   }
   .outil-frame[data-draw-state="pending"] .outil-action-bar,
   .outil-frame[data-draw-state="drawing"] .outil-action-bar,
   .rich-draw-frame[data-draw-state="pending"] .outil-action-bar,
   .rich-draw-frame[data-draw-state="drawing"] .outil-action-bar {
-    transform: none;
+    transform: none !important;
   }
   .outil-action-bar .outil-action-btn:active {
-    transform: none;
+    transform: none !important;
   }
 }

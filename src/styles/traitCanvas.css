@@ -155,8 +155,9 @@
   background: transparent;
   text-align: left;
   cursor: pointer;
-  transition: background-color 140ms var(--ease-tactile), opacity 160ms var(--ease-tactile);
+  transition: background-color 140ms var(--ease-tactile), opacity 160ms var(--ease-tactile), transform 160ms var(--ease-settle);
 }
+.tc-callout:active { transform: scale(0.99); transition-duration: 85ms; }
 .tc-callout:first-child { border-top: 0; }
 .tc-callout[data-hot="true"] { background: var(--surface-alt); }
 .tc-callout:focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge); }
@@ -207,8 +208,9 @@
   font: inherit;
   color: inherit;
   cursor: pointer;
-  transition: background-color 140ms var(--ease-tactile);
+  transition: background-color 140ms var(--ease-tactile), opacity 120ms var(--ease-tactile);
 }
+.tc-span:active { opacity: 0.78; }
 .tc-span[data-tone="good"] { background: color-mix(in srgb, var(--ink-teal) 15%, transparent); border-bottom: 1.5px solid var(--ink-teal); }
 .tc-span[data-tone="warn"] { background: color-mix(in srgb, var(--ink-coral) 15%, transparent); border-bottom: 1.5px solid var(--ink-coral); }
 .tc-span[data-tone="key"] { background: color-mix(in srgb, var(--ink-steel) 15%, transparent); border-bottom: 1.5px solid var(--ink-steel); }
@@ -233,13 +235,8 @@
 
 /* ---- LiveFormula Hero + Controls ---- */
 .tc-formula-hero {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface-alt);
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: 8px 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--surface-alt);
 }
 .tc-formula-result { font: 650 28px/1.1 var(--font-sans); letter-spacing: -0.03em; color: var(--fg); }
 .tc-formula-vars { display: flex; flex-direction: column; gap: 10px; padding: 13px 16px 15px; }
@@ -253,7 +250,7 @@
   .tc-callout:hover { background: var(--surface-alt); }
 }
 
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 639px) {
   .tc-pill-btn { min-height: 44px; padding: 0 14px; }
   .tc-callout { min-height: 44px; }
 }
@@ -267,5 +264,5 @@
   }
   .tc-ink-wash, .tc-ink-hatch { opacity: 1 !important; }
   .tc-ink-nib { opacity: 0 !important; }
-  .tc-pill-btn:active:not(:disabled) { transform: none !important; }
+  .tc-pill-btn:active:not(:disabled), .tc-callout:active { transform: none !important; }
 }

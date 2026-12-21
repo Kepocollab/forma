@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { z } from "zod";
 import { usePanelPresence } from "@/components/studio/Popup";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-temps.css";
 import { OutilFrame } from "../cadre/OutilFrame";
@@ -282,7 +283,7 @@ export const MorningRoutine = defineComponent({
               );
             })}
           </div>
-          <div className="rt-axis" aria-hidden="true"><span /><div className="rt-axis-track">{axisTicks.map((t, i) => <span key={i} className="rt-tick num" style={{ left: `${t.pct.toFixed(1)}%` }}>{t.label}</span>)}</div><span /></div>
+          <div className="rt-axis" aria-hidden="true"><span /><div className="rt-axis-track">{axisTicks.map((t, i) => <span key={i} className="rt-tick num" style={{ left: `${t.pct.toFixed(1)}%` }}><LiquidValue text={t.label} /></span>)}</div><span /></div>
           <RoutineFooter
             fr={fr}
             onAdd={(name, dur) => flip(getRows, () => flushSync(() => commit({ ...routineRef.current, steps: [...routineRef.current.steps, { id: `step-${Date.now().toString(36)}-${routineRef.current.steps.length}`, name, dur, on: true }] })))}

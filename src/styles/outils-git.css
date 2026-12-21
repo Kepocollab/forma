@@ -77,12 +77,13 @@
   .gt-tab:hover { color: var(--fg); }
 }
 
-/* Révélation horizontale fluide sans saut de boutons voisins */
+/* Révélation horizontale pure GPU (zéro reflow grid-template-columns par frame) */
 .gt-slot-x {
-  display: inline-grid; grid-template-columns: 0fr; min-width: 0; max-width: 100%; opacity: 0; transform: translate3d(-6px, 0, 0); pointer-events: none;
-  transition: grid-template-columns 240ms var(--ease-settle), transform 240ms var(--ease-settle), opacity 200ms var(--ease-tactile);
+  display: inline-flex; align-items: center; min-width: 0; max-width: 100%; opacity: 0; transform: translate3d(-6px, 0, 0) scale(0.96); pointer-events: none;
+  transition: transform 220ms var(--ease-settle), opacity 180ms var(--ease-tactile);
 }
-.gt-slot-x.is-open { grid-template-columns: 1fr; opacity: 1; transform: translate3d(0, 0, 0); pointer-events: auto; }
+.gt-slot-x.is-open { opacity: 1; transform: translate3d(0, 0, 0) scale(1); pointer-events: auto; }
+.gt-slot-x[data-closing="true"] { opacity: 0; transform: translate3d(-6px, 0, 0) scale(0.96); pointer-events: none; }
 .gt-slot-x > span { overflow: hidden; min-width: 0; max-width: 100%; display: inline-flex; align-items: center; }
 .gt-err-pad { padding-top: 8px; }
 .gt-err-note { padding: 6px 10px; border-radius: 8px; background: var(--prism-warm-soft); color: var(--prism-warm); font-size: 12px; font-weight: 550; }
@@ -97,8 +98,10 @@
 .is-done .gt-strike { color: var(--fg-muted); }
 .is-done .gt-strike::after { transform: scaleX(1); }
 
-/* Hauteurs alignées des boutons de pied + état désactivé sobre */
+/* Hauteurs alignées des boutons de pied + réponse tactile + état désactivé sobre */
 .gt-card .chip, .gt-card .btn-primary { height: 34px; min-height: 34px; }
+.gt-card :is(.chip, .btn-primary, .icon-btn) { transition: transform 180ms var(--ease-settle), background-color 160ms var(--ease-tactile), border-color 160ms var(--ease-tactile), color 160ms var(--ease-tactile), opacity 160ms var(--ease-tactile); }
+.gt-card :is(.chip, .btn-primary, .icon-btn):active:not(:disabled) { transform: scale(0.95); transition-duration: 85ms; }
 .gt-card .btn-primary:disabled { opacity: 1; background: var(--chip); color: var(--fg-muted); }
 
 /* ── 01 · GitCommitBox ── */
@@ -139,6 +142,7 @@
   transition: transform 160ms var(--ease-settle), color 160ms var(--ease-tactile);
 }
 .gcm-name:active:not(:disabled) { transform: scale(0.985); transition-duration: 85ms; }
+@media (hover: hover) { .gcm-name:hover { color: var(--ink); } }
 .gcm-move {
   width: 28px; height: 28px; min-width: 28px; min-height: 28px; border: 0; border-radius: 7px;
   background: var(--chip); color: var(--fg); font-size: 13px; font-weight: 640; cursor: pointer;
@@ -148,7 +152,7 @@
 @media (hover: hover) {
   .gcm-move:hover { background: var(--ink-soft); color: var(--ink); }
 }
-.gcm-move:active { transform: scale(0.88); }
+.gcm-move:active { transform: scale(0.88); transition-duration: 85ms; }
 .gcm-drawer {
   position: relative; z-index: 1; display: grid; grid-template-rows: 0fr; opacity: 0;
   transition: grid-template-rows 200ms var(--ease-settle), opacity 160ms var(--ease-tactile);
@@ -201,6 +205,10 @@
 .gbr-dot.is-merged { fill: var(--forest); stroke: var(--forest); }
 .gbr-dot.is-sel { transform: scale(1.22); }
 @media (hover: hover) { .gbr-node:hover .gbr-dot:not(.is-sel) { transform: scale(1.12); } }
+.gbr-node { cursor: pointer; }
+.gbr-node:focus-visible { outline: none; }
+.gbr-node:focus-visible .gbr-dot { stroke: var(--fg); stroke-width: 3; }
+.gbr-node:active .gbr-dot { transform: scale(0.9); transition-duration: 85ms; }
 .gbr-name { font-size: 12px; font-weight: 600; fill: var(--fg); cursor: pointer; }
 .gbr-sub { font-size: 12px; font-weight: 560; fill: var(--fg-muted); cursor: pointer; }
 .gbr-pin { transition: transform 380ms var(--ease-morph); pointer-events: none; }
@@ -240,7 +248,7 @@
 @media (hover: hover) {
   .gcf-side:hover { border-color: color-mix(in srgb, var(--ink) 55%, var(--line-strong)); }
 }
-.gcf-side:active { transform: scale(0.98); }
+.gcf-side:active { transform: scale(0.98); transition-duration: 85ms; }
 .gcf-side[aria-pressed="true"] { background: var(--ink-soft); border-color: var(--ink); box-shadow: inset 0 0 0 0.5px var(--ink); }
 .gcf-code {
   margin: 0; padding: 6px 8px; border-radius: 7px; background: var(--paper); min-width: 0;
@@ -276,7 +284,10 @@
   .gbg-mid { min-height: 84px; }
   .gbg-svg { max-width: 180px; height: 56px; }
 }
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style { .gt-slot-x.is-open { opacity: 0; transform: translate3d(-6px, 0, 0) scale(0.96); } }
+}
 @media (prefers-reduced-motion: reduce) {
   .gt-card *, .gt-card *::before, .gt-card *::after, .gt-slot-x { transition: none !important; animation: none !important; }
-  .gt-card :is(button, a, [role="button"]):active { transform: none !important; }
+  .gt-card :is(button, a, [role="button"]):active, .gbr-node:active .gbr-dot { transform: none !important; }
 }

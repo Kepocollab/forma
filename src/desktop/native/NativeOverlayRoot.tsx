@@ -64,7 +64,7 @@ function playStageExit(host: HTMLElement): Promise<void> {
 export function NativeOverlayRoot() {
   const [phase, setPhase] = useState<Phase>("cover"), phaseRef = useRef<Phase>("cover"); phaseRef.current = phase;
   const focusCtl = useRef(createOverlayFocusController(phaseRef)).current;
-  const [theme, setTheme] = useState<Theme>(readOverlayTheme), themeRef = useRef<Theme>(theme); themeRef.current = theme;
+  const [theme, setTheme] = useState<Theme>(readOverlayTheme);
   const [lang, setLang] = useState<Lang>(readOverlayLang);
   const [launchPrompt, setLaunchPrompt] = useState<DesktopPromptLaunch | null>(null);
   const [cover, setCover] = useState<RetainedCover | null>(null), [coverPending, setCoverPending] = useState(false);
@@ -73,7 +73,6 @@ export function NativeOverlayRoot() {
   const curtainRef = useRef<HTMLDivElement>(null), stageRef = useRef<HTMLDivElement>(null);
   const revealSeq = useRef(0), returnSeq = useRef(0), warmTimerRef = useRef(0), promptSeq = useRef(0);
   const returnLeavingRef = useRef(false), stageExitedRef = useRef(false), booted = useRef(false);
-  const retainedCover = useRef<RetainedCover | null>(null), retainedCoverTheme = useRef<Theme | null>(null);
 
   useNativeHitRegions(phase === "open");
 
@@ -105,10 +104,6 @@ export function NativeOverlayRoot() {
 
   const applyPayload = useCallback((payload: NativeLaunchPayload) => {
     if (payload.theme) {
-      if (retainedCoverTheme.current && retainedCoverTheme.current !== payload.theme) {
-        retainedCover.current = null;
-        retainedCoverTheme.current = null;
-      }
       paintOverlayTheme(payload.theme);
       setTheme(payload.theme);
     }
@@ -120,7 +115,6 @@ export function NativeOverlayRoot() {
   }, []);
 
   const startReveal = useCallback((payload: NativeLaunchPayload) => {
-    const revealTheme: Theme = payload.theme ?? themeRef.current;
     applyPayload(payload);
     const seq = ++revealSeq.current;
     returnSeq.current += 1;
@@ -139,11 +133,7 @@ export function NativeOverlayRoot() {
       ]);
       if (seq !== revealSeq.current) return;
       const retained = prepared ? retainCover(prepared) : null;
-      if (prepared) {
-        retainedCover.current = retained;
-        retainedCoverTheme.current = revealTheme;
-        if (!calm) warmCoverTexture(prepared.image);
-      }
+      if (prepared && !calm) warmCoverTexture(prepared.image);
       const handedTrait = prepared
         ? resolveHandoffTrait(prepared.rect, prepared.traitX ?? payload.traitX, prepared.traitY ?? payload.traitY, window.innerWidth, window.innerHeight)
         : null;
@@ -196,7 +186,6 @@ export function NativeOverlayRoot() {
     revealSeq.current += 1; returnSeq.current += 1; returnLeavingRef.current = false; stageExitedRef.current = false;
     cancelStageLeaving();
     window.clearTimeout(warmTimerRef.current); warmTimerRef.current = 0;
-    retainedCover.current = null; retainedCoverTheme.current = null;
     phaseRef.current = "cover"; void reportPhase(1);
     attachBurnTarget(null); releaseFireCover(); setWarmStage(0); clearCoverCache();
     setLaunchPrompt(null); setCover(null); setCoverPending(false); setHandoffOrigin(null);
@@ -219,7 +208,6 @@ export function NativeOverlayRoot() {
 
   const handleHide = useCallback(() => {
     if (phaseRef.current !== "open") return;
-    const retained = retainedCoverTheme.current === theme ? retainedCover.current : null;
     phaseRef.current = "returning";
     const seq = ++returnSeq.current;
     stageExitedRef.current = false;
@@ -228,7 +216,6 @@ export function NativeOverlayRoot() {
       if (seq !== returnSeq.current || phaseRef.current !== "returning") return;
       stageExitedRef.current = true;
       setStageLeaving(false);
-      if (retained) { void hideOverlay({ theme, lang, cover: true }); return; }
       void hideOverlay({ theme, lang, cover: false }).finally(() => { if (seq === returnSeq.current) enterCover(); });
     };
     if (prefersReturnReducedMotion()) { setPhase("returning"); finishHide(); return; }
@@ -237,7 +224,6 @@ export function NativeOverlayRoot() {
   }, [enterCover, lang, theme]);
 
   const toggleTheme = useCallback(() => {
-    retainedCover.current = null; retainedCoverTheme.current = null;
     setTheme((current) => (current === "dark" ? "light" : "dark"));
   }, []);
   const consumePrompt = useCallback(() => setLaunchPrompt(null), []);

@@ -204,9 +204,12 @@ export const TimelineBoard = defineComponent({
               </span>
             </div>
             {!readOnly ? (
-              <button type="button" aria-expanded={adding} aria-label={adding ? (fr ? "Fermer" : "Close") : (fr ? "Ajouter" : "Add")} onClick={() => setAdding((prev) => !prev)}
-                className="forma-press forma-focus-glow inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-3 text-[12px] font-medium text-[var(--fg)] motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11">
-                {adding ? <X size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
+              <button type="button" aria-expanded={adding} data-copied={adding ? "true" : undefined} aria-label={adding ? (fr ? "Fermer" : "Close") : (fr ? "Ajouter" : "Add")} onClick={() => setAdding((prev) => !prev)}
+                className="forma-press forma-focus-glow inline-flex min-h-9 max-[639px]:min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-3 text-[12px] font-medium text-[var(--fg)] motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11">
+                <span className="forma-copy-icon" style={{ width: 14, height: 14 }} aria-hidden="true">
+                  <Plus size={14} className="forma-copy-glyph" />
+                  <X size={14} className="forma-check-glyph" />
+                </span>
                 <span>{adding ? (fr ? "Fermer" : "Close") : (fr ? "Ajouter" : "Add")}</span>
               </button>
             ) : null}
@@ -225,16 +228,16 @@ export const TimelineBoard = defineComponent({
                 <input type="text" value={draftTitle} onChange={(event) => setDraftTitle(event.currentTarget.value)}
                   placeholder={fr ? "Nouveau jalon…" : "New milestone…"}
                   aria-label={fr ? "Titre du jalon" : "Milestone title"}
-                  className="forma-field-flat min-h-9 min-w-[10rem] flex-1 rounded-[10px] border border-[color:var(--line-strong)] bg-[var(--surface)] px-3 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] [@media(pointer:coarse)]:min-h-11" />
+                  className="forma-field-flat min-h-9 max-[639px]:min-h-11 min-w-[10rem] flex-1 rounded-[10px] border border-[color:var(--line-strong)] bg-[var(--surface)] px-3 text-[13px] max-sm:text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] [@media(pointer:coarse)]:min-h-11" />
                 <input type="text" value={draftPhase} onChange={(event) => setDraftPhase(event.currentTarget.value)}
                   placeholder={phases[0] ?? (fr ? "Phase" : "Phase")}
                   aria-label={fr ? "Phase" : "Phase"}
-                  className="forma-field-flat min-h-9 w-28 rounded-[10px] border border-[color:var(--line)] bg-[var(--surface)] px-2.5 text-[12px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] [@media(pointer:coarse)]:min-h-11" />
+                  className="forma-field-flat min-h-9 max-[639px]:min-h-11 w-28 rounded-[10px] border border-[color:var(--line)] bg-[var(--surface)] px-2.5 text-[12px] max-sm:text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] [@media(pointer:coarse)]:min-h-11" />
                 <input type="text" value={draftWindow} onChange={(event) => setDraftWindow(event.currentTarget.value)}
                   placeholder={fr ? "Créneau" : "Window"}
                   aria-label={fr ? "Créneau" : "Window"}
-                  className="forma-field-flat min-h-9 w-24 rounded-[10px] border border-[color:var(--line)] bg-[var(--surface)] px-2.5 text-[12px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] [@media(pointer:coarse)]:min-h-11" />
-                <button type="submit" disabled={!draftTitle.trim()} className="forma-press forma-focus-glow min-h-9 shrink-0 cursor-pointer rounded-[10px] border border-[color:var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[12px] font-medium text-[var(--fg)] disabled:cursor-default disabled:opacity-45 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11">
+                  className="forma-field-flat min-h-9 max-[639px]:min-h-11 w-24 rounded-[10px] border border-[color:var(--line)] bg-[var(--surface)] px-2.5 text-[12px] max-sm:text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] [@media(pointer:coarse)]:min-h-11" />
+                <button type="submit" disabled={!draftTitle.trim()} className="forma-press forma-focus-glow min-h-9 max-[639px]:min-h-11 shrink-0 cursor-pointer rounded-[10px] border border-[color:var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[12px] font-medium text-[var(--fg)] disabled:cursor-default disabled:opacity-45 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11">
                   {fr ? "Ajouter" : "Add"}
                 </button>
               </form>
@@ -251,7 +254,7 @@ export const TimelineBoard = defineComponent({
                 return (
                   <button key={option} ref={lens.setItemRef(option)} type="button" role="radio" tabIndex={active ? 0 : -1} aria-checked={active}
                     onClick={() => field.setValue(option)}
-                    className={`forma-press forma-focus-glow relative z-10 min-h-8 cursor-pointer rounded-[14px] px-3 py-1 text-[12px] font-medium leading-4 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11 ${
+                    className={`forma-press forma-focus-glow relative z-10 min-h-8 max-[639px]:min-h-11 cursor-pointer rounded-[14px] px-3 py-1 text-[12px] font-medium leading-4 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11 ${
                       active ? (lens.lensStyle ? "text-[var(--fg)]" : "bg-[var(--surface)] text-[var(--fg)]") : "text-[var(--fg-muted)] [@media(hover:hover)]:hover:text-[var(--fg)]"
                     }`}>
                     {option === "All" ? (fr ? "Tout" : "All") : option}

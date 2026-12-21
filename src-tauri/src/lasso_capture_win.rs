@@ -13,9 +13,7 @@ mod win {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
-
     use tauri::AppHandle;
-
     use crate::input::Viewport;
     use crate::lasso::{
         fit_dimensions, has_any_overlap, intersects_lasso_block, is_sensitive_window, round1,
@@ -39,7 +37,7 @@ mod win {
     const STREAM_SEEK_END: u32 = 2; const ENCODER_PARAM_LONG: u32 = 4;
     const MAX_CHILDREN: usize = 256; const MAX_SIDE_WINDOWS: usize = 4;
 
-    static GDIP_LOCK: Mutex<()> = Mutex::new(());
+    static GDIP_LOCK: Mutex<()> = Mutex::new(()); static CAPTURE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     #[repr(C)] #[derive(Clone, Copy, Default)] struct RECT { left: i32, top: i32, right: i32, bottom: i32 }
     #[repr(C)] #[derive(Clone, Copy)] struct Guid { d1: u32, d2: u16, d3: u16, d4: [u8; 8] }
@@ -162,7 +160,9 @@ mod win {
         if cancel.load(Ordering::Acquire) { return None; }
         let (src_w, src_h) = (phys[2].max(1) as usize, phys[3].max(1) as usize);
         let (tw, th) = fit_dimensions(src_w, src_h, MAX_IMAGE_DIM);
-        if tw == 0 || th == 0 || !set_overlay_affinity(app, overlay_hwnd, WDA_EXCLUDEFROMCAPTURE) { return None; }
+        if tw == 0 || th == 0 { return None; }
+        let _cap_lock = CAPTURE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        if cancel.load(Ordering::Acquire) || !set_overlay_affinity(app, overlay_hwnd, WDA_EXCLUDEFROMCAPTURE) { return None; }
         let _guard = AffinityGuard { app, hwnd: overlay_hwnd };
         let hbmp = unsafe {
             let _ = DwmFlush();
@@ -186,7 +186,7 @@ mod win {
                 if copied { bmp } else { if !bmp.is_null() { DeleteObject(bmp); } std::ptr::null_mut() }
             }
         };
-        drop(_guard);
+        drop(_guard); drop(_cap_lock);
         if hbmp.is_null() { return None; }
         unsafe {
             let mut out = encode_hbitmap_jpeg(hbmp, tw, th, &[82, 70, 58, 46, 36], cancel);

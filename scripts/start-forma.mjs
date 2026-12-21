@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Forma — one-command local launcher.
+ * TRAIT — one-command local launcher.
  *
  *   node scripts/start-forma.mjs
  *
@@ -97,7 +97,7 @@ function stopChild(child) {
 function shutdown(reason) {
   if (shuttingDown) return;
   shuttingDown = true;
-  console.log(`\n[forma] ${reason} — stopping ${children.size} child process(es)…`);
+  console.log(`\n[trait] ${reason} — stopping ${children.size} child process(es)…`);
   for (const child of children) stopChild(child);
 
   const deadline = Date.now() + 1500;
@@ -125,21 +125,21 @@ function track(child, name) {
     children.delete(child);
     if (shuttingDown) return;
     if (optional) {
-      console.log("[forma] Rust engine stopped — reconnect the engine or choose Work offline in Settings.");
+      console.log("[trait] Rust engine stopped — reconnect the engine or choose Work offline in Settings.");
       return;
     }
     const detail = signal ?? `code ${code ?? 0}`;
-    console.log(`[forma] ${name} exited (${detail}) — shutting down.`);
+    console.log(`[trait] ${name} exited (${detail}) — shutting down.`);
     shutdown(`${name} exit`);
   });
   child.once("error", (error) => {
     children.delete(child);
     if (shuttingDown) return;
     if (optional) {
-      console.log("[forma] Rust engine stopped — reconnect the engine or choose Work offline in Settings.");
+      console.log("[trait] Rust engine stopped — reconnect the engine or choose Work offline in Settings.");
       return;
     }
-    console.error(`[forma] could not start ${name}: ${error.message}`);
+    console.error(`[trait] could not start ${name}: ${error.message}`);
     shutdown(`${name} error`);
   });
 }
@@ -149,9 +149,9 @@ async function main() {
   const engineAlreadyUp = await isPortOpen(RUST_PORT);
 
   if (engineAlreadyUp) {
-    console.log(`[forma] Rust engine already listening on ${RUST_URL} — reusing it.`);
+    console.log(`[trait] Rust engine already listening on ${RUST_URL} — reusing it.`);
   } else if (hasCargo() && existsSync(manifest)) {
-    console.log(`[forma] cargo found — starting Rust SSE engine on ${RUST_URL}`);
+    console.log(`[trait] cargo found — starting Rust SSE engine on ${RUST_URL}`);
     track(
       spawn("cargo", ["run", "--manifest-path", manifest], {
         cwd: ROOT,
@@ -164,14 +164,14 @@ async function main() {
     const healthy = await waitForHealth(8000);
     if (!healthy) {
       console.warn(
-        "[forma] Rust engine did not report healthy in 8s — the AI connection may still be starting.",
+        "[trait] Rust engine did not report healthy in 8s — the AI connection may still be starting.",
       );
     }
   } else {
-    console.log("[forma] cargo not installed — connect an AI key or choose Work offline in Settings.");
+    console.log("[trait] cargo not installed — connect an AI key or choose Work offline in Settings.");
   }
 
-  console.log(`[forma] starting web app on http://127.0.0.1:${WEB_PORT}`);
+  console.log(`[trait] starting web app on http://127.0.0.1:${WEB_PORT}`);
   const viteArgs = ["vite", "--host", "127.0.0.1", "--port", String(WEB_PORT)];
   if (process.env.FORMA_WEB_PORT) viteArgs.push("--bypass-lock");
   const vite = viteCommand(viteArgs);
@@ -191,6 +191,6 @@ process.on("SIGINT", () => shutdown("SIGINT"));
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 
 main().catch((error) => {
-  console.error("[forma] launcher failed:", error);
+  console.error("[trait] launcher failed:", error);
   shutdown("launcher error");
 });

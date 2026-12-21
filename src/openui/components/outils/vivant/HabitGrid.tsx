@@ -233,7 +233,7 @@ export const HabitGrid = defineComponent({
                         onContextMenu={() => { if (!selection.isSelected(h.id)) selection.toggleSelect(h.id); }}
                       >
                         <i className="hb-stamp" style={{ "--r": `${habitStampTilt(i, k)}deg` } as CSSProperties}>
-                          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 8.4l2.9 2.8L12.4 5" /></svg>
+                          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 8.4l2.9 2.8L12.4 5" pathLength={1} className={on ? "forma-tick-draw" : "forma-tick"} /></svg>
                         </i>
                       </button>
                     );

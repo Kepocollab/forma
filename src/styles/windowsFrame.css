@@ -110,6 +110,6 @@
   .wd-win, .wd-win::before, .wd-win::after, .wd-win-bar, .wd-win-body, .wd-cap, .wd-cap svg, .wd-win-resize::after {
     animation: none !important; transition: none !important;
   }
-  .wd-win[data-minimized="true"] { transform: none; }
-  .wd-cap:active, .wd-cap:active svg { transform: none; }
+  .wd-win[data-minimized="true"] { transform: none !important; }
+  .wd-cap:active, .wd-cap:active svg { transform: none !important; }
 }

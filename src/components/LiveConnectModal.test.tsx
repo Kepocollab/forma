@@ -188,8 +188,11 @@ describe("LiveConnectModal provider hub", () => {
       expect(html).toContain('data-testid="live-openui-proof-toggle"');
       expect(html).toContain(lang === "fr" ? "Preuve OpenUI" : "OpenUI code");
       expect(html).toContain('data-testid="openui-proof-panel"');
-      expect(html).toContain("61");
-      expect(html).toContain("@openuidev/react-lang@1.3.0");
+      expect(html).toContain('data-testid="openui-proof-code"');
+      expect(html).toContain("root = Surface(");
+      expect(html).toContain(lang === "fr" ? "0 erreur" : "0 errors");
+      expect(html).toContain("overflow-x-hidden");
+      expect(html).not.toContain('data-testid="openui-proof-packages"');
       expect(html).not.toContain("●");
     }
   });

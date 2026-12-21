@@ -103,7 +103,7 @@ export function WorkspaceMenu({ header: h, page, go, close }: Props) {
         {(page === "models" || page === "openui") && (
           <button
             type="button"
-            className="fs-item fs-back text-[14px]"
+            className="fs-item fs-back forma-press text-[14px]"
             role={page === "openui" ? undefined : "menuitem"}
             aria-label={(fr ? "Retour : " : "Back to ") + names.main}
             onClick={() => go("main")}
@@ -166,7 +166,7 @@ export function WorkspaceMenu({ header: h, page, go, close }: Props) {
                     key={id}
                     test={`model-opt-${id}`}
                     onClick={() => { onSelectModel(id); go("main"); }}
-                    hint={id === currentModel ? <Check size={14} strokeWidth={2.2} className="text-[var(--fg)]" aria-hidden="true" /> : undefined}
+                    hint={<Check size={14} strokeWidth={2.2} data-selected={id === currentModel ? "true" : "false"} className="forma-opt-check text-[var(--fg)]" aria-hidden="true" />}
                   >
                     <span className="inline-flex min-w-0 items-center gap-2.5">
                       <ModelBrandIcon modelId={id} size={15} />

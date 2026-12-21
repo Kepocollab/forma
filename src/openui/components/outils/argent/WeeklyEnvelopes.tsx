@@ -55,6 +55,7 @@ export const WeeklyEnvelopes = defineComponent({
     const inputRef = useRef<HTMLInputElement | null>(null);
     const lastOpenIdxRef = useRef(-1);
     const lastUndoTextRef = useRef("");
+    const origEnvNameRef = useRef("");
     const period = model.period ?? defaultPeriod;
     const prefixSym = currency !== "EUR" || !fr;
     const D = period === "month" ? monthDaysLeft() : daysLeft(dayIdx());
@@ -235,8 +236,12 @@ export const WeeklyEnvelopes = defineComponent({
                       className="en-name" value={env.name} disabled={readOnly} maxLength={24}
                       aria-label={fr ? `Nom de l’enveloppe ${env.name}` : `Envelope name ${env.name}`}
                       onClick={(e) => e.stopPropagation()}
+                      onFocus={() => { origEnvNameRef.current = env.name; }}
                       onChange={(e) => commit({ envelopes: model.envelopes.map((row) => (row.id === env.id ? { ...row, name: e.target.value } : row)), last: model.last, period })}
-                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); } }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+                        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); commit({ envelopes: model.envelopes.map((row) => (row.id === env.id ? { ...row, name: origEnvNameRef.current } : row)), last: model.last, period }); e.currentTarget.blur(); }
+                      }}
                     />
                   </span>
                   <span className="en-left num" data-ink=""><LiquidTime text={fmt(env.left)} running={false} done={false} /></span>

@@ -6,6 +6,7 @@ import type { FactReview } from "@/context/sources/factReview";
 import type { WorkspaceFact } from "@/context/sources/visibleFacts";
 import type { ContextLang, LocalSource, SourceExcerpt } from "@/context/types";
 import { usePanelPresence } from "@/components/studio/Popup";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import { useChipStripFlip, useRetainedValue } from "./chipTrayMotion";
 import { getSourceCopy } from "./contextLabels";
 import {
@@ -187,7 +188,7 @@ export function SourceComposerBar({
               onClick={() => setExpanded((prev) => !prev)}
               className="fc-overflow-chip forma-press tabular-nums"
             >
-              {expanded ? (lang === "fr" ? "Réduire" : "Less") : `+${hiddenCount}`}
+              {expanded ? (lang === "fr" ? "Réduire" : "Less") : <LiquidValue text={`+${hiddenCount}`} />}
             </button>
           ) : null}
         </div>
@@ -204,7 +205,7 @@ export function SourceComposerBar({
                 <span>{copy.useAsSource}</span>
               </button>
               {onDismissPastedOffer ? (
-                <button type="button" disabled={!hasPasteOffer} onClick={hasPasteOffer ? onDismissPastedOffer : undefined} aria-label={copy.dismiss} className="fc-inline-offer-close forma-press">
+                <button type="button" disabled={!hasPasteOffer} onClick={hasPasteOffer ? onDismissPastedOffer : undefined} aria-label={copy.dismiss} className="fc-inline-offer-close forma-close-x forma-press">
                   <X size={12} strokeWidth={2} aria-hidden="true" />
                 </button>
               ) : null}

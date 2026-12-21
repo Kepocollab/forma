@@ -1,5 +1,11 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET as getImages } from "../../api/images";
+import {
+  cleanQuery as cleanQueryPure,
+  commonsSearchUrl as commonsSearchUrlPure,
+  parseCommonsImageSearch as parseCommonsImageSearchPure,
+} from "./webImageSearchPure";
 import {
   cleanQuery,
   commonsSearchUrl,
@@ -134,7 +140,17 @@ describe("GET /api/images", () => {
     expect(body.items[0]?.thumbUrl).toBe(THUMB);
     expect(body.items[0]?.url).toBe(ORIGINAL);
     expect(calls[0]?.url).toContain("gsrlimit=4");
-    expect((calls[0]?.init?.headers as Record<string, string>)["User-Agent"]).toBe("FormaAtelier/1.0 (https://forma.app)");
+    expect((calls[0]?.init?.headers as Record<string, string>)["User-Agent"]).toBe("TRAITAtelier/1.0");
+  });
+
+  it("keeps webImageSearchPure zero-alias for Vercel Node ESM and matches re-exported helpers", () => {
+    const pureSrc = readFileSync(new URL("./webImageSearchPure.ts", import.meta.url), "utf8");
+    const apiSrc = readFileSync(new URL("../../api/images.ts", import.meta.url), "utf8");
+    expect(pureSrc).not.toContain("@/");
+    expect(apiSrc).toContain('../src/engine/webImageSearchPure.js');
+    expect(cleanQueryPure("  kyoto\troom ")).toBe("kyoto room");
+    expect(commonsSearchUrlPure("kyoto", 2, false)).not.toContain("origin=*");
+    expect(parseCommonsImageSearchPure(commonsPayload(), 1)).toHaveLength(1);
   });
 
   it("rejects an underspecified query without calling upstream", async () => {

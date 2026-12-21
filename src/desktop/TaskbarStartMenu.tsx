@@ -57,8 +57,9 @@ export function TaskbarStartMenu({
       key: "theme",
       label: theme === "dark" ? (fr ? "Mode clair" : "Light mode") : fr ? "Mode sombre" : "Dark mode",
       icon: (
-        <span className="wd-start-glyph">
-          {theme === "dark" ? <Sun size={20} strokeWidth={1.8} /> : <Moon size={20} strokeWidth={1.8} />}
+        <span className="wd-start-glyph" aria-hidden="true">
+          <span className="wd-tb-theme-ico" data-shown={theme === "dark" ? "true" : "false"}><Sun size={20} strokeWidth={1.8} /></span>
+          <span className="wd-tb-theme-ico" data-shown={theme === "light" ? "true" : "false"}><Moon size={20} strokeWidth={1.8} /></span>
         </span>
       ),
       run: onToggleTheme,

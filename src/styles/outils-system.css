@@ -27,7 +27,7 @@
 .sys-pressure[data-tone="high"] { color: var(--prism-warm); background: color-mix(in srgb, var(--prism-warm) 12%, transparent); }
 .sys-pressure[data-tone="mid"] { color: var(--warning); background: color-mix(in srgb, var(--warning) 12%, transparent); }
 .sys-pressure[data-tone="calm"] { color: var(--positive); background: color-mix(in srgb, var(--positive) 12%, transparent); }
-.sys-os-tag { font: 550 12px/1 var(--font-sans); color: var(--fg-muted); }
+.sys-os-tag { font: 550 12px/1 var(--font-sans); color: var(--fg-muted); transition: opacity 180ms var(--ease-tactile); }
 
 /* 3 Watchmaker Dials — borderless tonal well (DESIGN.md §6 single outer contour) */
 .sys-dials { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 4px; border-radius: 12px; background: var(--surface-alt); }
@@ -149,6 +149,7 @@
   @starting-style {
     .sys-empty-slot { grid-template-rows: 0fr; opacity: 0; }
     .sys-ghost-btn { opacity: 0; transform: scale(0.94) translate3d(4px, 0, 0); }
+    .sys-os-tag { opacity: 0; }
   }
 }
 @media (max-width: 520px) {

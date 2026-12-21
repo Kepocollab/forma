@@ -67,7 +67,7 @@ export const SurfaceHeader = defineComponent({
             type="button"
             onClick={handlePress}
             disabled={isStreaming || readOnly}
-            className="forma-press forma-focus-glow inline-flex min-h-[36px] [@media(pointer:coarse)]:min-h-[44px] min-w-[24px] shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-[color:var(--line-strong)] bg-[var(--surface-alt)] px-3.5 text-[13px] font-medium leading-none text-[var(--fg)] transition-[background-color,border-color,opacity,transform] duration-150 ease-[var(--ease-tactile)] motion-reduce:transition-none [@media(hover:hover)]:hover:border-[color:var(--control-edge)] [@media(hover:hover)]:hover:bg-[var(--surface-hover)] disabled:cursor-default disabled:opacity-40"
+            className="forma-press forma-focus-glow inline-flex min-h-[36px] max-[639px]:min-h-[44px] [@media(pointer:coarse)]:min-h-[44px] min-w-[24px] shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-[color:var(--line-strong)] bg-[var(--surface-alt)] px-3.5 text-[13px] font-medium leading-none text-[var(--fg)] transition-[background-color,border-color,opacity,transform] duration-150 ease-[var(--ease-tactile)] motion-reduce:transition-none [@media(hover:hover)]:hover:border-[color:var(--control-edge)] [@media(hover:hover)]:hover:bg-[var(--surface-hover)] disabled:cursor-default disabled:opacity-40"
           >
             {props.actionLabel}
           </button>

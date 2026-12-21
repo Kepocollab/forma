@@ -196,6 +196,11 @@ fn drain_before_close(stream: &mut TcpStream) {
     }
 }
 
+fn sanitize_launch_payload(body: &[u8]) -> Value {
+    let mut payload: Value = serde_json::from_slice(body).unwrap_or_else(|_| json!({}));
+    if let Some(map) = payload.as_object_mut() { map.remove("coverSeq"); payload } else { json!({}) }
+}
+
 fn handle(mut stream: TcpStream, app: &AppHandle) -> io::Result<()> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
@@ -233,11 +238,7 @@ fn handle(mut stream: TcpStream, app: &AppHandle) -> io::Result<()> {
             send(&mut stream, 200, "OK", &body, origin)
         }
         ("POST", "/launch") => {
-            let mut payload: Value = serde_json::from_slice(&request.body).unwrap_or_else(|_| json!({}));
-            if !payload.is_object() {
-                payload = json!({});
-            }
-            overlay::enter_overlay(app, payload);
+            overlay::enter_overlay(app, sanitize_launch_payload(&request.body));
             send(&mut stream, 200, "OK", r#"{"ok":true}"#, origin)
         }
         _ => send(
@@ -253,7 +254,7 @@ fn handle(mut stream: TcpStream, app: &AppHandle) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use std::io::Cursor;
-    use super::{origin_allowed, parse_head, read_request, ReadResult, MAX_BODY, MAX_HEADER_LINES};
+    use super::{origin_allowed, parse_head, read_request, sanitize_launch_payload, ReadResult, MAX_BODY, MAX_HEADER_LINES};
 
     #[test]
     fn allows_loopback_tauri_and_vercel_origins_only() {
@@ -284,5 +285,9 @@ mod tests {
         assert!(matches!(trunc, ReadResult::Reject((400, "Bad Request", "truncated_body"))));
         let full = read_request(&mut Cursor::new(b"POST /launch HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}")).unwrap();
         assert!(matches!(full, ReadResult::Request(ref r) if r.body == b"{}"));
+        let stripped = sanitize_launch_payload(br#"{"prompt":"hi","coverSeq":999,"theme":"dark"}"#);
+        assert!(stripped.get("coverSeq").is_none());
+        assert_eq!(stripped.get("prompt").and_then(|v| v.as_str()), Some("hi"));
+        assert_eq!(sanitize_launch_payload(b"[1,2,3]"), serde_json::json!({}));
     }
 }

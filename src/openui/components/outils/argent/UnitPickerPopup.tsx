@@ -81,7 +81,9 @@ export function UnitPickerPopup({ value, lang, disabled, onSelect }: UnitPickerP
                 }}
               >
                 <span>{unitLabel(unit, fr)}</span>
-                <span className="bl-unit-mark" aria-hidden="true">{active ? "✓" : ""}</span>
+                <svg className="bl-unit-mark" viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="M2.2 6.3l2.4 2.3L9.8 3.3" pathLength={1} className={active ? "forma-tick-draw" : "forma-tick"} />
+                </svg>
               </button>
             );
           })}

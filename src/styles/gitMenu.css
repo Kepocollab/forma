@@ -153,7 +153,7 @@
   position: relative; z-index: 1;
   display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px;
   border: 0; border-radius: 8px; background: transparent; color: var(--fg); opacity: 0.82;
-  font-size: 12px; font-weight: 520; cursor: pointer;
+  font-size: 12px; font-weight: 520; cursor: pointer; touch-action: manipulation;
   transition: opacity 160ms var(--ease-tactile), transform 140ms var(--ease-tactile);
 }
 @media (hover: hover) {
@@ -162,7 +162,7 @@
 .gt-action-btn:active:not(:disabled) { transform: scale(0.95); }
 .gt-action-btn:disabled { opacity: 0.4; cursor: default; }
 .gt-repo-row {
-  position: relative; z-index: 1; background: transparent;
+  position: relative; z-index: 1; background: transparent; touch-action: manipulation;
   transition: transform 140ms var(--ease-tactile);
 }
 .gt-repo-selected { background: color-mix(in srgb, var(--fg) 5%, transparent); }
@@ -181,17 +181,17 @@
 
 @media (prefers-reduced-motion: reduce) {
   .gt-trigger, .gt-trigger .gt-icon-monid, .gt-trigger .gt-icon-git, .gt-trigger .gt-icon-github,
-  .gt-item-arrow, .gt-action-btn, .gt-repo-row { animation: none; transition: none; }
-  .gt-drawer-wrap, .gt-drawer-wrap[data-open="true"] { transition: none; }
-  .gt-view-swap { animation: none; }
+  .gt-item-arrow, .gt-action-btn, .gt-repo-row { animation: none !important; transition: none !important; }
+  .gt-drawer-wrap, .gt-drawer-wrap[data-open="true"] { transition: none !important; }
+  .gt-view-swap { animation: none !important; }
   .gt-trigger:enabled:not([aria-expanded="true"]):hover,
   .gt-trigger:enabled:active,
   .gt-action-btn:active:not(:disabled),
-  .gt-repo-row:active:not(:disabled) { transform: none; box-shadow: none; }
+  .gt-repo-row:active:not(:disabled) { transform: none !important; box-shadow: none; }
   .gt-trigger:enabled:not([aria-expanded="true"]):hover .gt-icon-monid,
-  .gt-trigger:enabled:active .gt-icon-monid { transform: translate3d(0, 0, 0) rotate(-6deg); }
+  .gt-trigger:enabled:active .gt-icon-monid { transform: translate3d(0, 0, 0) rotate(-6deg) !important; }
   .gt-trigger:enabled:not([aria-expanded="true"]):hover .gt-icon-git,
-  .gt-trigger:enabled:active .gt-icon-git { transform: translate3d(0, 0, 0) rotate(-3deg); }
+  .gt-trigger:enabled:active .gt-icon-git { transform: translate3d(0, 0, 0) rotate(-3deg) !important; }
   .gt-trigger:enabled:not([aria-expanded="true"]):hover .gt-icon-github,
-  .gt-trigger:enabled:active .gt-icon-github { transform: translate3d(0, 0, 0) scale(1); }
+  .gt-trigger:enabled:active .gt-icon-github { transform: translate3d(0, 0, 0) scale(1) !important; }
 }

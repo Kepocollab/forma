@@ -214,8 +214,10 @@
   line-height: 16px;
   font-weight: 550;
   color: var(--fg-muted);
-  transition: background-color 180ms var(--ease-morph), color 180ms var(--ease-morph);
+  transition: background-color 180ms var(--ease-morph), color 180ms var(--ease-morph), transform 160ms var(--ease-settle);
 }
+.matrix-preset:active { transform: scale(0.96); transition-duration: 85ms; }
+.matrix-details-toggle:active, .matrix-why-toggle:active { transform: scale(0.988); }
 @media (hover: hover) {
   .matrix-preset:hover { color: var(--fg); }
   .matrix-details-toggle:hover { color: var(--fg); background: var(--surface-hover); }
@@ -229,8 +231,9 @@
   display: inline-flex; min-height: 38px; align-items: center; padding: 0 11px;
   border: 1px solid var(--control-edge); border-radius: 8px; background: var(--surface);
   cursor: pointer; font-size: 13px; line-height: 18px; font-weight: 550; color: var(--fg);
-  transition: background-color 180ms var(--ease-morph);
+  transition: background-color 180ms var(--ease-morph), transform 160ms var(--ease-settle);
 }
+.matrix-preset-action:active { transform: scale(0.96); transition-duration: 85ms; }
 .matrix-preset-note { margin: 0; font-size: 12px; line-height: 16px; color: var(--fg-muted); }
 
 /* Verdict roll, smooth pick/badge/tip exits, custom row entrance & interactive legend. */
@@ -251,28 +254,19 @@
 @keyframes matrix-tip-tick-out { from { opacity: 0.8; transform: translate3d(-50%, -50%, 0) scaleY(1); } to { opacity: 0; transform: translate3d(-50%, -50%, 0) scaleY(0.3); } }
 @keyframes matrix-tip-label-out { from { opacity: 1; transform: translate3d(var(--tip-tx, -50%), 0, 0); } to { opacity: 0; transform: translate3d(var(--tip-tx, -50%), 4px, 0); } }
 .matrix-legend-roving { border-radius: 6px; }
-button.matrix-legend-item { min-height: 28px; padding: 4px 6px; margin: -4px -6px; border: 0; border-radius: 6px; background: transparent; font: inherit; text-align: left; cursor: pointer; transition: opacity 180ms var(--ease-morph); }
-@media (pointer: coarse) { button.matrix-legend-item { min-height: 44px; padding: 8px 8px; margin: -4px -4px; } }
+button.matrix-legend-item { min-height: 28px; padding: 4px 6px; margin: -4px -6px; border: 0; border-radius: 6px; background: transparent; font: inherit; text-align: left; cursor: pointer; transition: opacity 180ms var(--ease-morph), transform 160ms var(--ease-settle); }
+button.matrix-legend-item:active { transform: scale(0.96); transition-duration: 85ms; }
+@media (pointer: coarse), (max-width: 639px) { button.matrix-legend-item { min-height: 44px; padding: 8px 8px; margin: -4px -4px; } }
 button.matrix-legend-item[data-muted="true"] { opacity: 0.48; }
 button.matrix-legend-item[data-active="true"] .matrix-legend-name { color: var(--fg); }
 @media (hover: hover) { button.matrix-legend-item:hover .matrix-legend-name { color: var(--fg); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .matrix-why-chevron,
-  .matrix-why-body,
-  .matrix-why-content,
-  .matrix-details-chevron,
-  .matrix-details-body,
-  .matrix-details-content,
-  .matrix-preset,
-  .matrix-preset-action,
-  button.matrix-legend-item { transition: none; }
-  .matrix-verdict-name-roll,
-  .matrix-verdict-pick, .matrix-verdict-pick[data-closing="true"],
-  .matrix-pill-rec, .matrix-pill-rec[data-closing="true"],
-  .matrix-pill-pick, .matrix-pill-pick[data-closing="true"],
-  .matrix-select-bar, .matrix-select-bar[data-closing="true"],
-  .matrix-custom-enter,
-  .matrix-tip-tick[data-closing="true"],
-  .matrix-tip-label[data-closing="true"] { animation: none; }
+  .matrix-why-chevron, .matrix-why-body, .matrix-why-content, .matrix-details-chevron, .matrix-details-body,
+  .matrix-details-content, .matrix-preset, .matrix-preset-action, button.matrix-legend-item { transition: none !important; }
+  .matrix-preset:active, .matrix-preset-action:active, .matrix-details-toggle:active, .matrix-why-toggle:active, button.matrix-legend-item:active { transform: none !important; }
+  .matrix-verdict-name-roll, .matrix-verdict-pick, .matrix-verdict-pick[data-closing="true"],
+  .matrix-pill-rec, .matrix-pill-rec[data-closing="true"], .matrix-pill-pick, .matrix-pill-pick[data-closing="true"],
+  .matrix-select-bar, .matrix-select-bar[data-closing="true"], .matrix-custom-enter,
+  .matrix-tip-tick[data-closing="true"], .matrix-tip-label[data-closing="true"] { animation: none !important; }
 }

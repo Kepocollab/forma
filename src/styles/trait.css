@@ -102,6 +102,7 @@
   transition: opacity .18s, transform .32s var(--trait-spring); }
 .t-hand path { stroke-width: 2.8; }
 .t-hand .t-hand-palm { fill: var(--surface); }
+.t-hand-a, .t-hand-b { transition: opacity 90ms var(--trait-ease); }
 .t-hand-b, .f-snap .t-hand-a { opacity: 0; }
 .f-snap .t-hand-b { opacity: 1; }
 .s-hand .t-hand { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
@@ -137,7 +138,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .trait-stage *, .trait-stage { animation: none !important; transition: none !important; }
+  .trait-slot, .trait-body, .trait-trail-ring, .trait-stage *, .trait-stage { animation: none !important; transition: none !important; }
+  .trait-slot:active { transform: none !important; }
   .s-think .trait-ring { stroke-dasharray: 78 22; }
   .s-think .p-dot { opacity: 1; transform: scale(1); }
 }

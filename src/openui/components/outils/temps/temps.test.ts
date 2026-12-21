@@ -271,7 +271,7 @@ describe("CountdownBlock short tear gesture", () => {
     const css = readFileSync(path.resolve(process.cwd(), "src/styles/outils-temps.css"), "utf8");
     const tsx = readFileSync(path.resolve(process.cwd(), "src/openui/components/outils/temps/CountdownBlock.tsx"), "utf8");
     expect(css).toContain('.ep-sheet[data-tear-ready="true"]');
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.ep-add-pop\[data-closing\][^{]*\{[^}]*animation: none !important;[\s\S]*?\.ep-sheet[\s\S]*?transition: none !important;/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?:is\([^)]*\.ep,\s*\.ep-add-pop\)[\s\S]*?animation: none !important;\s*transition: none !important;/);
     expect(css).toContain(".ep-add-pop[data-closing]");
     expect(css).toContain("@keyframes ep-pop-out");
     expect(css).toContain(".ep-add-pop button:focus-visible");

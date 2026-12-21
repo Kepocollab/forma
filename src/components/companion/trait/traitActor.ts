@@ -1,6 +1,6 @@
 import { clamp } from "./traitPhysics";
 import { capThrowVelocity, clampPointToSafeBox } from "./traitBounds";
-import { TraitRig, wait, type TraitMode } from "./traitRig";
+import { TraitRig, type TraitMode } from "./traitRig";
 import type { TraitBase, TraitCueKind } from "./traitCues";
 
 const KNOCKED: readonly TraitMode[] = ["fall", "tumble", "dizzy", "getup"];
@@ -57,7 +57,7 @@ export class TraitActor extends TraitRig {
   }
   protected held(): boolean { return this.mode === "hold" || this.mode === "drag"; }
   protected begin(mode: TraitMode): number { this.token += 1; this.omega = 0; this.combo = 0; this.reset(); this.mode = mode; this.wake(); return this.token; }
-  protected async w(ms: number, tk: number): Promise<boolean> { await wait(ms); return !this.dead && this.token === tk; }
+  protected async w(ms: number, tk: number): Promise<boolean> { await this.delay(ms); return !this.dead && this.token === tk; }
 
   private async enter(): Promise<void> {
     const tk = this.begin("enter"), s = this.s;

@@ -98,6 +98,7 @@ export function DesktopIcons({ items, selected, label, onSelect, onDropFileToTra
   const flipAnimsRef = useRef<Animation[]>([]);
   const dragCleanupRef = useRef<(() => void) | null>(null);
   const [offsets, setOffsets] = useState<Record<string, { x: number; y: number }>>({});
+  const [trashDragOver, setTrashDragOver] = useState(false);
   const offsetsRef = useRef(offsets);
   offsetsRef.current = offsets;
   const itemIdsKey = items.map((item) => item.id).join("|");
@@ -168,9 +169,8 @@ export function DesktopIcons({ items, selected, label, onSelect, onDropFileToTra
     const originLeft = initRect.left - base.x, originTop = initRect.top - base.y;
     const iconW = initRect.width || 76, iconH = initRect.height || 82;
     const baseTransform = saved ? `translate3d(${base.x.toFixed(1)}px, ${base.y.toFixed(1)}px, 0)` : "";
-    let moved = false;
-    let curX = base.x, curY = base.y;
-    let raf = 0;
+    const trashRect = item.fileId ? document.querySelector(TRASH_SELECTOR)?.getBoundingClientRect() ?? null : null;
+    let moved = false, lastOver = false, curX = base.x, curY = base.y, raf = 0;
     const applyTransform = () => {
       raf = 0;
       btn.style.transform = `translate3d(${curX.toFixed(1)}px, ${curY.toFixed(1)}px, 0)`;
@@ -196,10 +196,15 @@ export function DesktopIcons({ items, selected, label, onSelect, onDropFileToTra
       }
       const clamped = clampIconOffset(originLeft, originTop, iconW, iconH, base.x + dx, base.y + dy);
       curX = clamped.x; curY = clamped.y;
+      if (trashRect) {
+        const over = ev.clientX >= trashRect.left && ev.clientX <= trashRect.right && ev.clientY >= trashRect.top && ev.clientY <= trashRect.bottom;
+        if (over !== lastOver) { lastOver = over; setTrashDragOver(over); }
+      }
       if (!raf) raf = window.requestAnimationFrame(applyTransform);
     };
     const finish = (ev: PointerEvent | null) => {
       cleanup();
+      if (lastOver) { lastOver = false; setTrashDragOver(false); }
       if (!moved) return;
       if (ev && item.fileId) {
         if (hitTest(TRASH_SELECTOR, ev.clientX, ev.clientY)) { btn.style.transform = baseTransform; onDropFileToTrash?.(item.fileId); return; }
@@ -221,8 +226,11 @@ export function DesktopIcons({ items, selected, label, onSelect, onDropFileToTra
     if (!Array.from(e.dataTransfer.types ?? []).includes(DESKTOP_FILE_MIME)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
+    if (!trashDragOver) setTrashDragOver(true);
   };
+  const onTrashDragLeave = () => { if (trashDragOver) setTrashDragOver(false); };
   const onTrashDrop = (e: ReactDragEvent<HTMLButtonElement>) => {
+    setTrashDragOver(false);
     const fileId = e.dataTransfer.getData(DESKTOP_FILE_MIME);
     if (!fileId) return;
     e.preventDefault();
@@ -247,10 +255,12 @@ export function DesktopIcons({ items, selected, label, onSelect, onDropFileToTra
             data-id={item.id}
             data-testid={`desktop-icon-${item.id}`}
             data-selected={on ? "true" : "false"}
+            data-drag-over={item.id === "trash" && trashDragOver ? "true" : undefined}
             data-single-click={item.singleClick ? "true" : undefined}
             style={style}
             onPointerDown={(e) => startDrag(item, e)}
             onDragOver={item.id === "trash" ? onTrashDragOver : undefined}
+            onDragLeave={item.id === "trash" ? onTrashDragLeave : undefined}
             onDrop={item.id === "trash" ? onTrashDrop : undefined}
             onPointerCancel={() => { pointer.current = false; }}
             onClick={(e) => {

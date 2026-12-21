@@ -189,22 +189,23 @@ export const AnnotatedExcerpt = defineComponent({
                       {s.note || s.text}
                     </span>
                   </button>
-                  {hot ? (
-                    <button
-                      type="button"
-                      data-testid="excerpt-note-copy"
-                      data-copied={isCopied ? "true" : undefined}
-                      onClick={() => copy(copyText, s.id)}
-                      className="tc-icon-copy-btn tc-excerpt-note-copy forma-press"
-                      aria-label={isCopied ? (fr ? "Copié" : "Copied") : (fr ? "Copier la note" : "Copy note")}
-                      title={isCopied ? (fr ? "Copié" : "Copied") : (fr ? "Copier la note" : "Copy note")}
-                    >
-                      <span className="forma-copy-icon" aria-hidden="true">
-                        <Copy size={12} strokeWidth={2} className="forma-copy-glyph" />
-                        <Check size={12} strokeWidth={2.3} className="forma-check-glyph" />
-                      </span>
-                    </button>
-                  ) : null}
+                  <button
+                    type="button"
+                    data-testid="excerpt-note-copy"
+                    data-copied={isCopied ? "true" : undefined}
+                    data-hot-btn={hot ? "true" : undefined}
+                    aria-hidden={!hot || undefined}
+                    tabIndex={hot ? 0 : -1}
+                    onClick={() => copy(copyText, s.id)}
+                    className="tc-icon-copy-btn tc-excerpt-note-copy forma-press"
+                    aria-label={isCopied ? (fr ? "Copié" : "Copied") : (fr ? "Copier la note" : "Copy note")}
+                    title={isCopied ? (fr ? "Copié" : "Copied") : (fr ? "Copier la note" : "Copy note")}
+                  >
+                    <span className="forma-copy-icon" aria-hidden="true">
+                      <Copy size={12} strokeWidth={2} className="forma-copy-glyph" />
+                      <Check size={12} strokeWidth={2.3} className="forma-check-glyph" />
+                    </span>
+                  </button>
                 </div>
               );
             })}

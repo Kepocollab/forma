@@ -10,7 +10,7 @@
   content: "";
   position: absolute; inset: 6px; z-index: 4;
   border-radius: 12px;
-  border: 1.5px dashed var(--ink-amber);
+  border: 1.5px solid color-mix(in srgb, var(--ink-amber) 72%, transparent);
   background: color-mix(in srgb, var(--surface-alt) 52%, transparent);
   opacity: 0; pointer-events: none;
   transition: opacity 160ms var(--ease-tactile);
@@ -55,11 +55,13 @@
   animation: wd-tr-in 220ms var(--ease-morph) backwards; animation-delay: calc(var(--i, 0) * 24ms);
   transition: background-color 160ms var(--ease-hover), transform 210ms var(--ease-tactile), opacity 210ms var(--ease-tactile);
 }
+.wd-tr-act-danger svg { transition: transform 180ms var(--ease-tactile); }
 @media (hover: hover) {
   .wd-tr-row:hover { background: var(--surface-hover); }
   .wd-tr-row:hover .wd-tr-actions { opacity: 1; transform: none; }
   .wd-tr-act:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 10%, transparent); }
   .wd-tr-act-danger:hover { color: var(--prism-warm); background: var(--prism-warm-soft); }
+  .wd-tr-act-danger:hover svg { transform: rotate(90deg); }
 }
 .wd-tr-row:focus-within { background: var(--surface-hover); }
 .wd-tr-row:focus-within .wd-tr-actions { opacity: 1; transform: none; }
@@ -92,6 +94,10 @@
   min-height: 0; padding: 24px 28px 44px; text-align: center;
   animation: wd-tr-empty-in 240ms var(--ease-morph) backwards;
 }
+.wd-tr-empty[data-closing="true"] {
+  position: absolute; inset: 54px 0 0; pointer-events: none;
+  animation: wd-tr-empty-out 180ms var(--ease-tactile) forwards;
+}
 .wd-tr-halo {
   display: grid; place-items: center; width: 74px; height: 74px; margin-bottom: 10px; color: var(--fg-muted); border-radius: 50%;
   background: radial-gradient(circle, color-mix(in srgb, var(--ink-amber) 14%, var(--surface-alt)) 0%, color-mix(in srgb, var(--fg) 4%, var(--bg-canvas)) 56%, transparent 74%);
@@ -107,6 +113,7 @@
 
 @keyframes wd-tr-in { from { opacity: 0; transform: translate3d(0, 7px, 0) scale(0.992); } to { opacity: 1; transform: none; } }
 @keyframes wd-tr-empty-in { from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes wd-tr-empty-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate3d(0, -4px, 0) scale(0.985); } }
 
 @media (pointer: coarse) {
   .wd-tr-top { height: auto; min-height: 60px; padding-block: 6px; }
@@ -115,5 +122,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   :where(.wd-tr-shell) *, :where(.wd-tr-shell) *::before, :where(.wd-tr-shell) *::after { animation: none !important; transition: none !important; }
-  .wd-tr-act:active:enabled, .wd-tr-empty-btn:active:enabled { transform: none !important; }
+  .wd-tr-act:active:enabled, .wd-tr-act-danger:hover svg, .wd-tr-empty-btn:active:enabled { transform: none !important; }
 }

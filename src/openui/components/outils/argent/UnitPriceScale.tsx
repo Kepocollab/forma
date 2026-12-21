@@ -3,6 +3,7 @@ import { defineComponent, reactive, useStateField } from "@openuidev/react-lang"
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { z } from "zod";
 import { useFormaHost } from "@/openui/hostContext";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import "@/styles/outils-argent.css";
 import { type ScaleItemData, computeScaleVerdict, formatPerUnit, parseScaleItem, parseScalePaste } from "./argentLogic";
 import { useArgentToolState } from "./argentShared";
@@ -64,6 +65,7 @@ export const UnitPriceScale = defineComponent({
     const panARef = useRef<SVGGElement | null>(null);
     const panBRef = useRef<SVGGElement | null>(null);
     const rafRef = useRef(0);
+    const origScaleRef = useRef<{ a: ScaleItemData; b: ScaleItemData }>({ a: model.a, b: model.b });
     useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
 
     const perAText = formatPerUnit(pa, currency, lang);
@@ -170,8 +172,12 @@ export const UnitPriceScale = defineComponent({
                     <span className="bl-name-wrap">
                       <input className="bl-name" disabled={readOnly} value={item.name} maxLength={22}
                         aria-label={`${fr ? "Produit" : "Product"} ${k.toUpperCase()}`}
+                        onFocus={() => { origScaleRef.current[k] = item; }}
                         onChange={(e) => commit({ ...model, [k]: { ...item, name: e.target.value } })}
-                        onKeyDown={blurOnEnterEsc} />
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); commit({ ...model, [k]: { ...item, name: origScaleRef.current[k].name } }); e.currentTarget.blur(); }
+                          else blurOnEnterEsc(e);
+                        }} />
                     </span>
                   </div>
                   <div className="bl-fields" style={{ gap: 3, margin: "5px 0 4px" }}>
@@ -180,6 +186,7 @@ export const UnitPriceScale = defineComponent({
                       <input className="num bl-price" style={{ width: 40, textAlign: leadingSym ? "left" : "right" }}
                         inputMode="decimal" disabled={readOnly} value={pStr}
                         aria-label={`${fr ? "Prix" : "Price"} ${k.toUpperCase()}`}
+                        onFocus={() => { origScaleRef.current[k] = item; }}
                         onChange={(e) => {
                           const raw = e.target.value;
                           setDrafts((d) => ({ ...d, [pKey]: raw }));
@@ -187,13 +194,17 @@ export const UnitPriceScale = defineComponent({
                           commit({ ...model, [k]: { ...item, price: parsed > 0 ? parsed : 0 } });
                         }}
                         onBlur={() => setDrafts((d) => ({ ...d, [pKey]: undefined }))}
-                        onKeyDown={blurOnEnterEsc} />
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setDrafts((d) => ({ ...d, [pKey]: undefined })); commit({ ...model, [k]: { ...item, price: origScaleRef.current[k].price } }); e.currentTarget.blur(); }
+                          else blurOnEnterEsc(e);
+                        }} />
                       {!leadingSym ? <span>{sym}</span> : null}
                     </label>
                     <span className="bl-sep">{fr ? "pour" : "for"}</span>
                     <label>
                       <input className="num bl-q" style={{ width: 36 }} inputMode="decimal" disabled={readOnly} value={qStr}
                         aria-label={`${fr ? "Quantité" : "Quantity"} ${k.toUpperCase()}`}
+                        onFocus={() => { origScaleRef.current[k] = item; }}
                         onChange={(e) => {
                           const raw = e.target.value;
                           setDrafts((d) => ({ ...d, [qKey]: raw }));
@@ -201,7 +212,10 @@ export const UnitPriceScale = defineComponent({
                           commit({ ...model, [k]: { ...item, qty: parsed > 0 ? parsed : 0 } });
                         }}
                         onBlur={() => setDrafts((d) => ({ ...d, [qKey]: undefined }))}
-                        onKeyDown={blurOnEnterEsc} />
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setDrafts((d) => ({ ...d, [qKey]: undefined })); commit({ ...model, [k]: { ...item, qty: origScaleRef.current[k].qty } }); e.currentTarget.blur(); }
+                          else blurOnEnterEsc(e);
+                        }} />
                     </label>
                     <UnitPickerPopup value={item.unit} lang={lang} disabled={readOnly}
                       onSelect={(nextUnit) => commit({ ...model, [k]: { ...item, unit: nextUnit } })} />
@@ -217,7 +231,7 @@ export const UnitPriceScale = defineComponent({
 
           <div className="bl-verdict" data-ink="" data-error={isIncompatible ? "true" : undefined}
             role={isIncompatible ? "alert" : undefined} style={isIncompatible ? { color: "var(--verm)" } : undefined}>
-            {verdict.text}
+            <LiquidValue text={verdict.text} />
           </div>
         </div>
       </OutilFrame>

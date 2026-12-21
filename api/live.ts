@@ -7,13 +7,14 @@ import { curatedModelsForBase, DEFAULT_MODELS, ENV_FALLBACKS, GATEWAY_BASE_URL, 
 import { buildLiveMessages, buildVisionFallbackMessages, formatUpstreamError, hasImageAttachments, hasLassoImage, hasTextAttachments, isPatchMode, isVisionUnsupportedError, MAX_PATCH_ADDENDUM_CHARS, readAttachments, type ChatMessage, type CleanAttachment } from "../server/liveAttachments.js";
 
 export { DEFAULT_MODELS, GATEWAY_DEFAULT_MODEL };
+const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const MAX_PROMPT_CHARS = 16000;
 const MAX_TITLE_CHARS = 160;
 const MAX_ERROR_CHARS = 400;
 type Provider = "openui-gateway" | "openai-compatible" | "none";
 type ChatProvider = Exclude<Provider, "none">;
 export interface LiveStatusPayload { ok: true; available: boolean; provider: Provider; model: string; models: string[]; source: "env" | "none"; statelessProxy: true; reviewedRoute?: ReviewedRoute; reviewedRoutes?: Record<string, ReviewedRoute>; supportsApprovedVariant?: true; supportsApprovedField?: true; supportsApprovedEdit?: true; supportsCreationRevision?: true }
-interface EnvLike { OPENCODE_API_KEY?: string; OPENCODE_BASE_URL?: string; THESYS_API_KEY?: string; OPENUI_API_KEY?: string; OPENAI_API_KEY?: string; OPENROUTER_API_KEY?: string; DEEPSEEK_API_KEY?: string; GEMINI_API_KEY?: string; ANTHROPIC_API_KEY?: string; GROQ_API_KEY?: string; MISTRAL_API_KEY?: string; OPENUI_BASE_URL?: string; OPENUI_MODEL?: string; FORMA_OPENUI_MODEL?: string; FORMA_HONOR_OPENUI_MODEL?: string; FORMA_LIVE_MODELS?: string; OPENUI_ALLOWED_MODELS?: string }
+interface EnvLike { OPENCODE_API_KEY?: string; OPENCODE_BASE_URL?: string; THESYS_API_KEY?: string; OPENUI_API_KEY?: string; OPENAI_API_KEY?: string; OPENROUTER_API_KEY?: string; DEEPSEEK_API_KEY?: string; GEMINI_API_KEY?: string; ANTHROPIC_API_KEY?: string; GROQ_API_KEY?: string; MISTRAL_API_KEY?: string; OPENUI_BASE_URL?: string; OPENUI_MODEL?: string; OPENUI_SESSION_HEADER?: string; FORMA_OPENUI_MODEL?: string; FORMA_HONOR_OPENUI_MODEL?: string; FORMA_LIVE_MODELS?: string; OPENUI_ALLOWED_MODELS?: string }
 interface ResolvedConfig { apiKey: string; provider: ChatProvider; baseUrl: string; defaultModel: string; models?: string[]; byok?: boolean }
 function cleanString(value: unknown): string { return typeof value === "string" ? value.trim() : ""; }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }
@@ -56,8 +57,8 @@ function resolveFromEnv(env: EnvLike): { status: LiveStatusPayload; config: Reso
   const requested = get("OPENUI_MODEL"), customBase = get("OPENUI_BASE_URL"), opencode = get("OPENCODE_API_KEY");
   const opencodeBase = get("OPENCODE_BASE_URL") || (customBase.length > 0 && isOpenCodeBase(customBase) ? customBase : "");
   if (opencode.length > 0 && opencodeBase.length > 0 && isPublicHttpsBaseUrl(opencodeBase)) {
-    const baseUrl = trimBase(opencodeBase), models = [OPENCODE_DEFAULT_MODEL];
-    return { status: availableStatus("openai-compatible", OPENCODE_DEFAULT_MODEL, models), config: { apiKey: opencode, provider: "openai-compatible", baseUrl, defaultModel: OPENCODE_DEFAULT_MODEL, models } };
+    const baseUrl = trimBase(opencodeBase), model = requested || OPENCODE_DEFAULT_MODEL, models = [model];
+    return { status: availableStatus("openai-compatible", model, models), config: { apiKey: opencode, provider: "openai-compatible", baseUrl, defaultModel: model, models } };
   }
   const thesys = get("THESYS_API_KEY");
   if (thesys.length > 0) {
@@ -134,6 +135,7 @@ function resolveRequestConfig(record: Record<string, unknown>): ResolvedConfig |
     const fallbackBase = provider === "openui-gateway" ? GATEWAY_BASE_URL : OPENAI_BASE_URL;
     const fallbackModel = provider === "openui-gateway" ? GATEWAY_DEFAULT_MODEL : OPENAI_DEFAULT_MODEL;
     const model = cleanString(record.model) || cleanString(byok?.model) || fallbackModel;
+    if (model.length > 128 || /[\x00-\x1f\x7f]/.test(model)) return errorResponse(400, "invalid_model", "Requested model is invalid.");
     return { apiKey: byokKey, provider, baseUrl: trimBase(baseRaw.length > 0 ? baseRaw : fallbackBase), defaultModel: model, byok: true };
   }
   const envConfig = resolveFromEnv(process.env).config;
@@ -147,10 +149,37 @@ function resolveRequestConfig(record: Record<string, unknown>): ResolvedConfig |
 export async function GET(): Promise<Response> { return jsonResponse(200, buildLiveStatus(process.env)); }
 export async function OPTIONS(): Promise<Response> { return new Response(null, { status: 204, headers: { Allow: "GET, POST, OPTIONS", "Cache-Control": "no-store" } }); }
 
+async function readBoundedText(request: Request, maxBytes: number): Promise<string | "too_large"> {
+  const cl = Number(request.headers.get("content-length") ?? "");
+  if (Number.isFinite(cl) && cl > maxBytes) return "too_large";
+  if (!request.body) {
+    const text = await request.text();
+    return Buffer.byteLength(text, "utf8") > maxBytes ? "too_large" : text;
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) { await reader.cancel().catch(() => undefined); return "too_large"; }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  return Buffer.concat(chunks, total).toString("utf8");
+}
+
 /** `POST /api/live` — streams one OpenUI program through the stateless proxy. */
 export async function POST(request: Request): Promise<Response> {
   let rawBody: string, parsedBody: unknown;
-  try { rawBody = await request.text(); parsedBody = JSON.parse(rawBody); } catch { return errorResponse(400, "invalid_json", "Request body must be valid JSON."); }
+  try {
+    const read = await readBoundedText(request, MAX_BODY_BYTES);
+    if (read === "too_large") return errorResponse(413, "payload_too_large", "Request body exceeds the 4 MiB limit.");
+    rawBody = read;
+    parsedBody = JSON.parse(rawBody);
+  } catch { return errorResponse(400, "invalid_json", "Request body must be valid JSON."); }
   const record: Record<string, unknown> = isRecord(parsedBody) ? parsedBody : {};
   const requestedCreation = Object.hasOwn(record, "approvedCreation");
   const creation = requestedCreation && Object.keys(record).length === 3 && record.currentCode === null && record.model === null &&
@@ -197,7 +226,7 @@ export async function POST(request: Request): Promise<Response> {
     : buildLiveMessages(record, prompt, systemPrompt, attachments);
   const timeout = upstreamSignal(request.signal);
   const effort = reasoningEffortFor(resolved.defaultModel, resolved.baseUrl);
-  const extraHeaders = openCodeSessionHeaders(resolved.baseUrl, resolved.apiKey, extractClientIp(request.headers));
+  const extraHeaders = openCodeSessionHeaders(resolved.baseUrl, resolved.apiKey, extractClientIp(request.headers), process.env.OPENUI_SESSION_HEADER);
   const postUpstream = (msgs: readonly ChatMessage[]): Promise<Response> => fetch(`${resolved.baseUrl}/chat/completions`, {
     method: "POST", redirect: "error", signal: timeout.signal,
     headers: { "Content-Type": "application/json", Accept: "text/event-stream", Authorization: `Bearer ${resolved.apiKey}`, ...extraHeaders },
@@ -234,5 +263,5 @@ export async function POST(request: Request): Promise<Response> {
   const firstLine = edit ? "Approved edit" : reviewed ? "Text suggestion" : variant ? "Approved variant" : prompt.split("\n")[0] ?? "Live surface";
   const meta: StreamMeta = { scenarioId: edit ? "approved-edit" : clip(cleanString(record.scenarioId) || "live", 64), title: clip(firstLine.length > 0 ? firstLine : "Live surface", MAX_TITLE_CHARS), engine: "live-gateway", totalLines: 0 };
   const stream = streamUpstream(upstream.body, meta, reviewed ? 192 * 1024 : approved ? 1024 * 1024 : undefined, Boolean(reviewed), { onClose: timeout.cleanup, isTimedOut: timeout.isTimedOut });
-  return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", ...(creation ? { "X-Forma-Creation-Revision":creation.route.revision } : {}) } });
+  return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-store, no-transform", "X-Accel-Buffering": "no", ...(creation ? { "X-Forma-Creation-Revision": creation.route.revision } : {}) } });
 }

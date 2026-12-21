@@ -211,7 +211,7 @@ export const GitHubIssuesBoard = defineComponent({
                 {visible.slice(0, 12).map((it) => (
                   <div key={it.id} className="gis-row" data-flip-id={it.id} data-open={openId === it.id ? "true" : undefined}>
                     <div className="gis-main">
-                      <button type="button" className="gis-btn" onClick={() => setOpenId((cur) => (cur === it.id ? null : it.id))}>
+                      <button type="button" className="gis-btn" aria-expanded={openId === it.id} onClick={() => setOpenId((cur) => (cur === it.id ? null : it.id))}>
                         <span className="num text-[var(--fg-muted)] mr-1.5 shrink-0">#{it.number}</span>
                         <span className="truncate">{it.title}</span>
                       </button>

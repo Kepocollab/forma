@@ -100,16 +100,16 @@ export function buildCanonicalProofCode(lang: "fr" | "en"): string {
   const root = formaLibrary.root ?? "Surface";
   const fr = lang === "fr";
   return [
-    `root = ${root}([head, kpis, checks])`,
+    `root = ${root}([head, kpis, list])`,
     "$stream = true",
     "$state = true",
-    `head = SurfaceHeader("TRAIT · OpenUI 1.0", "${componentCount} ${fr ? "composants" : "components"}")`,
+    `head = SurfaceHeader("TRAIT", "${componentCount} ${fr ? "composants" : "components"}")`,
     "kpis = MetricStrip([m1, m2])",
     `m1 = MetricTile("${fr ? "Bibliothèque" : "Library"}", "${libraryId}")`,
     `m2 = MetricTile("${fr ? "Groupes" : "Groups"}", "${groupCount}")`,
-    `checks = ChecklistBoard("${fr ? "Preuve d’exécution" : "Runtime proof"}", [c1, c2])`,
-    `c1 = CheckItem("stream", "${fr ? "Flux OpenUI Lang via <Renderer />" : "Stream OpenUI Lang via <Renderer />"}", $stream)`,
-    `c2 = CheckItem("state", "${fr ? "Synchroniser $state et @Actions" : "Sync reactive $state & @Actions"}", $state)`,
+    `list = ChecklistBoard("${fr ? "Preuve" : "Proof"}", [c1, c2])`,
+    `c1 = CheckItem("s1", "${fr ? "Flux actif" : "Live stream"}", $stream)`,
+    `c2 = CheckItem("s2", "${fr ? "$state actif" : "Sync $state"}", $state)`,
   ].join("\n");
 }
 

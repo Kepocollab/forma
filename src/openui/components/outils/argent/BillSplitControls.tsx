@@ -67,6 +67,9 @@ function BillPersonAdvance({ person, paidVal, netVal, closing, fr, currency, rea
 
   const netText = netVal > 0.004 ? `+${fmt(netVal)}` : netVal < -0.004 ? `−${fmt(-netVal)}` : "";
   const netKind = netVal > 0.004 ? "credit" : netVal < -0.004 ? "owe" : undefined;
+  const netPresent = usePanelPresence(Boolean(netText), 160);
+  const lastNetRef = useRef({ text: netText, kind: netKind, val: netVal });
+  if (netText) lastNetRef.current = { text: netText, kind: netKind, val: netVal };
 
   return (
     <div className="rc-paid-box" data-closing={closing || undefined} inert={closing || undefined} onClick={(e) => e.stopPropagation()}>
@@ -107,9 +110,10 @@ function BillPersonAdvance({ person, paidVal, netVal, closing, fr, currency, rea
           {!leading ? <span className="rc-paid-sym" aria-hidden="true">{sym}</span> : null}
         </span>
       </label>
-      {netText ? (
-        <span className="num rc-net" data-kind={netKind} aria-label={netVal > 0.004 ? (fr ? `Crédit ${netText}` : `Credit ${netText}`) : (fr ? `Reste ${netText}` : `Owes ${netText}`)}>
-          <LiquidTime text={netText} running={false} done={false} />
+      {netPresent ? (
+        <span className="num rc-net" data-kind={netText ? netKind : lastNetRef.current.kind} data-closing={!netText || undefined} aria-hidden={!netText || undefined}
+          aria-label={lastNetRef.current.val > 0.004 ? (fr ? `Crédit ${lastNetRef.current.text}` : `Credit ${lastNetRef.current.text}`) : (fr ? `Reste ${lastNetRef.current.text}` : `Owes ${lastNetRef.current.text}`)}>
+          <LiquidTime text={netText || lastNetRef.current.text} running={false} done={false} />
         </span>
       ) : null}
     </div>

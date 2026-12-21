@@ -32,7 +32,7 @@ const MAX_TITLE_CHARS: usize = 160;
 const MAX_SCENARIO_CHARS: usize = 64;
 const MAX_PROMPT_CHARS: usize = 16_000;
 const MAX_ADDENDUM_CHARS: usize = 24_000;
-const MAX_CODE_CHARS: usize = 8_000;
+const MAX_CODE_CHARS: usize = 16_000;
 const MAX_ERROR_CHARS: usize = 400;
 const MAX_ERROR_BODY_BYTES: u64 = 64 * 1024;
 
@@ -125,6 +125,8 @@ pub fn stream_with_config(stream: &mut TcpStream, body: &str, config: &LiveConfi
     response::relay_with_curl(&mut reader, stream, is_reviewed, strict_field, max_bytes, stop, &mut check_eof)
 }
 
+fn is_valid_byok_model(m: &str) -> bool { !m.is_empty() && m.chars().count() <= 128 && !m.bytes().any(|b| b < 0x20 || b == 0x7f) }
+
 fn resolve_request_byok(payload: &Json) -> Result<Option<LiveConfig>, Rejection> {
     let Some(byok) = payload.get("byok") else { return Ok(None); };
     if matches!(byok, Json::Null) { return Ok(None); }
@@ -152,6 +154,7 @@ fn resolve_request_byok(payload: &Json) -> Result<Option<LiveConfig>, Rejection>
         },
     };
     let model = byok.get("model").and_then(Json::as_str).map(str::trim).filter(|name| !name.is_empty());
+    if model.is_some_and(|m| !is_valid_byok_model(m)) { return Err((400, "invalid_model", "Requested model is invalid.".to_string())); }
     Ok(Some(LiveConfig::from_runtime(&runtime::RuntimeLiveKey {
         api_key: api_key.to_string(),
         provider: provider.to_string(),
@@ -198,6 +201,8 @@ fn prepare_with_endpoint(body: &str, config: &LiveConfig) -> Result<(String, Pre
     let requested = payload.get("model").and_then(Json::as_str).map(str::trim).filter(|model| !model.is_empty());
     let model = match (approved_model, requested) {
         (Some(m), _) => m.to_string(),
+        (None, Some(model)) if byok_config.is_some() && is_valid_byok_model(model) => model.to_string(),
+        (None, Some(_)) if byok_config.is_some() => return Err((400, "invalid_model", "Requested model is invalid.".to_string())),
         (None, Some(model)) if effective.models.iter().any(|allowed| allowed == model) => model.to_string(),
         (None, Some(_)) => return Err((400, "invalid_model", "Requested model is not in the server allowlist.".to_string())),
         (None, None) => effective.default_model.clone(),
@@ -219,12 +224,12 @@ fn prepare_with_endpoint(body: &str, config: &LiveConfig) -> Result<(String, Pre
                 let role = item.get("role").and_then(Json::as_str).unwrap_or("");
                 let content = item.get("content").and_then(Json::as_str).unwrap_or("").trim();
                 if matches!(role, "user" | "assistant") && !content.is_empty() {
-                    messages.push(message(role, &clip(content, MAX_CODE_CHARS)));
+                    messages.push(message(role, &clip_lines(content, MAX_CODE_CHARS)));
                 }
             }
         }
         if let Some(code) = payload.get("currentCode").and_then(Json::as_str).map(str::trim).filter(|code| !code.is_empty()) {
-            messages.push(message("assistant", &clip(code, MAX_CODE_CHARS)));
+            messages.push(message("assistant", &clip_lines(code, MAX_CODE_CHARS)));
         }
     }
     let user = if patch_mode { patch::patch_user_message(&payload, prompt) } else { prompt.to_string() };
@@ -283,4 +288,11 @@ fn clip(text: &str, limit: usize) -> String {
     let mut out: String = text.chars().take(limit).collect();
     out.push('…');
     out
+}
+
+fn clip_lines(text: &str, limit: usize) -> String {
+    let Some((byte_idx, ch)) = text.char_indices().nth(limit) else { return text.to_string(); };
+    let head = &text[..byte_idx];
+    if ch == '\n' { return head.to_string(); }
+    match head.rfind('\n') { Some(nl) if nl > 0 => head[..nl].to_string(), _ => head.to_string() }
 }

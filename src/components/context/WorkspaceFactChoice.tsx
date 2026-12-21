@@ -196,6 +196,6 @@ export function PickupPreview({ pickup, choice }: {
   const { name, current } = choice ?? pickup;
   return <p className="fc-mention-destination" data-testid="workspace-facts-destination" aria-live="polite" aria-atomic="true">
     <bdi>{name}</bdi>{current && <>{" · "}<bdi data-testid="workspace-facts-before">{current}</bdi></>}
-    {choice && <>{" → "}<strong data-testid="workspace-facts-after"><bdi>{choice.value}</bdi></strong></>}
+    {choice && <>{" → "}<strong key={choice.key} className="forma-footer-swap inline-block" data-testid="workspace-facts-after"><bdi>{choice.value}</bdi></strong></>}
   </p>;
 }

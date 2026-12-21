@@ -92,7 +92,7 @@
 }
 .bl-unit-opt[aria-checked="true"] { font-weight: 640; color: var(--prussian); }
 .bl-unit-opt:active { transform: scale(0.96); transition-duration: 85ms; }
-.bl-unit-mark { width: 14px; text-align: center; font-size: 13px; flex: none; }
+.bl-unit-mark { width: 12px; height: 12px; flex: none; fill: none; stroke: var(--prussian, var(--ink)); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 .bl-win {
   display: inline-block; font-size: 12px; font-weight: 650; color: var(--ink);
@@ -118,9 +118,9 @@
   .bl-unit-opt { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sb-dot, .sb-dot-halo, .obj.sb .sb-d, .obj.sb .sb-p, .sb-save-wrap,
-  .bl-unit-chev, .bl-unit-opt, .bl-win, .bl-tag.is-win .bl-win {
-    transition: none !important; transition-delay: 0ms !important;
+  .sb-dot, .sb-dot-halo, .sb-dot-node, .obj.sb .sb-d, .obj.sb .sb-p, .obj.sb .sb-list[data-has-remove="true"] li > .outil-row-x, .sb-save-wrap,
+  .bl-unit-chev, .bl-unit-opt, .bl-win, .bl-tag.is-win .bl-win, .bl-unit-mark path {
+    animation: none !important; transition: none !important; transition-delay: 0ms !important;
   }
-  .bl-unit-opt:active { transform: none; }
+  .bl-unit-opt:active, .obj.sb .sb-list[data-has-remove="true"] li > .outil-row-x:active { transform: none !important; }
 }

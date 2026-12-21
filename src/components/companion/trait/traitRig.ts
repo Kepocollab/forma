@@ -41,8 +41,8 @@ export class TraitRig {
   private readonly body: HTMLElement; private readonly rootLayer: HTMLElement; private readonly propsLayer: HTMLElement;
   private readonly faceLayer: HTMLElement; private readonly eyesLayer: HTMLElement; private readonly arcs: SVGGElement;
   private readonly stars: SVGPathElement[]; private readonly trail: TraitTrail; private readonly slotRect: SlotRect;
-  private readonly seed = Math.random() * 10; private readonly flashTimers = new Map<string, number>();
-  private readonly written = new Map<Element, string>();
+  private readonly flashTimers = new Map<string, number>(); private readonly pending = new Map<number, () => void>();
+  private readonly written = new Map<Element, string>(); private readonly seed = Math.random() * 10;
   private away = false; private animating = false; private arcsVisible = false; private starsVisible = false; private zeroSized = false;
   private prox: "over" | "close" | "far" | null = null;
   private raf = 0; private last = 0; private bobPhase = 0; private blinkTimer = 0; private blinkClearTimer = 0; private readonly wakeRo: ResizeObserver | null = null;
@@ -67,6 +67,7 @@ export class TraitRig {
     this.dead = true; this.token += 1; window.cancelAnimationFrame(this.raf); this.raf = 0;
     window.clearTimeout(this.blinkTimer); window.clearTimeout(this.blinkClearTimer);
     for (const timer of this.flashTimers.values()) window.clearTimeout(timer);
+    for (const [timer, done] of this.pending) { window.clearTimeout(timer); done(); } this.flashTimers.clear(); this.pending.clear();
     this.wakeRo?.disconnect(); this.trail.destroy(); this.slotRect.destroy(); rigs.delete(this);
     if (rigs.size === 0) { window.removeEventListener("pointermove", onPointerMove); document.documentElement.removeEventListener("pointerleave", onPointerLeave); document.removeEventListener("visibilitychange", onVisibility); }
   }
@@ -97,10 +98,8 @@ export class TraitRig {
   }
 
   protected state(name: "think" | "work" | "sweat" | "ground", on: boolean): void { this.stage.classList.toggle(`s-${name}`, on); }
-  protected flash(name: string, ms: number): void {
-    const cls = `f-${name}`; addFresh(this.stage, cls); window.clearTimeout(this.flashTimers.get(name));
-    this.flashTimers.set(name, window.setTimeout(() => this.stage.classList.remove(cls), ms));
-  }
+  protected flash(name: string, ms: number): void { const cls = `f-${name}`; addFresh(this.stage, cls); window.clearTimeout(this.flashTimers.get(name)); this.flashTimers.set(name, window.setTimeout(() => { this.flashTimers.delete(name); this.stage.classList.remove(cls); }, ms)); }
+  protected delay(ms: number): Promise<void> { return new Promise((resolve) => { const id = window.setTimeout(() => { this.pending.delete(id); resolve(); }, ms); this.pending.set(id, resolve); }); }
   protected blinkNow(): void {
     if (this.reduced || document.hidden) return;
     this.stage.classList.add("blink");
@@ -114,7 +113,7 @@ export class TraitRig {
     this.blinkTimer = window.setTimeout(() => {
       if (this.dead) return;
       const eyes = this.stage.dataset.eyes;
-      if (eyes === "neutral" || eyes === "wide") { this.blinkNow(); if (Math.random() < 0.22) window.setTimeout(() => { if (!this.dead) this.blinkNow(); }, 240); }
+      if (eyes === "neutral" || eyes === "wide") { this.blinkNow(); if (Math.random() < 0.22) void this.delay(240).then(() => { if (!this.dead) this.blinkNow(); }); }
       this.scheduleBlink();
     }, 2300 + Math.random() * 4200);
   }

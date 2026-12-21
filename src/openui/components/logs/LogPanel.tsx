@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from "react";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { stampOf, type LogLang, type LogLevel } from "@/logs/logSources";
-import { LiquidTime } from "@/openui/components/outils/temps/LiquidTime";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import { LOG_COPY } from "./logStreamCopy";
 import "@/styles/logs.css";
 
@@ -39,13 +39,7 @@ const traceMs = (text: string) => Math.max(220, Math.min(520, text.length * 6));
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function renderLiquidNumbers(text: string): ReactNode {
-  const parts = text.split(/(\d+)/);
-  if (parts.length <= 1) return text;
-  return parts.map((part, i) =>
-    /^\d+$/.test(part)
-      ? <LiquidTime key={i} text={part} running={false} done={false} />
-      : part || null,
-  );
+  return <LiquidValue text={text} />;
 }
 
 function usePanelPresence(open: boolean, exitMs = 180): { mounted: boolean; closing: boolean } {
@@ -105,7 +99,7 @@ export function LogPanel({ title, sub, lines, lang, startOnErrors = false, notic
         const grow = el.scrollHeight - p.height;
         el.scrollTop = el.scrollHeight;
         if (grow > 0 && !reducedMotion()) {
-          ol.animate([{ transform: `translateY(${grow}px)` }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(.22,1,.36,1)" });
+          ol.animate([{ transform: `translate3d(0, ${grow}px, 0)` }, { transform: "translate3d(0, 0, 0)" }], { duration: 320, easing: "cubic-bezier(.22,1,.36,1)" });
         }
       } else setPending((n) => n + visible.length - p.count);
     }
@@ -169,7 +163,7 @@ export function LogPanel({ title, sub, lines, lang, startOnErrors = false, notic
           <span className="fl-pill" ref={pill} aria-hidden="true" />
           {options.map(([id, label]) => (
             <button key={id} type="button" className="fl-chip" aria-pressed={filter === id} onClick={() => choose(id)}>
-              {label}{id === "err" && errors > 0 ? <small><LiquidTime text={String(errors)} running={false} done={false} /></small> : null}
+              {label}{id === "err" && errors > 0 ? <small><LiquidValue text={String(errors)} /></small> : null}
             </button>
           ))}
         </div>

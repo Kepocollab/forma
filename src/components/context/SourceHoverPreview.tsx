@@ -108,7 +108,7 @@ export function SourceHoverPreview({
         <div className="mt-2 space-y-2">
           {preview ? (
             <div className="overflow-hidden rounded-[10px] border border-[var(--line)] bg-[var(--surface-alt)]">
-              <img src={preview} alt="" className="h-[116px] w-full object-cover object-top" />
+              <img src={preview} alt="" className="h-[116px] w-full object-cover object-top forma-img-reveal" />
             </div>
           ) : null}
           <p className="text-[12px] tabular-nums text-[var(--fg-muted)]">
@@ -121,7 +121,7 @@ export function SourceHoverPreview({
         <div className="mt-2 space-y-1.5">
           {view.source.previewDataUrl ? (
             <div className="relative overflow-hidden rounded-[10px] border border-[var(--line)] bg-[var(--surface-alt)]">
-              <img src={view.source.previewDataUrl} alt="" className="h-[124px] w-full object-contain" />
+              <img src={view.source.previewDataUrl} alt="" className="h-[124px] w-full object-contain forma-img-reveal" />
               {view.source.imageRegion ? (
                 <span
                   aria-hidden="true"

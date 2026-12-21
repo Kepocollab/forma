@@ -161,9 +161,9 @@ html[data-shell="native"] .forma-toast-anchor[data-desktop-anchor="true"][data-t
 @media (prefers-reduced-motion: reduce) {
   .forma-toast, .forma-toast[data-closing="true"], .forma-toast-icon, .forma-toast-check path,
   .forma-toast-sparks i::after, .forma-toast-msg, .forma-toast-progress, .forma-toast-undo, .forma-toast-close {
-    animation: none;
-    transition: none;
+    animation: none !important;
+    transition: none !important;
   }
   .forma-toast-progress { opacity: 0.35; }
-  .forma-toast-undo:active { transform: none; }
+  .forma-toast-undo:active { transform: none !important; }
 }

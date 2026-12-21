@@ -68,8 +68,10 @@ export const FridgeMagnets = defineComponent({
     const suggRef = useRef<HTMLParagraphElement | null>(null);
     const wasteRef = useRef<HTMLElement | null>(null);
     const removingRef = useRef(false);
+    const mountedRef = useRef(true);
     const fridgeStateRef = useRef(fridgeState);
     fridgeStateRef.current = fridgeState;
+    useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
 
     const suggestion = suggestFridge(sorted, lang);
     useRollReveal(suggRef, suggestion);
@@ -91,6 +93,7 @@ export const FridgeMagnets = defineComponent({
       const targets = new Set(selection.selectedIds);
       removingRef.current = true;
       animateFridgeRemoval(ulRef.current, targets, how, () => {
+        if (!mountedRef.current) return;
         removingRef.current = false;
         const latest = fridgeStateRef.current;
         const removedCount = latest.items.filter((it) => targets.has(String(it.id))).length;
@@ -101,7 +104,7 @@ export const FridgeMagnets = defineComponent({
           items: nextItems,
           waste: how === "toss" ? latest.waste + removedCount : latest.waste,
         });
-        if (how === "toss") window.requestAnimationFrame(() => pop(wasteRef.current, 0.6));
+        if (how === "toss") window.requestAnimationFrame(() => { if (mountedRef.current) pop(wasteRef.current, 0.6); });
       });
     };
 

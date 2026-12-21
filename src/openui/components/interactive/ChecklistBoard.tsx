@@ -98,13 +98,13 @@ function CheckRowView({ id, label, meta, checked, readOnly, isCustom = false, on
         </span>
       ) : null}
       {!readOnly ? (
-        <span className="flex w-8 shrink-0 items-center justify-end [@media(pointer:coarse)]:w-11">
+        <span className="flex w-8 shrink-0 items-center justify-end max-[639px]:w-11 [@media(pointer:coarse)]:w-11">
           {!editing ? (
             <button
               type="button"
               aria-label={lang === "fr" ? `Renommer ${label}` : `Rename ${label}`}
               onClick={() => setEditing(true)}
-              className="forma-press forma-focus-glow inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--fg-muted)] opacity-0 transition-opacity duration-150 focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:hover:text-[var(--fg)] [@media(hover:none)]:opacity-60 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+              className="forma-press forma-focus-glow inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--fg-muted)] opacity-0 transition-opacity duration-150 focus-visible:opacity-100 motion-reduce:transition-none max-[639px]:h-11 max-[639px]:w-11 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:hover:text-[var(--fg)] [@media(hover:none)]:opacity-60 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
             >
               <Pencil size={13} aria-hidden="true" />
             </button>
@@ -220,11 +220,15 @@ export const ChecklistBoard = defineComponent({
               <button
                 type="button"
                 aria-expanded={adding}
+                data-copied={adding ? "true" : undefined}
                 aria-label={adding ? (fr ? "Fermer" : "Close") : (fr ? "Ajouter" : "Add")}
                 onClick={() => setAdding((prev) => !prev)}
-                className="forma-press forma-focus-glow inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-3 text-[12px] font-medium text-[var(--fg)] motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11"
+                className="forma-press forma-focus-glow inline-flex min-h-9 max-[639px]:min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-3 text-[12px] font-medium text-[var(--fg)] motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11"
               >
-                {adding ? <X size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
+                <span className="forma-copy-icon" style={{ width: 14, height: 14 }} aria-hidden="true">
+                  <Plus size={14} className="forma-copy-glyph" />
+                  <X size={14} className="forma-check-glyph" />
+                </span>
                 <span>{adding ? (fr ? "Fermer" : "Close") : (fr ? "Ajouter" : "Add")}</span>
               </button>
             ) : null}
@@ -243,9 +247,9 @@ export const ChecklistBoard = defineComponent({
                   aria-label={fr ? "Nouvelle étape" : "New step"}
                   onChange={(event) => setDraft(event.currentTarget.value)}
                   onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); setAdding(false); setDraft(""); } }}
-                  className="forma-field-flat min-h-10 min-w-0 flex-1 rounded-[12px] border border-[color:var(--line-strong)] bg-[var(--surface)] px-3 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] [@media(pointer:coarse)]:min-h-11"
+                  className="forma-field-flat min-h-10 max-[639px]:min-h-11 min-w-0 flex-1 rounded-[12px] border border-[color:var(--line-strong)] bg-[var(--surface)] px-3 text-[13px] max-sm:text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] [@media(pointer:coarse)]:min-h-11"
                 />
-                <button type="submit" disabled={!draft.trim()} className="forma-press forma-focus-glow min-h-10 shrink-0 cursor-pointer rounded-[12px] border border-[color:var(--line-strong)] bg-[var(--surface-alt)] px-3.5 text-[12px] font-medium text-[var(--fg)] disabled:cursor-default disabled:opacity-45 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11">
+                <button type="submit" disabled={!draft.trim()} className="forma-press forma-focus-glow min-h-10 max-[639px]:min-h-11 shrink-0 cursor-pointer rounded-[12px] border border-[color:var(--line-strong)] bg-[var(--surface-alt)] px-3.5 text-[12px] font-medium text-[var(--fg)] disabled:cursor-default disabled:opacity-45 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11">
                   {fr ? "Ajouter" : "Add"}
                 </button>
               </form>

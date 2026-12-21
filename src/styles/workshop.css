@@ -97,5 +97,6 @@
   .fs-home[data-returning] { margin-top: clamp(16px, 4dvh, 36px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fs-home .forma-home-prompt-wrap .forma-send-orb { transition: none; }
+  .fs-home .forma-home-prompt-wrap .forma-send-orb { transition: none !important; }
+  .fs-home .forma-home-prompt-wrap .forma-send-orb:enabled:active { transform: none !important; }
 }

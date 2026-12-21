@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as RDragEvent } from "react";
 import { FileCode2, FileSpreadsheet, FileText, Folder, Image as ImageIcon, Link2, RotateCcw, Trash2, X } from "lucide-react";
+import { usePanelPresence } from "@/components/studio/Popup";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import type { DesktopFileNode } from "./desktopTypes";
 import { DESKTOP_FILE_MIME } from "./desktopTools";
 import { isPrivateFileName } from "./explorerLink";
@@ -170,6 +172,7 @@ export function WindowsTrashApp({ nodes, lang, onRestore, onDeleteForever, onEmp
     ? (fr ? "1 élément" : "1 item")
     : fr ? `${count} élément${count > 1 ? "s" : ""}` : `${count} items`;
   const isEmpty = count === 0 && rows.length === 0;
+  const emptyPresent = usePanelPresence(isEmpty, 180);
 
   return (
     <div
@@ -181,19 +184,20 @@ export function WindowsTrashApp({ nodes, lang, onRestore, onDeleteForever, onEmp
       onDrop={onDrop}
     >
       <header className="wd-tr-top">
-        <span className="wd-tr-count" role="status">{countLabel}</span>
+        <span className="wd-tr-count" role="status"><LiquidValue text={countLabel} numericOnly /></span>
         <button type="button" className="wd-tr-empty-btn" disabled={count === 0} onClick={() => leave(items, onEmpty)}>
           <Trash2 size={13} strokeWidth={1.9} aria-hidden="true" />
           <span>{fr ? "Vider la corbeille" : "Empty Recycle Bin"}</span>
         </button>
       </header>
 
-      {isEmpty ? (
-        <div className="wd-tr-empty">
+      {emptyPresent && (
+        <div className="wd-tr-empty" data-closing={!isEmpty ? "true" : undefined} aria-hidden={!isEmpty || undefined}>
           <span className="wd-tr-halo" aria-hidden="true"><Trash2 size={27} strokeWidth={1.55} /></span>
           <h3>{fr ? "La corbeille est vide" : "Recycle Bin is empty"}</h3>
         </div>
-      ) : (
+      )}
+      {!isEmpty && (
         <ul className="wd-tr-list" aria-label={fr ? "Éléments dans la corbeille" : "Items in the Recycle Bin"}>
           {rows.map(({ node, ghost }, index) => {
             const Icon = glyphFor(node);

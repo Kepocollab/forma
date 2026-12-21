@@ -82,7 +82,7 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
   const show503020 = slices.length === 3;
   const preset503020Mounted = usePanelPresence(show503020, 190);
   const exitCls = "transition-[opacity,transform] duration-[180ms] ease-[var(--ease-tactile)] motion-reduce:transition-none";
-  const pillHit = "group forma-press forma-focus-glow relative z-10 inline-flex min-h-[28px] min-w-[24px] [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px] cursor-pointer items-center justify-center rounded-full outline-none";
+  const pillHit = "group forma-press forma-focus-glow relative z-10 inline-flex min-h-[28px] min-w-[24px] max-[639px]:min-h-[44px] max-[639px]:min-w-[44px] [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px] cursor-pointer items-center justify-center rounded-full outline-none";
 
   return (
     <>
@@ -200,7 +200,7 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
                     aria-valuemin={lo} aria-valuemax={hi} aria-valuenow={Math.round(leftPct)}
                     aria-valuetext={`${left.label} ${Math.round(leftPct)}%, ${right.label} ${Math.round(rightPct)}%`}
                     tabIndex={0}
-                    className={`group forma-focus-glow pointer-events-auto absolute left-0 top-1/2 flex h-7 w-6 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-full outline-none ${isDragging ? "z-20" : "z-10"}`}
+                    className={`group forma-focus-glow pointer-events-auto absolute left-0 top-1/2 flex h-7 w-6 max-[639px]:h-11 max-[639px]:w-11 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-full outline-none ${isDragging ? "z-20" : "z-10"}`}
                     onPointerDown={(event) => {
                       if (readOnly || event.button !== 0 || (event.pointerType === "touch" && !event.isPrimary)) return;
                       const measured = barRef.current ? Math.max(1, barRef.current.getBoundingClientRect().width - 4) : barWidthRef.current;

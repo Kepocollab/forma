@@ -104,12 +104,12 @@ const BudgetSliceRow = memo(function BudgetSliceRow({
                 if (event.key === "Enter") { event.preventDefault(); restoreFocusRef.current = true; commitEdit(); }
                 else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelRef.current = true; restoreFocusRef.current = true; setEditing(false); }
               }}
-              className="forma-field-flat min-h-[28px] [@media(pointer:coarse)]:min-h-[44px] w-[4.25rem] shrink-0 rounded-[8px] border border-[color:var(--control-edge)] bg-[var(--surface)] px-1.5 py-0.5 text-right text-[13px] max-sm:text-[16px] font-semibold leading-5 tabular-nums text-[var(--fg)] outline-none" />
+              className="forma-field-flat min-h-[28px] max-[639px]:min-h-[44px] [@media(pointer:coarse)]:min-h-[44px] w-[4.25rem] shrink-0 rounded-[8px] border border-[color:var(--control-edge)] bg-[var(--surface)] px-1.5 py-0.5 text-right text-[13px] max-sm:text-[16px] font-semibold leading-5 tabular-nums text-[var(--fg)] outline-none" />
           ) : (
             <button ref={triggerRef} type="button" disabled={readOnly} onClick={beginEdit}
               title={readOnly ? undefined : (fr ? "Cliquer pour saisir un pourcentage exact" : "Click to type exact percentage")}
               aria-label={editLabel}
-              className="group forma-press forma-focus-glow inline-flex min-h-[28px] min-w-[44px] [@media(pointer:coarse)]:min-h-[44px] shrink-0 cursor-text items-center justify-end rounded-[10px] py-0.5 [@media(pointer:coarse)]:py-1.5 pl-1 outline-none disabled:cursor-default">
+              className="group forma-press forma-focus-glow inline-flex min-h-[28px] min-w-[44px] max-[639px]:min-h-[44px] [@media(pointer:coarse)]:min-h-[44px] shrink-0 cursor-text items-center justify-end rounded-[10px] py-0.5 [@media(pointer:coarse)]:py-1.5 pl-1 outline-none disabled:cursor-default">
               <span className="inline-flex items-center justify-end rounded-[8px] border border-[color:var(--line)] bg-[var(--surface-alt)] px-2 py-0.5 text-right text-[13px] font-semibold leading-4 tabular-nums text-[var(--fg)] transition-colors duration-150 motion-reduce:transition-none [@media(hover:hover)]:group-hover:border-[color:var(--line-strong)] [@media(hover:hover)]:group-hover:bg-[var(--surface-hover)] [@media(hover:hover)]:group-disabled:group-hover:border-[color:var(--line)] [@media(hover:hover)]:group-disabled:group-hover:bg-[var(--surface-alt)]">
                 <LiquidValue text={pctText} active={liquidActive} />
               </span>

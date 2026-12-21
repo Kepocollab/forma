@@ -51,7 +51,7 @@
 /* ---- Streaming Luminous Hairline (GPU transform) & Block Crystallization ---- */
 .lasso-surface[data-streaming="true"]::after {
   content: ""; position: absolute; left: 0; top: 0; z-index: 3;
-  width: 44%; height: 2.5px; pointer-events: none;
+  width: 44%; height: 2px; pointer-events: none;
   background: linear-gradient(
     90deg,
     transparent,
@@ -134,6 +134,12 @@
 /* ---- Surface Body Container-Aware KPI, Compact Niveau 0/1 Chrome & Title Dedupe ---- */
 .lasso-surface-body { container-type: inline-size; }
 .lasso-surface-body [data-metric-figure][data-numeric="true"] { white-space: nowrap; }
+@container (max-width: 360px) {
+  .lasso-surface-head { padding: 11px 10px 10px 12px; gap: 6px; }
+  .lasso-surface-heading { gap: 6px; }
+  .lasso-surface-badge { display: none; }
+  .lasso-surface-body { padding: 10px 12px 12px; }
+}
 .lasso-surface[data-compact-chrome="true"] .lasso-surface-head {
   padding: 6px 10px 4px 12px;
   border-bottom: 0;
@@ -187,9 +193,13 @@
   width: 1px; height: 14px; flex: none; margin: 0 2px;
   background: var(--line-strong); pointer-events: none;
 }
-.lasso-icon-btn.lasso-save-btn[data-copied="true"],
-.lasso-icon-btn.lasso-save-btn[data-copied="true"]:hover {
+.lasso-icon-btn.lasso-save-btn[data-copied="true"] {
   background: var(--positive-soft); color: var(--positive);
+}
+@media (hover: hover) {
+  .lasso-icon-btn.lasso-save-btn[data-copied="true"]:hover {
+    background: var(--positive-soft); color: var(--positive);
+  }
 }
 .lasso-refine-col {
   display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0;
@@ -213,7 +223,8 @@
 @media (hover: hover) {
   .lasso-refine-chip:hover { background: var(--surface-hover); color: var(--fg); border-color: var(--control-edge); }
 }
-@media (pointer: coarse) {
+.lasso-refine-chip:active:not(:disabled) { transform: scale(0.95); }
+@media (pointer: coarse), (max-width: 639px) {
   .lasso-refine-chip { min-height: 44px; padding: 0 14px; }
 }
 
@@ -227,6 +238,7 @@
   .lasso-refine-chip {
     animation: none !important; transition: none !important;
   }
+  .lasso-refine-chip:active:not(:disabled) { transform: none !important; }
   .lasso-surface[data-streaming="true"]::after { opacity: 0; }
   .lasso-stream-weave > *::after { opacity: 0; }
 }

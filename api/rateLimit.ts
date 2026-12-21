@@ -18,12 +18,14 @@ interface HeaderLike {
 
 const buckets = new Map<string, number[]>();
 
-/** First `x-forwarded-for` hop, else `x-real-ip`, else `"unknown"`. */
+/** Trusted edge headers (`x-vercel-forwarded-for`, `x-real-ip`), else last `x-forwarded-for` hop, else `"unknown"`. */
 export function extractClientIp(headers: HeaderLike): string {
-  const firstHop = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  if (firstHop) return firstHop;
+  const vercelIp = headers.get("x-vercel-forwarded-for")?.split(",").map((part) => part.trim()).filter(Boolean).at(-1);
+  if (vercelIp) return vercelIp;
   const realIp = headers.get("x-real-ip")?.trim();
-  return realIp && realIp.length > 0 ? realIp : "unknown";
+  if (realIp) return realIp;
+  const lastHop = headers.get("x-forwarded-for")?.split(",").map((part) => part.trim()).filter(Boolean).at(-1);
+  return lastHop && lastHop.length > 0 ? lastHop : "unknown";
 }
 
 function pruneStaleBuckets(now: number): void {

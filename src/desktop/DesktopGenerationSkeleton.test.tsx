@@ -16,6 +16,8 @@ describe("DesktopGenerationSkeleton", () => {
       />,
     );
     expect(routing).toContain('data-testid="desktop-generation-skeleton"');
+    expect(routing).toContain('data-native-hit=""');
+    expect(routing).not.toContain("inert");
     expect(routing).toContain("Split a $78.10 dinner between 4 friends");
     expect(routing).toContain(GENERATION_STEPS.en[0]);
     expect(routing).toContain('data-testid="desktop-generation-cancel"');

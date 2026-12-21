@@ -20,7 +20,7 @@ export class FxParticles {
 
   private add(p: Partial<Particle> & Pick<Particle, "kind" | "x" | "y">): void {
     this.list.push({
-      vx: 0, vy: 0, ax: 0, ay: 0, damp: 1, life: 0, max: 400, size: 2, alpha: 1, color: "#000",
+      vx: 0, vy: 0, ax: 0, ay: 0, damp: 1, life: 0, max: 400, size: 2, alpha: 1, color: "#181613",
       tx: 0, ty: 0, dx: 0, dy: 0, len: 0, rot: 0, spin: 0, sway: 0, ...p,
     });
   }

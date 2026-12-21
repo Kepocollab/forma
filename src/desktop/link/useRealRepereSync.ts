@@ -222,7 +222,7 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
         setVisible(card, true);
       }
       const visSig = `${visPins}:${dk ? 1 : 0}:${card && place ? 1 : 0}`;
-      const geoSig = `${visSig}:${dk ? `${Math.round(dkAt.x / 2)},${Math.round(dkAt.y / 2)}` : "x"}:${card && place ? `${Math.round(at.x / 2)},${Math.round(at.y / 2)}` : "x"}`;
+      const geoSig = `${visSig}:${dk ? `${Math.round(dkAt.x / 2)},${Math.round(dkAt.y / 2)}` : "x"}:${card && place ? `${Math.round(at.x / 2)},${Math.round(at.y / 2)},${Math.round(cardH / 4)}` : "x"}`;
       const visChanged = visSig !== lastVisSig, settledMoved = !settling && geoSig !== lastGeoSig;
       lastVisSig = visSig; if (!settling) lastGeoSig = geoSig;
       if (visChanged || settledMoved || (wasSettling && !settling) || (settling && now - dirtyMoveAt >= HIT_DIRTY_MOVE_MS)) { dirtyMoveAt = now; emitHitDirty(); }

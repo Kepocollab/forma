@@ -29,13 +29,27 @@ export class PhenixStage {
   private raf = 0;
   private last = 0;
   private warmHeat = 0;
+  private warmShown = false;
+  private warmPos: Point | null = null;
+  private readonly warmEl: HTMLElement;
+  private readonly eyesEl: SVGGElement;
+  private readonly shiroEyesEl: SVGGElement;
+  private readonly shiroTongueEl: SVGElement;
+  private readonly shiroEarLEl: SVGElement;
+  private readonly shiroEarREl: SVGElement;
   private readonly dpr = Math.min(2, devicePixelRatio || 1);
 
   constructor(readonly root: HTMLElement, readonly colors: TraitColors, readonly boxSize: number) {
     this.av = this.q<SVGSVGElement>("av");
+    this.warmEl = this.q<HTMLElement>("warm");
+    this.eyesEl = this.q<SVGGElement>("eyes");
+    this.shiroEyesEl = this.q<SVGGElement>("s-eyes");
+    this.shiroTongueEl = this.q<SVGElement>("s-tongue");
+    this.shiroEarLEl = this.q<SVGElement>("s-ear-l");
+    this.shiroEarREl = this.q<SVGElement>("s-ear-r");
     this.k = clamp(boxSize / 400, 0.5, 1);
     this.fx = new PhenixParticles(this.q<HTMLCanvasElement>("fx"), this.dpr, this.k, 0);
-    this.pen = new PhenixPen(this.q<SVGGElement>("hand"), this.clock, this.fx, clamp((boxSize / 400) * 1.5, 0.95, 1.5), isDarkPage);
+    this.pen = new PhenixPen(this.q<SVGGElement>("hand"), this.clock, this.fx, clamp((boxSize / 400) * 1.5, 0.95, 1.5));
   }
 
   q<E extends Element>(name: string): E { return must<E>(this.root, name); }
@@ -96,9 +110,18 @@ export class PhenixStage {
       this.emitBurn(dt);
     }
     this.warmHeat = this.burn.active ? this.burn.heat : Math.max(0, this.warmHeat - dt * 1.5);
-    const warm = this.q<HTMLElement>("warm"), c = this.avPt(50, 40);
-    warm.style.translate = `${c.x.toFixed(1)}px ${c.y.toFixed(1)}px`;
-    warm.style.opacity = (this.warmHeat * (0.8 + 0.2 * noiseAt(t * 0.9, 0.3))).toFixed(3);
+    if (this.warmHeat > 0.002) {
+      if (!this.warmPos) {
+        const c = this.avPt(50, 40);
+        this.warmPos = c;
+        this.warmEl.style.translate = `${c.x.toFixed(1)}px ${c.y.toFixed(1)}px`;
+      }
+      this.warmShown = true;
+      this.warmEl.style.opacity = (this.warmHeat * (0.8 + 0.2 * noiseAt(t * 0.9, 0.3))).toFixed(3);
+    } else if (this.warmShown) {
+      this.warmShown = false;
+      this.warmEl.style.opacity = "0";
+    }
     this.fx.update(dt, t);
     this.fx.draw(dark, t);
     this.pen.apply();
@@ -111,15 +134,15 @@ export class PhenixStage {
     if (t > l.next) { l.blink = 0; l.next = t + 2.6 + Math.random() * 2.4; }
     l.blink = Math.min(1, l.blink + dt * 9);
     const lid = l.blink < 1 ? Math.max(0.1, Math.abs(l.blink * 2 - 1)) : 1;
-    this.q<SVGGElement>("eyes").setAttribute("transform", `translate(${l.x} ${l.y}) translate(0 45) scale(1 ${lid.toFixed(3)}) translate(0 -45)`);
+    this.eyesEl.setAttribute("transform", `translate(${l.x} ${l.y}) translate(0 45) scale(1 ${lid.toFixed(3)}) translate(0 -45)`);
     if (!s.live) return;
     if (t > s.next) { s.blink = 0; s.next = t + 2 + Math.random() * 3; }
     s.blink = Math.min(1, s.blink + dt * 8);
     const b = s.blink < 1 ? Math.max(0.1, Math.abs(s.blink * 2 - 1)) : 1;
-    this.q<SVGGElement>("s-eyes").setAttribute("transform", `translate(0 -3) scale(1 ${b.toFixed(3)}) translate(0 3)`);
-    this.q<SVGElement>("s-tongue").setAttribute("transform", `rotate(${(Math.sin(t * 9) * 9).toFixed(2)} 0 16.6)`);
-    this.q<SVGElement>("s-ear-l").setAttribute("transform", `rotate(${(Math.sin(t * 2.2) * 3).toFixed(2)} -23 -15)`);
-    this.q<SVGElement>("s-ear-r").setAttribute("transform", `rotate(${(-Math.sin(t * 2.2 + 0.6) * 3).toFixed(2)} 23 -15)`);
+    this.shiroEyesEl.setAttribute("transform", `translate(0 -3) scale(1 ${b.toFixed(3)}) translate(0 3)`);
+    this.shiroTongueEl.setAttribute("transform", `rotate(${(Math.sin(t * 9) * 9).toFixed(2)} 0 16.6)`);
+    this.shiroEarLEl.setAttribute("transform", `rotate(${(Math.sin(t * 2.2) * 3).toFixed(2)} -23 -15)`);
+    this.shiroEarREl.setAttribute("transform", `rotate(${(-Math.sin(t * 2.2 + 0.6) * 3).toFixed(2)} 23 -15)`);
   }
 
   destroy(): void {

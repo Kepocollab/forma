@@ -1,8 +1,8 @@
 /* Debloated squarified treemap pane with breadcrumbs, GPU WAAPI FLIP & macOS TCC notice card. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { usePanelPresence } from "@/components/studio/Popup";
 import type { DiskNode } from "@/engine/systemBridgeClient";
 import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
-import { prefersReduced } from "../cadre/outilKit";
 import { BrandAppLogo, LockIcon } from "./brandLogos";
 import { captureTileBoxes, formatDiskGb, playTileFlip, squarifyNodes } from "./diskMapLayout";
 
@@ -25,20 +25,13 @@ export function DiskTreemapPane({
 }: Props) {
   const [hovered, setHovered] = useState<DiskNode | null>(null);
   const [tccDismissed, setTccDismissed] = useState(false);
-  const [tccClosing, setTccClosing] = useState(false);
   const [mapBox, setMapBox] = useState({ w: 344, h: 244 });
   const mapRef = useRef<HTMLDivElement | null>(null);
   const prevTilesRef = useRef<Map<string, DOMRect>>(new Map());
   const mountedRef = useRef(false);
-  const tccTimerRef = useRef<number>(0);
   const showTcc = mode === "native" && tccLocked;
-
-  useEffect(() => () => {
-    if (tccTimerRef.current) {
-      window.clearTimeout(tccTimerRef.current);
-      tccTimerRef.current = 0;
-    }
-  }, []);
+  const tccOpen = showTcc && !tccDismissed;
+  const tccPresent = usePanelPresence(tccOpen, 200);
 
   captureRef.current = () => {
     prevTilesRef.current = captureTileBoxes(mapRef.current);
@@ -79,16 +72,7 @@ export function DiskTreemapPane({
     onNavigate(next);
   };
 
-  const dismissTcc = () => {
-    if (prefersReduced()) { setTccDismissed(true); return; }
-    if (tccTimerRef.current) window.clearTimeout(tccTimerRef.current);
-    setTccClosing(true);
-    tccTimerRef.current = window.setTimeout(() => {
-      tccTimerRef.current = 0;
-      setTccDismissed(true);
-      setTccClosing(false);
-    }, 200);
-  };
+  const dismissTcc = () => setTccDismissed(true);
 
   return (
     <section className="dsk-map-col" aria-label={fr ? "Carte de stockage" : "Storage treemap"}>
@@ -132,15 +116,11 @@ export function DiskTreemapPane({
               title={`${t.node.name} · ${formatDiskGb(t.node.gb, fr)}${purgeable ? (fr ? " · Cliquer pour purger" : " · Click to purge") : ""}`}
               style={{ left: `${t.x.toFixed(1)}px`, top: `${t.y.toFixed(1)}px`, width: `${t.w.toFixed(1)}px`, height: `${t.h.toFixed(1)}px` }}
               onPointerEnter={() => setHovered(t.node)} onPointerLeave={() => setHovered((cur) => (cur?.id === t.node.id ? null : cur))}
-              onFocus={() => setHovered(t.node)}
+              onFocus={() => setHovered(t.node)} onBlur={() => setHovered((cur) => (cur?.id === t.node.id ? null : cur))}
               onClick={(e) => {
                 if (drillable) navigate([...activePathIds, t.node.id]);
                 else if (purgeable && t.node.purgeId) onPurgeId(t.node.purgeId, e.currentTarget);
-                else if (showTcc && t.node.locked) {
-                  if (tccTimerRef.current) { window.clearTimeout(tccTimerRef.current); tccTimerRef.current = 0; }
-                  setTccClosing(false);
-                  setTccDismissed(false);
-                }
+                else if (showTcc && t.node.locked) setTccDismissed(false);
               }}>
               {tiny ? (
                 <span className="dsk-tile-gb">{formatDiskGb(t.node.gb, fr)}</span>
@@ -171,8 +151,8 @@ export function DiskTreemapPane({
         })}
       </div>
 
-      {showTcc && !tccDismissed ? (
-        <div className="dsk-tcc" data-closing={tccClosing ? "true" : undefined} role="status">
+      {tccPresent ? (
+        <div className="dsk-tcc" data-closing={!tccOpen ? "true" : undefined} role="status">
           <span className="dsk-tcc-text">
             {fr ? "Accès complet au disque requis pour Mail et Messages (macOS)." : "Full Disk Access needed for Mail & Messages (macOS)."}
           </span>

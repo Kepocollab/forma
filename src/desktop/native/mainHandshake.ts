@@ -72,6 +72,8 @@ function nextMainPaint(timeoutMs = 140): Promise<void> {
   });
 }
 
+export const THEME_SYNC_EVENT = "forma:theme-sync";
+
 /** Applies the overlay theme (or the shared saved theme) to the main document before its paint. */
 export function applyMainTheme(theme: unknown): "light" | "dark" | null {
   if (typeof document === "undefined") return null;
@@ -88,10 +90,15 @@ export function applyMainTheme(theme: unknown): "light" | "dark" | null {
   const root = document.documentElement;
   root.dataset.theme = next;
   root.classList.toggle("dark", next === "dark");
-  try {
-    window.localStorage.setItem("forma-theme", next);
-  } catch {
-    /* Storage unavailable: DOM theme still updated. */
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem("forma-theme", next);
+    } catch {
+      /* Storage unavailable: DOM theme still updated. */
+    }
+    if (typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(new CustomEvent(THEME_SYNC_EVENT, { detail: { theme: next } }));
+    }
   }
   return next;
 }
@@ -165,7 +172,14 @@ export function installMainResumeHandshake(): () => void {
     if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(() => window.requestAnimationFrame(ack));
     else ack();
   };
-  const onVisibility = () => { if (typeof document !== "undefined" && !document.hidden) { clearMainCoverHandoff(); syncSavedCreationsFromStorage(); } };
+  const onVisibility = () => {
+    if (typeof document !== "undefined" && !document.hidden) {
+      clearMainCoverHandoff();
+      syncSavedCreationsFromStorage();
+      applyMainTheme(null);
+      applyMainLang(null);
+    }
+  };
   window.addEventListener("forma-resume", listener);
   window.addEventListener("forma-prep-cover", onPrepCover);
   const docEvents = typeof document !== "undefined" && typeof document.addEventListener === "function";

@@ -209,7 +209,7 @@ export function GoogleWorkspaceMenu({ onBeforeOpen, onOpenCalendar, onLaunchDemo
                     </button>
                     <button type="button" data-testid="google-signin-btn" disabled={busy} onClick={() => void launchAuth(ALL_GOOGLE_SERVICES)}
                       className={`${configured ? "gw-primary-btn" : "gw-secondary-btn"} forma-press forma-focus-glow`}>
-                      {busy ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <GoogleGIcon />}
+                      {busy ? <Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <GoogleGIcon />}
                       <span>{busy ? (fr ? "Connexion…" : "Connecting…") : (fr ? "Se connecter avec Google" : "Sign in with Google")}</span>
                     </button>
                     <div className="gw-sub-drawer" data-open={showSetup ? "true" : "false"} data-testid="google-setup-drawer" aria-hidden={!showSetup} inert={!showSetup ? true : undefined}>

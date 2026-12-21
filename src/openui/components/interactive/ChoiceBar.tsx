@@ -87,7 +87,7 @@ export const ChoiceBar = defineComponent({
                 tabIndex={active || (!options.includes(current) && option === options[0]) ? 0 : -1}
                 aria-checked={active}
                 onClick={() => field.setValue(option)}
-                className={`forma-press forma-focus-glow relative z-10 min-h-9 flex-auto cursor-pointer whitespace-nowrap rounded-[12px] px-3 py-1.5 text-[12px] font-medium leading-4 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11 ${
+                className={`forma-press forma-focus-glow relative z-10 min-h-9 max-[639px]:min-h-11 flex-auto cursor-pointer whitespace-nowrap rounded-[12px] px-3 py-1.5 text-[12px] font-medium leading-4 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11 ${
                   active
                     ? lens.lensStyle
                       ? "text-[var(--fg)]"

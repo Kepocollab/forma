@@ -32,13 +32,15 @@ function popSpiralLoop(refs: TearRefs, idx: number): void {
   const dx = 8 + Math.random() * 14;
   const dy = 6 + Math.random() * 14;
   if (typeof fleck.animate === "function") {
-    fleck.animate(
+    const anim = fleck.animate(
       [
         { transform: "translate3d(0, 0, 0) rotate(0deg) scale(1)", opacity: 0.9 },
         { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) rotate(${(Math.random() * 70 - 35).toFixed(0)}deg) scale(0.45)`, opacity: 0 },
       ],
       { duration: 300, easing: "cubic-bezier(.22, 1, .36, 1)", fill: "forwards" },
-    ).onfinish = () => fleck.remove();
+    );
+    const drop = () => fleck.remove();
+    anim.onfinish = drop; anim.oncancel = drop;
   } else {
     fleck.remove();
   }
@@ -134,7 +136,9 @@ export function spawnLooseNotebookSheet(title: string, previewLines: string[], c
       return;
     }
     if (!reduced && typeof sheet.animate === "function") {
-      sheet.animate([{ opacity: 1, transform: sheet.style.transform }, { opacity: 0, transform: `${sheet.style.transform} scale(0.92)` }], { duration: 180, easing: "ease-out" }).onfinish = () => sheet.remove();
+      const anim = sheet.animate([{ opacity: 1, transform: sheet.style.transform }, { opacity: 0, transform: `${sheet.style.transform} scale(0.92)` }], { duration: 180, easing: "ease-out" });
+      const drop = () => sheet.remove();
+      anim.onfinish = drop; anim.oncancel = drop;
     } else sheet.remove();
   });
 

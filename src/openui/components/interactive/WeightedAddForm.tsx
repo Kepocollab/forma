@@ -186,7 +186,7 @@ export function WeightedAddForm() {
                 <button
                   type="button"
                   onClick={close}
-                  className="forma-press forma-focus-glow min-h-11 min-w-11 cursor-pointer rounded-lg px-3 py-2 text-sm font-medium leading-snug text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                  className="forma-press forma-focus-glow min-h-11 min-w-11 cursor-pointer rounded-lg px-3 py-2 text-sm font-medium leading-snug text-[var(--fg-muted)] [@media(hover:hover)]:hover:text-[var(--fg)]"
                 >
                   {fr ? "Annuler" : "Cancel"}
                 </button>

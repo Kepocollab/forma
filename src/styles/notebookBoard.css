@@ -161,7 +161,7 @@
   .nb-board-paper .notebook-footer { height: auto; min-height: 52px; padding: 4px 10px 4px 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nb-tear-curl, .nb-board-wrap, .nb-board-wrap.is-closing { transition: none; }
-  .nb-board-wrap.is-reduced-fade { animation: none; }
+  .nb-tear-curl, .nb-board-wrap, .nb-board-wrap.is-closing { transition: none !important; }
+  .nb-board-wrap.is-reduced-fade { animation: none !important; }
   .nb-board-wrap.is-closing { transform: none !important; opacity: 0 !important; }
 }

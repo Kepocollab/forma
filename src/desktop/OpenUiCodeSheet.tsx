@@ -211,7 +211,7 @@ export function OpenUiCodeSheet({ open, code, streaming, state, lang, onClose, o
           </button>
           <button
             type="button"
-            className="oui-sheet-btn"
+            className="oui-sheet-btn forma-close-x"
             data-testid="openui-code-close"
             onClick={onClose}
             aria-label={fr ? "Fermer" : "Close"}

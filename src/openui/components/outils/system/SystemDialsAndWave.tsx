@@ -155,7 +155,13 @@ export function SystemDialsAndWave({
     <>
       <div className="sys-dials forma-roving-host" data-sk="1" role="tablist" aria-label={fr ? "Métriques" : "Metrics"}
         ref={dialRoving.containerRef} onPointerMove={dialRoving.onPointerMove} onPointerLeave={dialRoving.onPointerLeave}
-        onFocusCapture={dialRoving.onFocusCapture} onBlurCapture={dialRoving.onBlurCapture}>
+        onFocusCapture={dialRoving.onFocusCapture} onBlurCapture={dialRoving.onBlurCapture}
+        onKeyDown={(e) => {
+          const order: readonly SystemMetric[] = ["ram", "cpu", "gpu"];
+          const cur = order.indexOf(metric);
+          const next = e.key === "ArrowRight" ? order[(cur + 1) % 3] : e.key === "ArrowLeft" ? order[(cur + 2) % 3] : e.key === "Home" ? order[0] : e.key === "End" ? order[2] : null;
+          if (next) { e.preventDefault(); stopScrub(); onSelectMetric(next); }
+        }}>
         <RovingPill style={dialRoving.pillStyle} />
         {dials.map((d) => {
           const initOffset = DIAL_ARC * (1 - clamp(initDialsRef.current[d.key], 0, 100) / 100);

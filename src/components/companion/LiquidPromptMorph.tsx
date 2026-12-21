@@ -115,20 +115,29 @@ export function LiquidPromptMorph({
   useEffect(() => {
     const calm = reducedMotion();
     if (open) {
+      if (calm) {
+        setPhase("open");
+        inputRef.current?.focus({ preventScroll: true });
+        return;
+      }
       setPhase((prev) => (prev === "open" ? "open" : "opening"));
       const focusTimer = window.setTimeout(
         () => inputRef.current?.focus({ preventScroll: true }),
-        calm ? 0 : FOCUS_DELAY_MS,
+        FOCUS_DELAY_MS,
       );
-      const settleTimer = window.setTimeout(() => setPhase("open"), calm ? 0 : OPEN_MS);
+      const settleTimer = window.setTimeout(() => setPhase("open"), OPEN_MS);
       return () => {
         window.clearTimeout(focusTimer);
         window.clearTimeout(settleTimer);
       };
     }
-    setPhase((prev) => (prev === "closed" ? "closed" : "closing"));
     inputRef.current?.blur();
-    const closeTimer = window.setTimeout(() => setPhase("closed"), calm ? 0 : CLOSE_MS);
+    if (calm) {
+      setPhase("closed");
+      return;
+    }
+    setPhase((prev) => (prev === "closed" ? "closed" : "closing"));
+    const closeTimer = window.setTimeout(() => setPhase("closed"), CLOSE_MS);
     return () => window.clearTimeout(closeTimer);
   }, [open, inputRef]);
 
@@ -221,6 +230,7 @@ export function LiquidPromptMorph({
               <button
                 type="submit" data-testid="forma-home-send-orb" className="forma-lq-send"
                 data-has-text={canSend ? "true" : "false"} disabled={sending}
+                aria-busy={isStreaming || undefined}
                 aria-label={fr ? "Envoyer l’invite" : "Send prompt"}
               >
                 <ArrowUp size={16} strokeWidth={2.2} aria-hidden="true" />

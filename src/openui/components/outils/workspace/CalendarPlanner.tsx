@@ -61,9 +61,9 @@ export const CalendarPlanner = defineComponent({
     useEffect(() => {
       if (!liveOn) { setLiveEvents([]); return; }
       let alive = true; const ac = new AbortController();
-      void fetchGoogleCalendar(activeDayIso, ac.signal).then((res) => {
-        if (alive && !ac.signal.aborted) setLiveEvents(res ? mapLiveCalEvents(res.events, activeDayIso, props.lang) : []);
-      });
+      void fetchGoogleCalendar(activeDayIso, ac.signal)
+        .then((res) => { if (alive && !ac.signal.aborted) setLiveEvents(res ? mapLiveCalEvents(res.events, activeDayIso, props.lang) : []); })
+        .catch(() => { if (alive && !ac.signal.aborted) setLiveEvents([]); });
       return () => { alive = false; ac.abort(); };
     }, [liveOn, activeDayIso, props.lang, liveTick]);
 
@@ -179,7 +179,8 @@ export const CalendarPlanner = defineComponent({
         if (timeEl) timeEl.textContent = `${fmtHm(snapped)} – ${fmtHm(snapped + ev.dur)}`;
         emitOutilToast(fr ? `${ev.title} déplacé à ${fmtHm(snapped)}` : `${ev.title} moved to ${fmtHm(snapped)}`);
         commitEvent(ev.id, { start: snapped });
-        window.setTimeout(() => { if (node.isConnected) node.style.transition = ""; }, 240);
+        const t = window.setTimeout(() => { removeTimersRef.current = removeTimersRef.current.filter((id) => id !== t); if (node.isConnected) node.style.transition = ""; }, 240);
+        removeTimersRef.current.push(t);
       });
     };
     const startResize = (e: ReactPointerEvent<HTMLDivElement>, ev: CalEvent) => {

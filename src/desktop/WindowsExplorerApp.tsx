@@ -1,18 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as RDragEvent, type JSX, type KeyboardEvent as RKeyboardEvent } from "react";
-import { ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, ClipboardPaste, Copy, Download, Eye, FileText, Folder, HardDrive, Home, Image, LayoutGrid, Link2, List, Monitor, PencilLine, Plus, Search, Trash2, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as RDragEvent, type JSX, type KeyboardEvent as RKeyboardEvent } from "react";
+import { ArrowLeft, ArrowRight, ArrowUp, Check, ChevronDown, ChevronRight, ClipboardPaste, Copy, Download, Eye, FileText, Folder, HardDrive, Home, Image, LayoutGrid, Link2, List, Monitor, PencilLine, Plus, Search, Trash2, X } from "lucide-react";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { useTravelLens } from "@/hooks/useTravelLens";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import { fileTypeLabel, getBreadcrumbs, getFolderChildren, getNodeById } from "./explorerFs";
 import type { DesktopFileNode } from "./desktopTypes";
 import { DESKTOP_FILE_MIME } from "./desktopTools";
 import { ExplorerCardThumb } from "./ExplorerCardThumb";
 import { ExplorerPreviewPane } from "./ExplorerPreviewPane";
+import { ExplorerTabStrip } from "./ExplorerTabStrip";
 import { buildExplorerLinkSummary, isPrivateFileName } from "./explorerLink";
 import { useLinkProvider } from "./link/linkProviders";
 import { useExplorerController, type ExplorerController, type ExplorerTab } from "./useExplorerController";
 import "@/styles/windowsExplorer.css";
 
-export { useExplorerController, type ExplorerController, type ExplorerTab };
+export { ExplorerTabStrip, useExplorerController, type ExplorerController, type ExplorerTab };
 
 type NavEntry = { id: string; icon: typeof Home } | { id: string; icon: null };
 const NAV: NavEntry[] = [{ id: "home", icon: Home }, { id: "desktop", icon: Monitor }, { id: "downloads", icon: Download }, { id: "documents", icon: FileText }, { id: "pictures", icon: Image }, { id: "sep", icon: null }, { id: "thispc", icon: HardDrive }];
@@ -41,62 +43,11 @@ function sectionFor(nodes: DesktopFileNode[], folderId: string): string {
   return "home";
 }
 
-const TAB_EXIT_MS = 170;
 const PANE_EXIT_MS = 240;
 
 function isReducedMotion(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function"
     && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-export function ExplorerTabStrip({ controller, lang }: { controller: ExplorerController; lang: "fr" | "en" }): JSX.Element {
-  const fr = lang === "fr";
-  const stripRef = useRef<HTMLDivElement | null>(null);
-  const [closingIds, setClosingIds] = useState<readonly string[]>([]);
-  const timersRef = useRef(new Map<string, number>());
-  const closeTabRef = useRef(controller.closeTab);
-  closeTabRef.current = controller.closeTab;
-
-  useEffect(() => { stripRef.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: "nearest", inline: "end" }); }, [controller.activeTabId]);
-  useEffect(() => {
-    const timers = timersRef.current;
-    return () => { timers.forEach((timer) => window.clearTimeout(timer)); timers.clear(); };
-  }, []);
-
-  const handleCloseTab = (tabId: string) => {
-    if (closingIds.includes(tabId)) return;
-    const remaining = controller.tabs.filter((tab) => !closingIds.includes(tab.id));
-    if (remaining.length <= 1 || isReducedMotion()) {
-      const pending = [...closingIds];
-      timersRef.current.forEach((timer) => window.clearTimeout(timer));
-      timersRef.current.clear();
-      if (pending.length > 0) setClosingIds([]);
-      for (const id of pending) closeTabRef.current(id);
-      closeTabRef.current(tabId);
-      return;
-    }
-    setClosingIds((prev) => [...prev, tabId]);
-    const timer = window.setTimeout(() => {
-      timersRef.current.delete(tabId);
-      setClosingIds((prev) => prev.filter((id) => id !== tabId));
-      closeTabRef.current(tabId);
-    }, TAB_EXIT_MS);
-    timersRef.current.set(tabId, timer);
-  };
-
-  return <div className="wd-ex-tabs" ref={stripRef} role="tablist" aria-label={fr ? "Onglets de l'Explorateur" : "Explorer tabs"}>
-    {controller.tabs.map((tab) => {
-      const name = getNodeById(controller.nodes, tab.folderId)?.name ?? (fr ? "Accueil" : "Home");
-      const active = tab.id === controller.activeTabId;
-      const closing = closingIds.includes(tab.id);
-      return <div className="wd-ex-tab" key={tab.id} data-active={active} data-closing={closing ? "true" : "false"} aria-hidden={closing || undefined} inert={closing || undefined}>
-        <button type="button" className="wd-ex-tab-main" role="tab" aria-selected={active} title={name} onPointerDown={(event) => event.stopPropagation()} onClick={() => controller.selectTab(tab.id)}><Folder size={13} className="wd-ex-tab-ico" aria-hidden="true" /><span className="wd-ex-tab-label">{name}</span></button>
-        <button type="button" className="wd-ex-tab-close" aria-label={fr ? "Fermer l'onglet" : "Close tab"} onPointerDown={(event) => event.stopPropagation()} onClick={() => handleCloseTab(tab.id)}><X size={11} /></button>
-      </div>;
-    })}
-    <button type="button" className="wd-ex-tab-new" aria-label={fr ? "Nouvel onglet" : "New tab"} onPointerDown={(event) => event.stopPropagation()} onClick={controller.newTab}><Plus size={14} /></button>
-    <span className="wd-ex-tab-gap" />
-  </div>;
 }
 
 export function WindowsExplorerApp({ controller, lang, onOpenUrl }: { controller: ExplorerController; lang: "fr" | "en"; onOpenUrl: (url: string, title?: string) => void }): JSX.Element {
@@ -112,10 +63,17 @@ export function WindowsExplorerApp({ controller, lang, onOpenUrl }: { controller
   const [menuOpen, setMenuOpen] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const [paneMounted, setPaneMounted] = useState(false);
   const [cachedPreview, setCachedPreview] = useState<DesktopFileNode | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const copyTimerRef = useRef(0);
+  const prevItemRectsRef = useRef<Map<string, DOMRect>>(new Map());
+  const prevStageScopeRef = useRef("");
+  const prevVisibleKeyRef = useRef("");
+  const itemFlipAnimsRef = useRef<Animation[]>([]);
   const deleteByIdRef = useRef(controller.deleteNodeById); deleteByIdRef.current = controller.deleteNodeById;
   const pendingDeleteRef = useRef<{ id: string; timer: number } | null>(null);
   const popRoving = useRovingHighlight('[role="menuitem"]');
@@ -142,9 +100,44 @@ export function WindowsExplorerApp({ controller, lang, onOpenUrl }: { controller
   }, [paneOpen]);
   useEffect(() => { if (!menuOpen) clearPopRoving(); }, [menuOpen, clearPopRoving]);
   useEffect(() => () => {
+    window.clearTimeout(copyTimerRef.current);
+    for (const anim of itemFlipAnimsRef.current) anim.cancel();
+    itemFlipAnimsRef.current = [];
     const pending = pendingDeleteRef.current;
     if (pending) { window.clearTimeout(pending.timer); pendingDeleteRef.current = null; deleteByIdRef.current(pending.id); }
   }, []);
+  const stageScope = `${currentFolderId}:${controller.navSeq}:${viewMode}:${previewOpen}`;
+  const visibleKey = visible.map((node) => node.id).join("|");
+  useLayoutEffect(() => {
+    const host = stageRef.current;
+    if (!host) return;
+    for (const anim of itemFlipAnimsRef.current) anim.cancel();
+    itemFlipAnimsRef.current = [];
+    const sameScope = prevStageScopeRef.current === stageScope;
+    const changed = prevVisibleKeyRef.current !== visibleKey;
+    const reduced = isReducedMotion();
+    const nextRects = new Map<string, DOMRect>();
+    for (const el of host.querySelectorAll<HTMLElement>("[data-ex-node]")) {
+      const id = el.dataset.exNode;
+      if (!id) continue;
+      const rect = el.getBoundingClientRect();
+      nextRects.set(id, rect);
+      if (!sameScope || !changed || reduced || typeof el.animate !== "function") continue;
+      const prev = prevItemRectsRef.current.get(id);
+      if (!prev) continue;
+      const dx = prev.left - rect.left;
+      const dy = prev.top - rect.top;
+      if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1) {
+        itemFlipAnimsRef.current.push(el.animate(
+          [{ transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)` }, { transform: "translate3d(0, 0, 0)" }],
+          { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+        ));
+      }
+    }
+    prevItemRectsRef.current = nextRects;
+    prevStageScopeRef.current = stageScope;
+    prevVisibleKeyRef.current = visibleKey;
+  }, [stageScope, visibleKey]);
   useEffect(() => { navRef.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: "nearest", inline: "center" }); }, [section]);
   useEffect(() => {
     if (!menuOpen) return;
@@ -178,8 +171,15 @@ export function WindowsExplorerApp({ controller, lang, onOpenUrl }: { controller
   };
   const select = (id: string) => { controller.selectNode(id); setRenamingId(null); };
   const commitRename = (id: string, value: string) => { controller.renameNode(id, value); setRenamingId(null); };
+  const handleCopy = () => {
+    controller.copySelected();
+    setCopied(true);
+    window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopied(false), 1400);
+  };
   const varStyle = (index: number) => ({ "--i": Math.min(index, 6) } as CSSProperties);
   const tileProps = (node: DesktopFileNode) => ({
+    "data-ex-node": node.id,
     "data-private": node.kind === "file" && isPrivateFileName(node.name) ? "" : undefined,
     onClick: () => select(node.id),
     onDoubleClick: () => openNode(node),
@@ -217,7 +217,7 @@ export function WindowsExplorerApp({ controller, lang, onOpenUrl }: { controller
           <button type="button" className="wd-ex-iconbtn" disabled={!controller.canUp} aria-label={fr ? "Dossier parent" : "Up"} title={fr ? "Dossier parent" : "Up"} onClick={controller.goUp}><ArrowUp size={15} /></button>
         </div>
         <div className="wd-ex-crumbs">{crumbs.map((crumb, index) => <span className="wd-ex-crumb-wrap" key={crumb.id}>{index > 0 && <ChevronRight size={11} className="wd-ex-crumb-sep" aria-hidden="true" />}<button type="button" className="wd-ex-crumb" aria-current={index === crumbs.length - 1 ? "page" : undefined} onClick={() => controller.navigateTo(crumb.id, index === crumbs.length - 1 ? "in" : "back")}>{crumb.name}</button></span>)}</div>
-        <label className="wd-ex-search"><Search size={13} aria-hidden="true" /><input value={search} onChange={(event) => controller.setSearch(event.currentTarget.value)} placeholder={fr ? "Rechercher..." : "Search..."} aria-label={fr ? "Rechercher dans ce dossier" : "Search this folder"} />{search && <button type="button" onClick={() => controller.setSearch("")} aria-label={fr ? "Effacer la recherche" : "Clear search"}><X size={11} /></button>}</label>
+        <label className="wd-ex-search"><Search size={13} aria-hidden="true" /><input className="forma-field-flat" value={search} onChange={(event) => controller.setSearch(event.currentTarget.value)} placeholder={fr ? "Rechercher..." : "Search..."} aria-label={fr ? "Rechercher dans ce dossier" : "Search this folder"} />{search && <button type="button" onClick={() => controller.setSearch("")} aria-label={fr ? "Effacer la recherche" : "Clear search"}><X size={11} aria-hidden="true" /></button>}</label>
       </div>
       <div className="wd-ex-cmd">
         <div className="wd-ex-new" ref={menuRef} onKeyDown={(event) => { if (event.key === "Escape" && menuOpen) { event.stopPropagation(); setMenuOpen(false); } }}>
@@ -230,7 +230,9 @@ export function WindowsExplorerApp({ controller, lang, onOpenUrl }: { controller
           </div>
         </div>
         <div className="wd-ex-acts">
-          <button type="button" className="wd-ex-btn wd-ex-iconact" disabled={!copyable} onClick={controller.copySelected} aria-label={fr ? "Copier" : "Copy"} title={fr ? "Copier" : "Copy"}><Copy size={14} /></button>
+          <button type="button" className="wd-ex-btn wd-ex-iconact" disabled={!copyable} data-copied={copied ? "true" : undefined} onClick={handleCopy} aria-label={copied ? (fr ? "Copié" : "Copied") : (fr ? "Copier" : "Copy")} title={copied ? (fr ? "Copié" : "Copied") : (fr ? "Copier" : "Copy")}>
+            <span className="forma-copy-icon" style={{ width: 14, height: 14 }} aria-hidden="true"><Copy size={14} className="forma-copy-glyph" /><Check size={14} strokeWidth={2.2} className="forma-check-glyph" /></span>
+          </button>
           <button type="button" className="wd-ex-btn wd-ex-iconact" disabled={!canPaste} onClick={controller.pasteHere} aria-label={fr ? "Coller" : "Paste"} title={fr ? "Coller" : "Paste"}><ClipboardPaste size={14} /></button>
           <span className="wd-ex-cmd-sep" aria-hidden="true" />
           <button type="button" className="wd-ex-btn" disabled={!removable} onClick={() => setRenamingId(selectedId)} aria-label={fr ? "Renommer" : "Rename"} title={fr ? "Renommer" : "Rename"}><PencilLine size={14} /><span>{fr ? "Renommer" : "Rename"}</span></button>
@@ -251,7 +253,7 @@ export function WindowsExplorerApp({ controller, lang, onOpenUrl }: { controller
           {NAV.map((entry) => entry.icon === null ? <span key="nav-sep" className="wd-ex-nav-sep" aria-hidden="true" /> : (() => { const Icon = entry.icon; return <button type="button" key={entry.id} className="wd-ex-nav-item" data-active={section === entry.id} aria-current={section === entry.id ? "page" : undefined} onClick={() => controller.navigateTo(entry.id, "in")}><Icon size={16} className={`wd-ex-nav-ico is-${entry.id}`} aria-hidden="true" /><span>{getNodeById(nodes, entry.id)?.name ?? entry.id}</span></button>; })())}
         </aside>
         <div className="wd-ex-main">
-          <div className="wd-ex-stage" key={`${currentFolderId}:${controller.navSeq}`} data-dir={controller.navDirection}>
+          <div ref={stageRef} className="wd-ex-stage" key={`${currentFolderId}:${controller.navSeq}`} data-dir={controller.navDirection}>
             {currentFolderId === "thispc" && !search.trim() && <DriveCard lang={lang} />}
             {previewOpen ? <div className="wd-ex-gallery">{folders.map(card)}{files.map((node, index) => card(node, folders.length + index))}</div>
               : grouped ? <>{folders.length > 0 && <><h4 className="wd-ex-group">{fr ? "Épinglé" : "Pinned"}</h4><div className="wd-ex-grid">{folders.map(tile)}</div></>}{files.length > 0 && <><h4 className="wd-ex-group">{fr ? "Récent" : "Recent"}</h4><div className="wd-ex-grid">{files.map(tile)}</div></>}</>
@@ -264,7 +266,7 @@ export function WindowsExplorerApp({ controller, lang, onOpenUrl }: { controller
           {paneRendered && shownNode && <ExplorerPreviewPane node={shownNode} lang={lang} open={paneOpen} onClose={() => setPaneShown(false)} onOpenUrl={onOpenUrl} onUpdateContent={controller.updateContent} />}
         </div>
       </div>
-      <div className="wd-ex-status"><span>{visible.length} {fr ? (visible.length > 1 ? "éléments" : "élément") : (visible.length === 1 ? "item" : "items")}</span>{selected && <span className="wd-ex-status-sel">{fr ? "1 élément sélectionné" : "1 item selected"}</span>}</div>
+      <div className="wd-ex-status"><span><LiquidValue text={`${visible.length} ${fr ? (visible.length > 1 ? "éléments" : "élément") : (visible.length === 1 ? "item" : "items")}`} numericOnly /></span>{selected && <span className="wd-ex-status-sel">{fr ? "1 élément sélectionné" : "1 item selected"}</span>}</div>
     </div></div>
   );
 }

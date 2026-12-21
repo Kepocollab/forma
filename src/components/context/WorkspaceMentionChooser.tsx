@@ -5,6 +5,7 @@ import { GridRevealRow } from "@/components/studio/GridRevealRow";
 import type { ContextLang } from "@/context/types";
 import type { WorkspaceFact } from "@/context/sources/visibleFacts";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { LiquidValue } from "@/openui/components/interactive/interactiveMotion";
 import { useRetainedValue } from "./chipTrayMotion";
 import type { MentionWorkspaceItem } from "./SourceAttachMenu";
 import { formatRelativeDate, getSourceCopy } from "./contextLabels";
@@ -186,7 +187,7 @@ function OpenMention({ motion, lang, workspaces, getFacts, onSelect, onClose, pi
         {picked && <button type="button" data-testid="workspace-facts-back" className="fc-mention-icon forma-press"
           aria-label={t.back} onClick={back}><ArrowLeft size={17} aria-hidden /></button>}
         <h2 id={headerId} tabIndex={-1} ref={heading}>{picked?.title ?? copy.workspacesTitle}</h2>
-        <button type="button" data-testid="workspace-facts-close" className="fc-mention-icon forma-press"
+        <button type="button" data-testid="workspace-facts-close" className="fc-mention-icon forma-close-x forma-press"
           aria-label={t.close} onClick={() => close()}><X size={17} aria-hidden /></button>
       </div>
       {pickup && <PickupPreview pickup={pickup} choice={acceptedProjection} />}
@@ -216,7 +217,7 @@ function OpenMention({ motion, lang, workspaces, getFacts, onSelect, onClose, pi
             data-testid="workspace-facts-join"
             aria-label={pickup ? t.insertInto + pickup.name : undefined}
             disabled={!selected.length || changedSelection || !!(pickup && (!acceptedProjection || changed)) ||
-              !workspaces.some(ws => ws.id===picked.id)} onClick={join}>{joinLabel}</button>
+              !workspaces.some(ws => ws.id===picked.id)} onClick={join}><LiquidValue text={joinLabel} /></button>
         </div>
       </section> : <div ref={setRowBodyRef} style={SCROLL} className="fc-mention-body forma-roving-host" role="listbox" aria-label={copy.workspacesTitle} onKeyDown={browse}
         onPointerMove={rowRoving.onPointerMove} onPointerLeave={rowRoving.onPointerLeave} onFocusCapture={rowRoving.onFocusCapture} onBlurCapture={rowRoving.onBlurCapture}>

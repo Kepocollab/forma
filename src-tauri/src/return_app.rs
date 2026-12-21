@@ -99,7 +99,16 @@ pub fn leave_overlay(app: &AppHandle, theme: Option<String>, lang: Option<String
             }
         }
     }
-    show_app(app);
+    show_app_sync(app, theme.as_deref(), lang.as_deref());
+}
+
+fn dispatch_resume(app: &AppHandle, seq: u64, theme: Option<&str>, lang: Option<&str>) {
+    if let Some(main) = main_window(app) {
+        let detail = json!({ "seq": seq, "theme": clean_theme(theme), "lang": clean_lang(lang) });
+        if let Err(err) = main.eval(&event_script("forma-resume", &detail)) {
+            eprintln!("[return] resume dispatch failed: {err}");
+        }
+    }
 }
 
 fn start_return(
@@ -123,12 +132,7 @@ fn start_return(
     }
     // Surface main under the overlay snapshot without stealing focus yet.
     show_main(app, false);
-    if let Some(main) = main_window(app) {
-        let detail = json!({ "seq": token, "theme": clean_theme(theme), "lang": clean_lang(lang) });
-        if let Err(err) = main.eval(&event_script("forma-resume", &detail)) {
-            eprintln!("[return] resume dispatch failed: {err}");
-        }
-    }
+    dispatch_resume(app, token, theme, lang);
     let handle = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(MAIN_ACK_WAIT_MS));
@@ -175,6 +179,10 @@ fn finish_return(app: &AppHandle, token: u64) -> bool {
 
 /// Direct return to the app window (tray, Dock reopen, deep link without payload, no-cover fallback).
 pub fn show_app(app: &AppHandle) {
+    show_app_sync(app, None, None);
+}
+
+fn show_app_sync(app: &AppHandle, theme: Option<&str>, lang: Option<&str>) {
     if let Some(state) = app.try_state::<OverlayState>() {
         state.ret.cancel();
         reset_overlay_state(&state);
@@ -185,6 +193,7 @@ pub fn show_app(app: &AppHandle) {
         let _ = overlay.eval("window.dispatchEvent(new CustomEvent('forma-hide'));");
     }
     show_main(app, true);
+    dispatch_resume(app, 0, theme, lang);
 }
 
 /// Aborts an in-flight return when a new launch arrives: main goes back behind the overlay.

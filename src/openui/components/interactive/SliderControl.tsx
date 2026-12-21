@@ -125,7 +125,7 @@ export const SliderControl = defineComponent({
                 if (event.key === "Enter") { event.preventDefault(); restoreFocusRef.current = true; commitEdit(); }
                 else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelRef.current = true; restoreFocusRef.current = true; setEditing(false); }
               }}
-              className="forma-field-flat h-7 w-24 shrink-0 self-center rounded-[8px] border border-[color:var(--control-edge)] bg-[var(--surface)] px-2 text-right text-[13px] font-semibold leading-none tabular-nums text-[var(--fg)] outline-none [@media(pointer:coarse)]:h-11"
+              className="forma-field-flat h-7 max-[639px]:h-11 w-24 shrink-0 self-center rounded-[8px] border border-[color:var(--control-edge)] bg-[var(--surface)] px-2 text-right text-[13px] max-sm:text-[16px] font-semibold leading-none tabular-nums text-[var(--fg)] outline-none [@media(pointer:coarse)]:h-11"
             />
           ) : (
             <button
@@ -134,7 +134,7 @@ export const SliderControl = defineComponent({
               disabled={readOnly}
               onClick={beginEdit}
               aria-label={`${props.label}: ${valueText}`}
-              className="forma-press forma-focus-glow inline-flex h-7 shrink-0 cursor-text items-center justify-center self-center rounded-[8px] border border-[color:var(--line)] bg-[var(--surface)] px-2.5 text-[13px] font-semibold leading-none tabular-nums text-[var(--fg)] transition-colors duration-150 disabled:cursor-default motion-reduce:transition-none [@media(hover:hover)]:hover:border-[color:var(--line-strong)] [@media(hover:hover)]:hover:bg-[var(--surface-hover)] [@media(pointer:coarse)]:h-11"
+              className="forma-press forma-focus-glow inline-flex h-7 max-[639px]:h-11 shrink-0 cursor-text items-center justify-center self-center rounded-[8px] border border-[color:var(--line)] bg-[var(--surface)] px-2.5 text-[13px] font-semibold leading-none tabular-nums text-[var(--fg)] transition-colors duration-150 disabled:cursor-default motion-reduce:transition-none [@media(hover:hover)]:hover:border-[color:var(--line-strong)] [@media(hover:hover)]:hover:bg-[var(--surface-hover)] [@media(pointer:coarse)]:h-11"
             >
               <span className={`inline-flex items-baseline leading-none ${currentFmt.tightUnit ? "gap-0" : "gap-1"}`}>
                 <span><LiquidValue text={currentFmt.num} active={!rangeDrag.dragging} /></span>

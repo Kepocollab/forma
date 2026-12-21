@@ -11,7 +11,7 @@
   min-height: 36px; max-width: 100%; padding: 7px 14px; border-radius: 999px;
   border: 1px solid var(--line-strong); background: var(--glass-surface); color: var(--fg);
   font-family: var(--font-sans); font-size: 13px; font-weight: 500; line-height: 1.3; letter-spacing: -0.01em;
-  cursor: pointer; box-shadow: var(--shadow-card);
+  cursor: pointer; box-shadow: var(--shadow-card); touch-action: manipulation;
   transition: transform 170ms var(--ease-tactile), border-color 170ms var(--ease-morph), background-color 170ms var(--ease-morph);
 }
 .fm-starter-chip-label { min-width: 0; }
@@ -70,8 +70,13 @@
   display: inline-flex; align-items: center; gap: 7px;
   min-height: 30px; max-width: 172px; padding: 5px 11px 5px 10px;
   border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--fg);
-  font-family: var(--font-sans); font-size: 12.5px; font-weight: 500; line-height: 1.25; cursor: pointer;
+  font-family: var(--font-sans); font-size: 12.5px; font-weight: 500; line-height: 1.25; cursor: pointer; touch-action: manipulation;
   transition: transform 160ms var(--ease-tactile), border-color 160ms var(--ease-morph), background-color 160ms var(--ease-morph);
+  animation: fm-recent-pill-in 240ms var(--ease-morph) backwards;
+}
+@keyframes fm-recent-pill-in {
+  from { opacity: 0; transform: translate3d(0, 5px, 0) scale(0.95); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 .fm-recent-pill::before {
   content: ""; flex: none; width: 2px; height: 12px; border-radius: 1px;

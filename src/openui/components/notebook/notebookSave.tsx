@@ -87,9 +87,8 @@ export function startNotebookDrag(
   const baseX = dragPosRef.current.x, baseY = dragPosRef.current.y;
   const initRect = box.getBoundingClientRect();
   box.dataset.dragging = "true";
-  const z = parseFloat(box.style.zoom || "1") || 1;
   const onMove = (ev: PointerEvent) => {
-    const rawDx = (ev.clientX - startX) / z, rawDy = (ev.clientY - startY) / z;
+    const rawDx = ev.clientX - startX, rawDy = ev.clientY - startY;
     const vw = window.innerWidth, vh = window.innerHeight, minVis = Math.min(120, initRect.width * 0.6);
     const dx = Math.max(minVis - initRect.width - initRect.left, Math.min(vw - minVis - initRect.left, rawDx));
     const dy = Math.max(8 - initRect.top, Math.min(Math.max(8, vh - 76) - initRect.top, rawDy));
@@ -125,6 +124,7 @@ export function useNotebookSaveMenu(opts: {
     const wid = opts.workspaceId;
     savedIdRef.current = wid?.startsWith("creation-") ? wid.slice("creation-".length) : undefined;
   }, [opts.workspaceId]);
+  useEffect(() => () => { flipAnimRef.current?.cancel(); flipAnimRef.current = null; }, []);
   useLayoutEffect(() => {
     const wrapEl = opts.wrapRef.current, prev = prevBoxRef.current;
     prevBoxRef.current = null;

@@ -4,7 +4,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { subscribeTraitOutfit } from "@/components/companion/trait/accessories/traitOutfitStore";
 import { AVATAR_ZOOM_EVENT, bubbleScaleForZoom, readZoom } from "@/components/companion/trait/avatarZoom";
-import { headClearanceExtra } from "@/components/companion/trait/traitBounds";
+import { headClearanceExtra, isNativeOverlay } from "@/components/companion/trait/traitBounds";
 import { arrowOffset, CARD_CANVAS_W, CARD_W, cardPlace, clipBoxToScreen, dockPlace, inferDockSide, markKind, markLayout, type Box, type DockSide, type MarkLayout } from "./repereGeometry";
 import { deoverlapPins, normalizeWheelDeltaY, readVisibleTraitBox, smoothAlpha, WHEEL_IDLE_RESET_MS } from "./repereSyncMath";
 import { matchLiveBlocksBatch } from "./reperesScroll";
@@ -127,7 +127,8 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
 
       // Phase 1 — READ ONLY: every layout measurement before any style or dataset write.
       const L = layer.getBoundingClientRect(), rawW = boxOf(rootEl.getBoundingClientRect());
-      const screen = { vw: window.innerWidth, vh: window.innerHeight, bottom: window.innerHeight - TASKBAR };
+      const hasWebTaskbar = rootEl !== null && !isNativeOverlay();
+      const screen = { vw: window.innerWidth, vh: window.innerHeight, bottom: window.innerHeight - (hasWebTaskbar ? TASKBAR : 0) };
       const W = clipBoxToScreen(rawW, screen); if (!W) { hideAll(); return; }
       winH = rawW.h;
       const dt = last ? Math.min(64, Math.max(0, now - last)) : 16, k = smoothAlpha(dt, 26);

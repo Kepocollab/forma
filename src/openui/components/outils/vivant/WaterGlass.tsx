@@ -89,6 +89,7 @@ export const WaterGlass = defineComponent({
     const paceRef = useRef<HTMLDivElement | null>(null);
     const waveAnimRef = useRef<Animation | null>(null);
     const undoAnimRef = useRef<Animation | null>(null);
+    const dotRafRef = useRef(0);
     const undoingRef = useRef(false);
     const drinksRef = useRef(waterState.drinks);
     drinksRef.current = waterState.drinks;
@@ -102,6 +103,7 @@ export const WaterGlass = defineComponent({
     useRollReveal(paceRef, paceText.replace(/\d+/g, "#"));
 
     useEffect(() => () => {
+      if (dotRafRef.current) cancelAnimationFrame(dotRafRef.current);
       waveAnimRef.current?.cancel();
       undoingRef.current = false;
       undoAnimRef.current?.cancel();
@@ -136,7 +138,8 @@ export const WaterGlass = defineComponent({
       const nextDrinks = [...drinksRef.current, { t: nowMin(), ml }];
       if (buttonEl) pop(buttonEl, 0.92);
       triggerPour(); triggerRipple(); commit({ drinks: nextDrinks });
-      window.requestAnimationFrame(() => { const lastDot = dotsRef.current?.lastElementChild; if (lastDot instanceof HTMLElement) pop(lastDot, 0.2); });
+      if (dotRafRef.current) cancelAnimationFrame(dotRafRef.current);
+      dotRafRef.current = window.requestAnimationFrame(() => { dotRafRef.current = 0; const lastDot = dotsRef.current?.lastElementChild; if (lastDot instanceof HTMLElement) pop(lastDot, 0.2); });
       if (total < goalMl && total + ml >= goalMl) emitOutilToast(fr ? `${goalText}. Objectif atteint.` : `${goalText}. Goal reached.`);
     }, [commit, fr, goalMl, goalText, readOnly, streaming, total, triggerPour, triggerRipple]);
 

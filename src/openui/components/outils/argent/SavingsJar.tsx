@@ -74,6 +74,7 @@ export const SavingsJar = defineComponent({
     const lidRef = useRef<SVGRectElement | null>(null);
     const coinsDropRef = useRef<SVGGElement | null>(null);
     const inputRef = useRef<HTMLInputElement | null>(null);
+    const origGoalRef = useRef(model.goal);
     const [draft, setDraft] = useState("");
     useEffect(() => () => { coinsDropRef.current?.replaceChildren(); }, []);
 
@@ -203,8 +204,13 @@ export const SavingsJar = defineComponent({
           <div className="jr-side">
             <span className="jr-name-wrap">
               <input className="ttl jr-name" value={model.goal} disabled={readOnly} maxLength={18} data-ink=""
-                aria-label={fr ? "Objectif" : "Goal"} onChange={(e) => commit({ ...model, goal: e.target.value })}
-                onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); } }} />
+                aria-label={fr ? "Objectif" : "Goal"}
+                onFocus={() => { origGoalRef.current = model.goal; }}
+                onChange={(e) => commit({ ...model, goal: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+                  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); commit({ ...model, goal: origGoalRef.current }); e.currentTarget.blur(); }
+                }} />
             </span>
             <div className="jr-amt" data-no-drag="" data-selected={selection.isSelected("goal") ? "true" : undefined}
               onClick={(e) => selection.toggleSelect("goal", { ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey })}>
