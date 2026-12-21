@@ -158,6 +158,7 @@ export function DesktopCompanion({
     if (actorRef.current instanceof TraitSendActor) actorRef.current.glideHome(true);
   }, [phase, cancelSpeechRun, clearTimers]);
   useLayoutEffect(() => { onMountedChange?.(true); prewarmDrawActor(); return () => { onMountedChange?.(false); }; }, [onMountedChange]);
+  useEffect(() => { void loadLiquidPrompt(); }, []);
   useEffect(() => () => { runId.current += 1; clearTimers(); runAbort.current?.abort(); runAbort.current = null; opsRef.current.onRoutingChange?.(null); }, [clearTimers]);
   useEffect(() => {
     if (prewarm || phase === "leaving" || !initialPrompt || consumed.current === initialPrompt.id) return;

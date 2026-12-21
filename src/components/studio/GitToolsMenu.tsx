@@ -16,7 +16,7 @@ import {
   discoverLocalGitRepos, pollGitHubOAuth, selectLocalGitRepo, startGitHubOAuth, type LocalGitRepo,
 } from "@/engine/gitDiscoveryClient";
 import { GitHubDrawer, GitLocalDrawer, type DeviceFlowState } from "./GitToolsDrawers";
-import { markOfflinePromptHint } from "@/desktop/desktopOverlayPlacement";
+import { markOfflinePromptHint } from "@/desktop/offlinePromptHint";
 
 export interface GitToolsMenuProps {
   onBeforeOpen?: () => void;

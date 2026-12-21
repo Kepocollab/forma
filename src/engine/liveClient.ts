@@ -3,78 +3,28 @@ import { streamBrowserCompletion } from "./browserLive";
 import { buildRepairPrompt, normalizeOpenUiSyntax, validateOpenUiProgram } from "./liveRepair";
 import { appendVisionNote, attachmentExtra, hasBlockingErrors, MAX_PATCH_ADDENDUM_CHARS, parseErrorAfterRepair, patchBodyExtra, runSurgicalLivePatch, stripImageAttachments, withVisionTextFallback } from "./livePatchHelpers";
 import { buildMetrics } from "./metrics";
-import { DEFAULT_LIVE_STATUS, LiveStreamError, browserLiveStatus, parseErrorPayload, readHttpError, readReviewedRoute, extractTitleFromOpenUi, browserRoute, toLiveStatus, type LiveStatusInfo } from "./liveShared";
+import { DEFAULT_LIVE_STATUS, LiveStreamError, parseErrorPayload, readHttpError, readReviewedRoute, extractTitleFromOpenUi, browserRoute, type LiveStatusInfo } from "./liveShared";
 import { isDoneFrame, parseSseFrame, readFrameError, readSseStream, SseIdleTimeout } from "./sse";
 import { appendPayload, type StreamedProgram } from "./localStream";
-import { abortError, countLines, createStreamCoalescer, disableServerWorkspacesForSession, fetchWithTimeout, hasUsableProgram, isServerWorkspacesDisabledForSession, localInstallation, markBackendProbe, now, statusProbeTimeoutMs } from "./transport";
+import { abortError, countLines, createStreamCoalescer, disableServerWorkspacesForSession, hasUsableProgram, now } from "./transport";
+import {
+  clearLiveKey, configureLiveKey, consumeNextLiveAttachments, fetchLiveStatus, getSessionLiveKey,
+  hasSessionLiveKey, isStaticDeployStatus, parseJsonSafe as parseJson,
+  setNextLiveAttachments,
+} from "./liveSession";
 import type { LiveAttachmentPart, LiveKeyConfig } from "./types";
 import { withConnectors } from "@/connectors/demo/registry";
-export { DEFAULT_LIVE_STATUS, LiveStreamError, extractTitleFromOpenUi };
+export {
+  DEFAULT_LIVE_STATUS, LiveStreamError, extractTitleFromOpenUi,
+  clearLiveKey, configureLiveKey, fetchLiveStatus, getSessionLiveKey, hasSessionLiveKey, setNextLiveAttachments,
+};
 export type { LiveKeyConfig, LiveStatusInfo };
 const LIVE_SCENARIO_ID = "live";
-const CONFIG_TIMEOUT_MS = 2500;
-/** One-click BYOK key for the static web demo. Kept strictly in page RAM. */
-let browserSessionKey: LiveKeyConfig | null = null;
-export function hasSessionLiveKey(): boolean { return browserSessionKey !== null; }
-export function getSessionLiveKey(): LiveKeyConfig | null { return browserSessionKey; }
-let nextLiveAttachments: LiveAttachmentPart[] | null = null;
-/** One-shot handoff: attaches files/images to the very next live stream request. */
-export function setNextLiveAttachments(parts: readonly LiveAttachmentPart[] | null): void { nextLiveAttachments = parts && parts.length > 0 ? parts.map((part) => ({ ...part })) : null; }
-function consumeNextLiveAttachments(): LiveAttachmentPart[] | undefined { const parts = nextLiveAttachments ?? undefined; nextLiveAttachments = null; return parts; }
 type LiveRequestOptions = Omit<LiveStreamOptions, "attachments"> & { attachments?: readonly LiveAttachmentPart[] };
 import type { LiveStreamOptions, LivePatchOptions, StreamedLivePatch } from "./liveOptions";
 export type { LiveStreamOptions, LivePatchOptions, StreamedLivePatch };
-function configSignal(): AbortSignal { return new AbortController().signal; }
-function isStaticDeployStatus(status: number): boolean { return status === 404 || status === 405 || status === 501; } function isHtmlResponse(response: Response): boolean { return response.headers.get("content-type")?.toLowerCase().includes("text/html") === true; }
+function isHtmlResponse(response: Response): boolean { return response.headers.get("content-type")?.toLowerCase().includes("text/html") === true; }
 function isAbortError(error: unknown): boolean { return error instanceof Error && error.name === "AbortError"; }
-function parseJson(raw: string): unknown { try { return JSON.parse(raw); } catch { return null; } }
-/** The Rust workspaces backend is available only when the deploy is NOT the stateless Vercel proxy. */
-function markRustBackendAvailable(): void { if (!isServerWorkspacesDisabledForSession()) markBackendProbe(true); }
-/** Only loopback Rust installations have a configuration API. Hosted keys stay in the tab until a live request. */
-export async function configureLiveKey(config: LiveKeyConfig): Promise<LiveStatusInfo> {
-  const apiKey = config.apiKey.trim();
-  if (apiKey.length === 0) throw new Error("An API key is required.");
-  const safeConfig: LiveKeyConfig = { apiKey, provider: config.provider, ...(config.baseUrl?.trim() ? { baseUrl: config.baseUrl.trim() } : {}), ...(config.model?.trim() ? { model: config.model.trim() } : {}) };
-  if (!localInstallation()) { browserSessionKey = safeConfig; return browserLiveStatus(safeConfig, "browser"); }
-  try {
-    const init: RequestInit = { method: "POST", redirect:"error", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(safeConfig) };
-    const response = await fetchWithTimeout("/api/live/config", init, configSignal(), CONFIG_TIMEOUT_MS);
-    const raw = await response.text().catch(() => "");
-    const parsed = toLiveStatus(parseJson(raw));
-    if (response.ok && parsed) { browserSessionKey = null; if (parsed.statelessProxy === true) disableServerWorkspacesForSession(); else markRustBackendAvailable(); return { ...parsed, source: "session" }; }
-    const error = parseErrorPayload(raw);
-    if (error && !isStaticDeployStatus(response.status)) { if (parsed?.statelessProxy === true) disableServerWorkspacesForSession(); else markRustBackendAvailable(); throw new LiveStreamError({ ...error, status: response.status }); }
-  } catch (error) { if (error instanceof LiveStreamError) throw error; }
-  browserSessionKey = safeConfig; markBackendProbe(false);
-  return browserLiveStatus(safeConfig, "browser");
-}
-export async function clearLiveKey(): Promise<LiveStatusInfo> {
-  browserSessionKey = null;
-  if (!localInstallation()) return fetchLiveStatus();
-  try {
-    const response = await fetchWithTimeout("/api/live/config", { method: "DELETE", redirect:"error", headers: { Accept: "application/json" } }, configSignal(), CONFIG_TIMEOUT_MS);
-    if (response.ok) { const parsed = toLiveStatus(await response.json().catch(() => null)); if (parsed) return parsed; }
-  } catch { /* Static deploy: no server to clear, the RAM key is already gone. */ }
-  return fetchLiveStatus();
-}
-async function probeLiveStatus(signal?: AbortSignal): Promise<LiveStatusInfo> {
-  if (signal?.aborted) return DEFAULT_LIVE_STATUS;
-  try {
-    const response = await fetchWithTimeout("/api/live/status", { method: "GET", redirect:"error", cache:"no-store" }, signal ?? new AbortController().signal, statusProbeTimeoutMs());
-    if (!response.ok) { if (isStaticDeployStatus(response.status)) disableServerWorkspacesForSession(); else markBackendProbe(false); return DEFAULT_LIVE_STATUS; }
-    const rawParsed = toLiveStatus(await response.json());
-    const parsed: LiveStatusInfo = rawParsed ?? DEFAULT_LIVE_STATUS;
-    if (parsed.statelessProxy === true) disableServerWorkspacesForSession(); else if (rawParsed !== null) markRustBackendAvailable(); else markBackendProbe(false);
-    return parsed;
-  } catch { markBackendProbe(false); return DEFAULT_LIVE_STATUS; }
-}
-export async function fetchLiveStatus(signal?: AbortSignal): Promise<LiveStatusInfo> {
-  const status = await probeLiveStatus(signal);
-  if (browserSessionKey === null) return status;
-  const browser:LiveStatusInfo=browserLiveStatus(browserSessionKey, "browser");
-  if (status.statelessProxy) browser.statelessProxy=true;
-  return browser;
-}
 /** Browser-only direct provider stream, reusing the live title contract. */
 async function streamBrowserProgram(
   config: LiveKeyConfig,
@@ -190,7 +140,7 @@ async function tryProxyStream(options: LiveStreamOptions, byok: LiveKeyConfig, e
 /** One unvalidated live turn; browser keys try the proxy, then the provider. */
 async function streamLiveOnce(input: LiveRequestOptions): Promise<StreamedProgram> {
   const { attachments, ...options } = input;
-  const browserKey = browserSessionKey;
+  const browserKey = getSessionLiveKey();
   const extra = attachmentExtra(attachments);
   if (options.approvedCreation) {
     if (browserKey || options.reviewedSelection || options.approvedVariant || options.model!==undefined ||
@@ -270,7 +220,7 @@ export async function streamLiveOpenUi(options: LiveStreamOptions): Promise<Stre
   return repaired;
 }
 async function streamLivePatchOnce(options: LivePatchOptions, patchPrompt: string, contextCode: string): Promise<string> {
-  const browserKey = browserSessionKey;
+  const browserKey = getSessionLiveKey();
   const toAdapter = (add?: string): LiveStreamOptions => ({ prompt: patchPrompt, currentCode: contextCode, model: options.model, signal: options.signal, ...(add ? { systemAddendum: add } : {}), onChunk: (code) => options.onChunk?.(code) });
   if (browserKey !== null) {
     const proxied = await withProxyVisionFallback(options.attachments, (nextAttachments, visionNote) => {

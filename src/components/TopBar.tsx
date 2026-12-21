@@ -1,14 +1,18 @@
 import { Settings2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { FormaMark } from "./FormaMark";
 import { Popup } from "./studio/Popup";
 import { DesktopModeButton, RealDesktopButton } from "./studio/DesktopModeButton";
 import { ReplayIntroButton } from "./studio/ReplayIntroButton";
 import { GitToolsMenu } from "./studio/GitToolsMenu";
 import { GoogleWorkspaceMenu } from "./studio/GoogleWorkspaceMenu";
-import { WorkspaceMenu, type MenuPage } from "./studio/WorkspaceMenu";
+import type { MenuPage } from "./studio/WorkspaceMenu";
 import type { ContextLang } from "@/context/types";
 import type { LiveStatus, StreamMode } from "@/engine/types";
+
+let workspaceMenuPromise: Promise<typeof import("./studio/WorkspaceMenu")> | null = null;
+const preloadWorkspaceMenu = () => (workspaceMenuPromise ??= import("./studio/WorkspaceMenu"));
+const LazyWorkspaceMenu = lazy(() => preloadWorkspaceMenu().then((m) => ({ default: m.WorkspaceMenu })));
 
 export interface TopBarProps {
   theme: "light" | "dark";
@@ -34,6 +38,7 @@ export interface TopBarProps {
 export function TopBar(props: TopBarProps) {
   const { lang = "en", onLogoClick } = props;
   const [open, setOpen] = useState<MenuPage | null>(null);
+  const [menuMounted, setMenuMounted] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
   const fr = lang === "fr";
   const label = fr ? "Réglages" : "Settings";
@@ -76,13 +81,19 @@ export function TopBar(props: TopBarProps) {
           aria-haspopup="dialog"
           aria-expanded={open !== null}
           aria-label={label}
-          onClick={() => { if (open !== null) { setOpen(null); return; } previousMenu.current = "main"; setOpen("main"); }}
+          onPointerEnter={() => { void preloadWorkspaceMenu(); }}
+          onFocus={() => { void preloadWorkspaceMenu(); }}
+          onClick={() => { if (open !== null) { setOpen(null); return; } previousMenu.current = "main"; setMenuMounted(true); setOpen("main"); }}
         >
           <Settings2 size={18} aria-hidden="true" />
         </button>
-        <Popup anchor={moreRef} close={close} label={label} open={open !== null} page={menuPage}>
-          <WorkspaceMenu header={props} page={menuPage} go={setOpen} close={close} />
-        </Popup>
+        {menuMounted ? (
+          <Popup anchor={moreRef} close={close} label={label} open={open !== null} page={menuPage}>
+            <Suspense fallback={null}>
+              <LazyWorkspaceMenu header={props} page={menuPage} go={setOpen} close={close} />
+            </Suspense>
+          </Popup>
+        ) : null}
       </div>
     </header>
   );

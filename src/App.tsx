@@ -8,11 +8,11 @@ import { GoogleCloudChecklistHost } from "@/components/studio/GoogleCloudCheckli
 import { runThemeWave } from "@/components/studio/themeWave";
 import { triggerPhenix } from "@/components/companion/phenix/phenixTrigger";
 import { readLiveTraitCenter } from "@/desktop/companionOrigin";
-import { LassoLayer } from "@/desktop/lasso/LassoLayer";
+import { LazyLassoLayer, preloadLassoLayer } from "@/desktop/lasso/LazyLassoLayer";
 import { armLasso, disarmLasso } from "@/desktop/lasso/lassoEvents";
 import { LIVE_ERROR_EVENT, OPEN_LIVE_SETTINGS_EVENT, makeLiveErrorToastData } from "@/desktop/liveErrorNotice";
-import { SavedCreationsHost } from "@/components/creations/SavedFolderModal";
-import { DEFAULT_LIVE_STATUS, fetchLiveStatus, hasSessionLiveKey } from "@/engine/liveClient";
+import { LazySavedCreationsHost } from "@/components/creations/LazySavedCreationsHost";
+import { DEFAULT_LIVE_STATUS, fetchLiveStatus, hasSessionLiveKey } from "@/engine/liveSession";
 import { DEFAULT_GATEWAY_MODELS } from "@/engine/liveShared";
 import type { StreamMode } from "@/engine/types";
 import { useContextWorkspace } from "@/hooks/useContextWorkspace";
@@ -217,7 +217,12 @@ export function App() {
       fallbackWaitRef.current = { raf: window.requestAnimationFrame(check), done: resolve };
     });
   }, [cancelDesktopExit]);
-  const handleTryTrace = useCallback(() => armLasso("home-starter"), []);
+  const handleTryTrace = useCallback(() => { void preloadLassoLayer(); armLasso("home-starter"); }, []);
+  const handleWarmStarter = useCallback((id: "trace" | "link" | "notebook") => {
+    if (id === "trace") { void preloadLassoLayer(); return; }
+    void import("@/desktop/WindowsDesktopStage");
+    if (id === "notebook") void import("@/desktop/fx/burnDirector");
+  }, []);
   const handleLinkTrait = useCallback(() => {
     void openLassoFallbackDoc().then((ok) => {
       if (ok && document.documentElement.dataset.formaDesktop === "on") {
@@ -249,7 +254,7 @@ export function App() {
       <div className="forma-arrive-stage min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <main className="forma-main-stage mx-auto w-full max-w-[1220px] px-3.5 pt-2.5 pb-7 sm:px-6 sm:pt-3 sm:pb-5">
           <HomeCanvas
-            onLaunchDesktopPrompt={launchDesktopPrompt} onTryTrace={handleTryTrace} onLinkTrait={handleLinkTrait} desktopActive={desktopMode && desktopAvatarMounted} isStreaming={false}
+            onLaunchDesktopPrompt={launchDesktopPrompt} onTryTrace={handleTryTrace} onLinkTrait={handleLinkTrait} onWarmStarter={handleWarmStarter} desktopActive={desktopMode && desktopAvatarMounted} isStreaming={false}
             lang={ctx.lang} offline={effectiveOffline} workspaces={[]} liveAvailable={liveStatus.available}
             connectOpen={connectOpen} onOpenConnect={openConnect} sourceSlot={homeSources}
           />
@@ -284,8 +289,8 @@ export function App() {
         </Suspense></AppErrorBoundary>
       ) : null}
 
-      <LassoLayer lang={ctx.lang} isNative={false} hasTopBar={!desktopMode} hasLiveKey={mode === "live" && (liveStatus.available || hasSessionLiveKey())} onOpenWebFallbackDoc={openLassoFallbackDoc} />
-      <SavedCreationsHost lang={ctx.lang} onLaunchCreation={desktopMode ? undefined : launchDesktopCreation} />
+      <LazyLassoLayer lang={ctx.lang} isNative={false} hasTopBar={!desktopMode} hasLiveKey={mode === "live" && (liveStatus.available || hasSessionLiveKey())} onOpenWebFallbackDoc={openLassoFallbackDoc} />
+      <LazySavedCreationsHost lang={ctx.lang} onLaunchCreation={desktopMode ? undefined : launchDesktopCreation} />
       <GoogleCloudChecklistHost lang={ctx.lang} />
       <FormaToast toast={connectOpen || desktopMode ? null : toastNotice} lang={ctx.lang} onDismiss={dismissToast} />
     </div>

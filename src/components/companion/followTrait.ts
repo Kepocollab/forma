@@ -73,7 +73,7 @@ export function followDesktopTrait(
     if (stopped) return;
     const dt = lastTime ? Math.min(0.048, Math.max(0.001, (now - lastTime) / 1000)) : 0.016;
     lastTime = now;
-    const body = document.querySelector<HTMLElement>(selector);
+    const body = watched && watched.isConnected ? watched : document.querySelector<HTMLElement>(selector);
     observeBody(body);
     let moving = now < trackUntil;
     if (body) {
@@ -90,9 +90,8 @@ export function followDesktopTrait(
           if (el.style.width !== nextW) { el.style.width = nextW; el.dataset.followW = nextW; }
         } else if (el.dataset.followW) clearManagedWidth();
         const bottomPad = isNativeShell() ? 12 : 56;
-        const hasToasts = readActiveToastRects().length > 0;
         let above = pos.above, side = pos.side, slotY = pos.y;
-        if (!managedWidth && !hasToasts && (pos.side === "above" || pos.side === "below")) {
+        if (!managedWidth && (pos.side === "above" || pos.side === "below") && readActiveToastRects().length === 0) {
           if (lockedAbove === null) lockedAbove = pos.above;
           else if (lockedAbove !== pos.above) {
             const withinBand = lockedAbove ? r.top >= vh / 2 - SIDE_HYSTERESIS_PX : r.top <= vh / 2 + SIDE_HYSTERESIS_PX;
@@ -125,7 +124,13 @@ export function followDesktopTrait(
     }
     if (moving) raf = window.requestAnimationFrame(step); else lastTime = 0;
   };
-  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => { cachedH = el.offsetHeight || cachedH; wake(); }) : null;
+  const ro = typeof ResizeObserver !== "undefined"
+    ? new ResizeObserver((entries) => {
+      const box = entries[0]?.borderBoxSize?.[0]?.blockSize ?? entries[0]?.contentRect.height ?? 0;
+      cachedH = box > 0 ? Math.round(box) : (el.offsetHeight || cachedH);
+      wake();
+    })
+    : null;
   ro?.observe(el);
   const onZoom = () => { cachedZoom = readZoom(); wake(); };
   window.addEventListener("resize", wake);

@@ -2,7 +2,7 @@ import { Check, Copy, ExternalLink, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ContextLang } from "@/context/types";
 import { linkMany, unlinkMany, useLinks } from "@/connectors/demo/links";
-import { markOfflinePromptHint } from "@/desktop/desktopOverlayPlacement";
+import { markOfflinePromptHint } from "@/desktop/offlinePromptHint";
 import {
   ALL_GOOGLE_SERVICES, GOOGLE_STATUS_EVENT, announceGoogleStatus, disconnectGoogle, fetchGoogleStatus,
   openGoogleAuthPopup, startGoogleAuth, startNativeGoogleAuth, type GoogleService, type GoogleStatusPayload,

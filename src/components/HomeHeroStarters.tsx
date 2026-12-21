@@ -50,10 +50,11 @@ export interface HomeStarterChipsProps {
   onSelect: (prompt: string) => void;
   onTryTrace?: () => void;
   onLinkTrait?: () => void;
+  onWarmStarter?: (id: HomeStarterActionId) => void;
 }
 
 export function HomeStarterChips({
-  lang, disabled = false, hidden = false, onSelect, onTryTrace, onLinkTrait,
+  lang, disabled = false, hidden = false, onSelect, onTryTrace, onLinkTrait, onWarmStarter,
 }: HomeStarterChipsProps): JSX.Element {
   const fr = lang === "fr";
   const items = HOME_STARTER_ITEMS[lang];
@@ -82,6 +83,8 @@ export function HomeStarterChips({
             data-starter-id={item.id}
             style={{ "--chip-i": index } as CSSProperties}
             disabled={disabled}
+            onPointerEnter={() => onWarmStarter?.(item.id)}
+            onFocus={() => onWarmStarter?.(item.id)}
             onClick={() => handleClick(item)}
           >
             <Icon size={13} strokeWidth={1.85} className="fm-starter-chip-arrow" aria-hidden="true" />

@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
-import { DEFAULT_LIVE_STATUS, clearLiveKey, configureLiveKey, type LiveKeyConfig } from "@/engine/liveClient";
+import { DEFAULT_LIVE_STATUS, clearLiveKey, configureLiveKey, type LiveKeyConfig } from "@/engine/liveSession";
 import { GATEWAY_DEFAULT_MODEL, withSelectedLiveModel } from "@/engine/liveShared";
 import type { LiveStatus } from "@/engine/types";
 import { readSavedLiveModel, saveLiveModelChoice } from "./sessionHelpers";
-import { formatModelName } from "@/components/studio/FormaModelPicker";
+import { formatModelName } from "@/components/studio/modelLabel";
 
 type Notice = (message: string) => void;
 

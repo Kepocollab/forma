@@ -37,6 +37,7 @@ export interface HomeCanvasProps {
   onLaunchDesktopPrompt?: (prompt: string, origin: { x: number; y: number }) => void;
   onTryTrace?: () => void;
   onLinkTrait?: () => void;
+  onWarmStarter?: (id: "trace" | "link" | "notebook") => void;
   desktopActive?: boolean;
   isStreaming?: boolean;
   lang?: ContextLang;
@@ -60,7 +61,7 @@ function rememberApiDismissed(): void {
 
 export function HomeCanvas({
   isStreaming = false, lang = "en", workspaces, liveAvailable = false, connectOpen = false, onOpenConnect,
-  sourceSlot, offline, onLaunchDesktopPrompt, onTryTrace, onLinkTrait, desktopActive = false,
+  sourceSlot, offline, onLaunchDesktopPrompt, onTryTrace, onLinkTrait, onWarmStarter, desktopActive = false,
 }: HomeCanvasProps) {
   const fr = lang === "fr";
   const returning = (workspaces?.length ?? 0) > 0;
@@ -173,6 +174,7 @@ export function HomeCanvas({
   }, [hasSources]);
 
   function updatePrompt(next: string): void {
+    if (!prompt && next.trim()) void import("@/desktop/WindowsDesktopStage");
     setPrompt(next);
     if (!next) volatilePrompt.current = false;
     const write = volatilePrompt.current ? setVolatileTabDraft : setTabDraft;
@@ -285,7 +287,7 @@ export function HomeCanvas({
             onSubmit={handleSubmit} onPaste={handlePaste} inputRef={inputRef} isStreaming={isStreaming} canSend={canSend} lang={lang}
             sourceSlot={sourceSlot} showApiPrompt={showApiOnboarding}
             onOpenConnectModal={handleOpenConnectModal} />
-          <HomeStarterChips lang={lang} disabled={isStreaming} hidden={intro} onSelect={launchPrompt} onTryTrace={onTryTrace} onLinkTrait={onLinkTrait} />
+          <HomeStarterChips lang={lang} disabled={isStreaming} hidden={intro} onSelect={launchPrompt} onTryTrace={onTryTrace} onLinkTrait={onLinkTrait} onWarmStarter={onWarmStarter} />
           <HomeRecentCreations lang={lang} disabled={isStreaming} hidden={intro} />
           <GridRevealRow open={Boolean(issue)} className="fm-companion-issue">
             {displayedIssue ? <p role="status" data-testid="source-issue" className="fs-issue">{displayedIssue}</p> : null}
