@@ -9,6 +9,8 @@ import { usePanelPresence } from "@/components/studio/Popup";
 import type { LiquidPromptMorphProps } from "@/components/companion/LiquidPromptMorph";
 import { followDesktopTrait } from "@/components/companion/followTrait";
 import { TraitCompanion } from "@/components/companion/trait/TraitCompanion";
+import { TraitMemeHost } from "@/components/companion/memes/TraitMemeHost";
+import { matchTraitMemePrompt, triggerTraitMeme } from "@/components/companion/memes/memeTrigger";
 import type { TraitActor } from "@/components/companion/trait/traitActor";
 import { TraitSendActor } from "@/components/companion/trait/traitSendActor";
 import type { TraitBase, TraitCue, TraitCueKind } from "@/components/companion/trait/traitCues";
@@ -215,7 +217,8 @@ export function DesktopCompanion({
   }, [phase]);
   function submitChat(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault(); const value = chatText.trim(); if (!value) return;
-    const id = ++runId.current; clearTimers(); setSpeech((cur) => (cur.open ? { ...cur, open: false } : cur)); setChatText(""); setChatOpen(false);
+    const meme = matchTraitMemePrompt(value), id = ++runId.current; clearTimers(); setSpeech((cur) => (cur.open ? { ...cur, open: false } : cur)); setChatText(""); setChatOpen(false);
+    if (meme && triggerTraitMeme(meme)) { cancelSpeechRun(); setBase("idle"); return; }
     playSendFx(chatInputRef.current, /^(?:burn the chat|br[uû]le(?:r|z)? le chat)[.!?…]*$/i.test(value) ? "burn" : undefined);
     after(CHAT_BEAT_MS, () => { if (runId.current === id) runPrompt(value); });
   }
@@ -274,7 +277,7 @@ export function DesktopCompanion({
                 transition: reduced ? undefined : `opacity 180ms ${EASE}, transform 180ms ${EASE}` }} />
             <TraitCompanion base={base} cue={cue} tether="stay" bounds=".wd-desktop-companion-bounds" prewarm={prewarm}
               label={fr ? "TRAIT — demander sur le bureau" : "TRAIT — ask on the desktop"} expanded={linkActive ? linkDockOpen : chatOpen}
-              className="fm-companion-trait" testId="desktop-companion-orb" actorRef={actorRef} onActivate={toggleChat} />
+              className="fm-companion-trait" testId="desktop-companion-orb" actorRef={actorRef} onActivate={toggleChat} /><TraitMemeHost anchor={orbWrapRef} scope="desktop" portalTarget={desktopHost()} />
           </div>
         </div>
         <div ref={replySlotRef} style={{ position: "absolute", left: 0, top: 0, width: managedWidth ? undefined : `min(${BUBBLE_WIDTH}px, calc(100vw - 24px))`, pointerEvents: "none" }}>
