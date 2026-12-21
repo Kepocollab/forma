@@ -81,3 +81,16 @@ npm run guard
 - Live AI requests use your configured provider (see [`.env.example`](.env.example)); optional integrations such as Monid and read-only GitHub inspection can be enabled per workspace.
 
 </details>
+
+<details>
+<summary><strong>Easter eggs &amp; credits</strong></summary>
+
+TRAIT includes three playful companion easter eggs inspired by internet memes (full details in [`CREDITS.md`](CREDITS.md)):
+
+- **Swarm It** — short voice clip homage to **xQc** ([`trait-swarm-xqc.mp3`](src/assets/audio/trait-swarm-xqc.mp3), 2.9 s).
+- **Tung Tung Tung Sahur** — viral internet meme homage (visual animation, no bundled audio).
+- **Mogged / Mewing** — "Bye bye" internet meme &amp; short phonk audio clip homage ([`trait-mog-bye-bye.mp3`](src/assets/audio/trait-mog-bye-bye.mp3), 4.9 s).
+
+These short, non-commercial clips are included purely as playful homage/easter eggs. All rights remain with their respective creators and rights holders, and any clip will be removed immediately upon request via a GitHub issue.
+
+</details>

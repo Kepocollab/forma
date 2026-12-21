@@ -1,6 +1,7 @@
 /** Repères of a linked window: answers stream as marks pinned to blocks ONLY when the person asks.
  * Acting on a mark reveals its place, asks a follow-up, draws an OpenUI tool, or applies a patch. */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { matchTraitMemePrompt, triggerTraitMeme } from "@/components/companion/memes/memeTrigger";
 import { traitActorOf } from "@/components/companion/trait/traitSendActor";
 import { isSystemToolId, routeSystemPrompt } from "@/engine/systemOutilsIntent";
 import { detectOsPlatform } from "@/utils/osPlatform";
@@ -131,10 +132,9 @@ export function useReperes(windowId: string, title: string, lang: "fr" | "en", o
   }, [clearTimers, errCard, lang, t, title]);
 
   const ask = useCallback(async (raw: string): Promise<boolean> => {
-    const question = raw.trim();
-    if (!question || busyRef.current || stateRef.current.status === "thinking") return false;
-    const gen = ++genRef.current, seq = stateRef.current.seq + 1;
-    busyRef.current = true;
+    const question = raw.trim(); if (!question || busyRef.current || stateRef.current.status === "thinking") return false;
+    const meme = matchTraitMemePrompt(question); if (meme && triggerTraitMeme(meme)) { actor()?.setBase("idle"); return true; }
+    const gen = ++genRef.current, seq = stateRef.current.seq + 1; busyRef.current = true;
     try {
       clearTimers(); abort.current?.abort(); abort.current = null;
       setState((s) => ({ ...s, question, status: "thinking", verdict: null, canvasCode: undefined, marks: s.marks.map((m) => ({ ...m, stale: true })), sel: 0, seq }));

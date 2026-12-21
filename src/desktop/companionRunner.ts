@@ -10,6 +10,7 @@ import { getTraitOutfit } from "@/components/companion/trait/accessories/traitOu
 import type { AccessoryAction } from "@/components/companion/trait/accessories/types";
 import type { TraitActor } from "@/components/companion/trait/traitActor";
 import type { TraitBase, TraitCueKind } from "@/components/companion/trait/traitCues";
+import { matchTraitMemePrompt, triggerTraitMeme } from "@/components/companion/memes/memeTrigger";
 import { HOME_STARTER_PROMPTS } from "@/components/HomeHeroStarters";
 import { isMonidToolId, routeMonidPrompt } from "@/engine/monidIntent";
 import { buildOfflineRichProgram } from "@/engine/offlineRichBuilders";
@@ -126,6 +127,8 @@ export function executeDesktopPrompt(text: string, extraContext: string, env: Co
   const att = env.attachments?.length ? env.attachments : undefined;
   const hasAtt = Boolean(extraContext.trim() || att);
   const hasUserAtt = Boolean(att?.length || env.hasAttachedSources);
+  const meme = matchTraitMemePrompt(text);
+  if (meme && triggerTraitMeme(meme)) { env.setBase("idle"); return; }
   const intent = classifyDesktopPrompt(text, env.lang, { hasActiveSurface: surfaceActive });
   if (intent.kind === "logs") { env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", undefined, att); return; }
   if (intent.kind === "accessory") { handleStyleAction(intent.action, env); return; }

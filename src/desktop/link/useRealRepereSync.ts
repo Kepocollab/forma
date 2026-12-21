@@ -2,6 +2,7 @@
  *  by the native window registry and pins marks to Accessibility block boxes. Shares the pure
  *  geometry rules of DOM windows so cards, dock and pins stay on-screen and inside the frame. */
 import { useEffect, useRef } from "react";
+import { isTraitMemeActive } from "@/components/companion/memes/memeTrigger";
 import { subscribeTraitOutfit } from "@/components/companion/trait/accessories/traitOutfitStore";
 import { AVATAR_ZOOM_EVENT, bubbleScaleForZoom, readZoom } from "@/components/companion/trait/avatarZoom";
 import { headClearanceExtra } from "@/components/companion/trait/traitBounds";
@@ -82,7 +83,8 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
     const schedule = () => { if (!stopped && !document.hidden && !raf) raf = requestAnimationFrame(frame); };
     const onTransition = (e?: Event) => { const n = performance.now(); settleUntil = Math.max(settleUntil, n + 620); wrapMovingUntil = e?.type === "transitionend" ? 0 : Math.max(wrapMovingUntil, n + 620); schedule(); };
     const refreshSlotVis = () => {
-      slotVisOk = isElementVisible(boundSlot) && (!boundTb || isElementVisible(boundTb));
+      const memeOn = Boolean(boundSlot?.closest('[data-meme-active="true"]'));
+      slotVisOk = isElementVisible(boundSlot) && (!boundTb || memeOn || isElementVisible(boundTb));
     };
     const mo = new MutationObserver(() => { refreshSlotVis(); schedule(); });
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver((entries) => {
@@ -170,7 +172,7 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
         ? { x: W.x, y: W.y + headOffset, w: W.w, h: 44 }
         : selLayout.mark ?? { x: selPin!.x, y: selPin!.y, w: PIN, h: PIN };
       const liveTrait = readStableRealTraitBox(boundSlot, slotW, zoom, slotVisOk, slotHasBox, now < wrapMovingUntil), dockScale = bubbleScaleForZoom(zoom);
-      const nbDrawing = document.documentElement.dataset.formaNotebookDrawing === "true";
+      const nbDrawing = document.documentElement.dataset.formaNotebookDrawing === "true" || isTraitMemeActive();
       if (liveTrait) lastTraitRef.current = liveTrait;
       else if (!nbDrawing) lastTraitRef.current = null;
       const traitBox = liveTrait ?? (nbDrawing ? lastTraitRef.current : null);

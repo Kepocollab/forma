@@ -47,6 +47,7 @@ vi.mock("./windowBlocks", async (importOriginal) => ({
   reveal: () => {},
 }));
 
+import { onTraitMeme } from "@/components/companion/memes/memeTrigger";
 import { consumeOfflinePromptHint } from "../desktopOverlayPlacement";
 import { READ_REAL_WINDOW_TIMEOUT_MS } from "./reperesCapture";
 import { LINK_DRAW_EVENT, LINK_PLACE_CHANGE_EVENT, useReperes, type LinkDrawDetail } from "./useReperes";
@@ -288,5 +289,12 @@ describe("useReperes resilience", () => {
     expect(mid.canvasCode).toContain("TranslateCard(");
     resolveAgent(partial); await pending;
     expect(app.render().state).toMatchObject({ status: "ready", marks: [{ anchor: "win" }] });
+  });
+  it("intercepts Trait meme prompts (mega swarm / moge moi) directly in .rp-dock without calling askLinkAgent", async () => {
+    const triggered: string[] = [], off = onTraitMeme((req) => { triggered.push(req.kind); return true; });
+    try { linkWindowByIdMock.mockReturnValue(REAL_WIN); const app = mount("real-42", "Notes");
+      expect(await app.render().ask("mega swarm")).toBe(true); expect(await app.render().ask("moge moi")).toBe(true); expect(await app.render().ask("mogue moi")).toBe(true);
+      expect(triggered).toEqual(["swarm", "mog", "mog"]); expect(readRealWindowMock).not.toHaveBeenCalled(); expect(askLinkAgentMock).not.toHaveBeenCalled(); expect(app.render().state.status).toBe("idle");
+    } finally { off(); }
   });
 });
