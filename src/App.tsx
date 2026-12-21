@@ -8,7 +8,7 @@ import { runThemeWave } from "@/components/studio/themeWave";
 import { triggerPhenix } from "@/components/companion/phenix/phenixTrigger";
 import { readLiveTraitCenter } from "@/desktop/companionOrigin";
 import { LassoLayer } from "@/desktop/lasso/LassoLayer";
-import { disarmLasso } from "@/desktop/lasso/lassoEvents";
+import { armLasso, disarmLasso } from "@/desktop/lasso/lassoEvents";
 import { LIVE_ERROR_EVENT, OPEN_LIVE_SETTINGS_EVENT, makeLiveErrorToastData } from "@/desktop/liveErrorNotice";
 import { SavedCreationsHost } from "@/components/creations/SavedFolderModal";
 import { DEFAULT_LIVE_STATUS, fetchLiveStatus } from "@/engine/liveClient";
@@ -212,6 +212,10 @@ export function App() {
       fallbackWaitRef.current = { raf: window.requestAnimationFrame(check), done: resolve };
     });
   }, [cancelDesktopExit]);
+  const handleTryTrace = useCallback(() => armLasso("home-starter"), []);
+  const handleLinkTrait = useCallback(() => {
+    void openLassoFallbackDoc().then((ok) => { if (ok) window.dispatchEvent(new CustomEvent("forma:link-window", { detail: { id: "explorer" } })); });
+  }, [openLassoFallbackDoc]);
 
   const sharedComposer = useMemo(() => buildComposerProps(ctx), [ctx]);
   const homeSources: HomeSourceProps = {
@@ -239,7 +243,7 @@ export function App() {
       <div className="forma-arrive-stage min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <main className="forma-main-stage mx-auto w-full max-w-[1220px] px-3.5 pt-2.5 pb-7 sm:px-6 sm:pt-3 sm:pb-5">
           <HomeCanvas
-            onLaunchDesktopPrompt={launchDesktopPrompt} desktopActive={desktopMode && desktopAvatarMounted} isStreaming={false}
+            onLaunchDesktopPrompt={launchDesktopPrompt} onTryTrace={handleTryTrace} onLinkTrait={handleLinkTrait} desktopActive={desktopMode && desktopAvatarMounted} isStreaming={false}
             lang={ctx.lang} offline={mode === "instant"} workspaces={[]} liveAvailable={liveStatus.available}
             connectOpen={connectOpen} onOpenConnect={openConnect} sourceSlot={homeSources}
           />

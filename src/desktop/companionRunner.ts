@@ -29,14 +29,15 @@ const THINK_MS = 40, WORK_MS = 120, CANNOT_BEAT_MS = 60;
 const MULTI_BLOCK_RE = /\b(?:dashboard|tableau de bord|breakdown|r[ée]partition|multi[- ]?(?:bloc|block|panel|section|view|widget)|overview|vue d['’]ensemble)\b/i;
 const COMPARE_WORD_RE = /\b(?:compar(?:e|er|atif|aison|ison)|vs\.?|versus|contre)\b/i;
 const normStarter = (raw: string): string => raw.trim().toLowerCase().replace(/\s+/g, " ");
-const STARTER_ROUTE_BY_INDEX: ReadonlyArray<{ mode: DesktopOpenUiMode; toolId?: DrawableToolId }> = [
-  { mode: "auto", toolId: "addition" },
-  { mode: "auto", toolId: "habitudes" },
-  { mode: "notebook" },
-];
 const STARTER_ROUTES = new Map<string, { mode: DesktopOpenUiMode; toolId?: DrawableToolId }>([
-  ...HOME_STARTER_PROMPTS.en.map((p, i) => [normStarter(p), STARTER_ROUTE_BY_INDEX[i]!] as const),
-  ...HOME_STARTER_PROMPTS.fr.map((p, i) => [normStarter(p), STARTER_ROUTE_BY_INDEX[i]!] as const),
+  ["split a $78.10 dinner between 4 friends with editable names", { mode: "auto", toolId: "addition" }],
+  ["partage une addition de 78,10 € entre 4 amis avec prénoms modifiables", { mode: "auto", toolId: "addition" }],
+  ["daily focus & habit dashboard for this week", { mode: "auto", toolId: "habitudes" }],
+  ["tableau d'habitudes et focus de la semaine", { mode: "auto", toolId: "habitudes" }],
+  ["plan my 3 priorities for tomorrow with time blocks", { mode: "notebook" }],
+  ["planifie mes 3 priorités de demain par créneaux", { mode: "notebook" }],
+  ...HOME_STARTER_PROMPTS.en.map((p) => [normStarter(p), { mode: "notebook" as DesktopOpenUiMode }] as const),
+  ...HOME_STARTER_PROMPTS.fr.map((p) => [normStarter(p), { mode: "notebook" as DesktopOpenUiMode }] as const),
 ]);
 
 export interface CompanionRunOps {

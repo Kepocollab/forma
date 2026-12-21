@@ -170,6 +170,31 @@ export function useLinkController(enabled: boolean) {
       if (!cur) return;
       cur.s.land(cur.s.B.v, 0.45); perchNow(true);
     };
+    const onLinkWindow = (ev: Event) => {
+      const wantId = (ev as CustomEvent<{ id?: string }>).detail?.id ?? "explorer";
+      cancelFlight();
+      const deadline = performance.now() + 1800;
+      let lastBox: WinBox | null = null;
+      let stableFrames = 0;
+      const tryLink = () => {
+        flightRef.current = 0;
+        if (!enabled || phaseRef.current === "linked") return;
+        const w = linkWindowById(wantId);
+        if (w && linkActor()) {
+          const same = lastBox !== null
+            && Math.abs(lastBox.x - w.rect.x) < 0.5 && Math.abs(lastBox.y - w.rect.y) < 0.5
+            && Math.abs(lastBox.w - w.rect.w) < 0.5 && Math.abs(lastBox.h - w.rect.h) < 0.5;
+          stableFrames = same ? stableFrames + 1 : 0;
+          lastBox = w.rect;
+          if (stableFrames >= 2 || performance.now() + 200 >= deadline) {
+            catchOn(w, w.rect.x + w.rect.w * 0.5);
+            return;
+          }
+        }
+        if (performance.now() < deadline) flightRef.current = requestAnimationFrame(tryLink);
+      };
+      flightRef.current = requestAnimationFrame(tryLink);
+    };
     const onUp = (e: PointerEvent) => end({ x: e.clientX, y: e.clientY });
     const onKey = (e: KeyboardEvent) => { if (!isEscapeBlockedByUi(e) && phaseRef.current === "linked") unlink(true); };
     const cancelDrag = () => {
@@ -192,6 +217,7 @@ export function useLinkController(enabled: boolean) {
     window.addEventListener("pointercancel", cancelDrag, { capture: true });
     window.addEventListener("keydown", onKey); window.addEventListener("blur", onBlur);
     window.addEventListener("forma:draw-handoff-done", onDrawDone);
+    window.addEventListener("forma:link-window", onLinkWindow);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       cancelAnimationFrame(raf); cancelFlight(); flag.disconnect();
@@ -199,6 +225,7 @@ export function useLinkController(enabled: boolean) {
       window.removeEventListener("pointerup", onUp, { capture: true }); window.removeEventListener("pointercancel", cancelDrag, { capture: true });
       window.removeEventListener("keydown", onKey); window.removeEventListener("blur", onBlur);
       window.removeEventListener("forma:draw-handoff-done", onDrawDone);
+      window.removeEventListener("forma:link-window", onLinkWindow);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [enabled, skinOn, setPhase, unlink, perchNow, readLayer, invalidateLayer, cancelFlight]);

@@ -34,6 +34,8 @@ export interface HomeSourceProps {
 
 export interface HomeCanvasProps {
   onLaunchDesktopPrompt?: (prompt: string, origin: { x: number; y: number }) => void;
+  onTryTrace?: () => void;
+  onLinkTrait?: () => void;
   desktopActive?: boolean;
   isStreaming?: boolean;
   lang?: ContextLang;
@@ -57,7 +59,7 @@ function rememberApiDismissed(): void {
 
 export function HomeCanvas({
   isStreaming = false, lang = "en", workspaces, liveAvailable = false, connectOpen = false, onOpenConnect,
-  sourceSlot, offline, onLaunchDesktopPrompt, desktopActive = false,
+  sourceSlot, offline, onLaunchDesktopPrompt, onTryTrace, onLinkTrait, desktopActive = false,
 }: HomeCanvasProps) {
   const fr = lang === "fr";
   const returning = (workspaces?.length ?? 0) > 0;
@@ -280,7 +282,7 @@ export function HomeCanvas({
             onSubmit={handleSubmit} onPaste={handlePaste} inputRef={inputRef} isStreaming={isStreaming} canSend={canSend} lang={lang}
             sourceSlot={sourceSlot} showApiPrompt={showApiOnboarding}
             onOpenConnectModal={handleOpenConnectModal} />
-          <HomeStarterChips lang={lang} disabled={isStreaming} hidden={intro} onSelect={launchPrompt} />
+          <HomeStarterChips lang={lang} disabled={isStreaming} hidden={intro} onSelect={launchPrompt} onTryTrace={onTryTrace} onLinkTrait={onLinkTrait} />
           <HomeRecentCreations lang={lang} disabled={isStreaming} hidden={intro} />
           <GridRevealRow open={Boolean(issue)} className="fm-companion-issue">
             {displayedIssue ? <p role="status" data-testid="source-issue" className="fs-issue">{displayedIssue}</p> : null}

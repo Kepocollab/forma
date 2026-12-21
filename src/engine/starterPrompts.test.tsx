@@ -71,4 +71,17 @@ describe("Hackathon starter prompt routing and English/currency output", () => {
     expect(built.code).toContain("11:30");
     expect(built.code).toContain("15:00");
   });
+
+  it("routes the home notebook starter in EN and FR to a valid NotebookBoard", () => {
+    for (const [prompt, lang, title] of [
+      ["Write me a notebook", "en", "Studio notebook"],
+      ["Écris-moi un carnet", "fr", "Carnet d’atelier"],
+    ] as const) {
+      expect(isNotebookIntent(prompt)).toBe(true);
+      const built = buildNotebookProgram(prompt, lang);
+      const parsed = parseFormaProgram(built.code);
+      expect(parsed.meta.errors).toHaveLength(0);
+      expect(built.code).toContain(`NotebookBoard(${JSON.stringify(title)}`);
+    }
+  });
 });

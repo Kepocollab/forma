@@ -39,7 +39,8 @@ export type LassoTriggerSource =
   | "native-dock"
   | "trait-menu"
   | "shortcut"
-  | "double-cross";
+  | "double-cross"
+  | "home-starter";
 
 export type LassoSourceKind =
   | "dom"

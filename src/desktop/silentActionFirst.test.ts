@@ -188,21 +188,16 @@ describe("Silent Action-First Trait companion (costumes, custom SVGs, rich visua
     }
   });
 
-  it("bypasses the 1st LLM router for all 6 Home starters (EN/FR) and unambiguous A vs B comparisons", () => {
+  it("bypasses the 1st LLM router for Home starter prompts (EN/FR) and unambiguous A vs B comparisons", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     try {
-      const expected = [
-        { mode: "auto", targetToolId: "addition" },
-        { mode: "auto", targetToolId: "habitudes" },
-        { mode: "notebook", targetToolId: undefined },
-      ] as const;
       for (const lang of ["en", "fr"] as const) {
-        HOME_STARTER_PROMPTS[lang].forEach((prompt, idx) => {
+        for (const prompt of HOME_STARTER_PROMPTS[lang]) {
           const { env, calls } = createTestEnv({ lang });
           executeDesktopPrompt(prompt, "", env);
-          expect(calls.openUi, prompt).toEqual([{ prompt, ctx: undefined, ...expected[idx]! }]);
+          expect(calls.openUi, prompt).toEqual([{ prompt, ctx: undefined, mode: "notebook", targetToolId: undefined }]);
           expect(calls.cannot, prompt).toHaveLength(0);
-        });
+        }
       }
       const { env, calls } = createTestEnv({ lang: "en" });
       executeDesktopPrompt("Rent vs Buy", "", env);
