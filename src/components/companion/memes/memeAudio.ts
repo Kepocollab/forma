@@ -1,3 +1,4 @@
+// Short non-commercial easter-egg clips (2.9 s xQc voice homage, 4.9 s "Bye bye" meme phonk homage); all rights belong to their respective owners (see CREDITS.md).
 import mogAudioUrl from "@/assets/audio/trait-mog-bye-bye.mp3?url";
 import swarmAudioUrl from "@/assets/audio/trait-swarm-xqc.mp3?url";
 import type { TraitMemeKind } from "./memeTrigger";

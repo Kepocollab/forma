@@ -1,3 +1,4 @@
+// Playful "Swarm It" easter egg homage featuring a short 2.9 s xQc voice clip; all rights belong to their respective owners (see CREDITS.md).
 import { useEffect, useLayoutEffect, useRef, type JSX } from "react";
 import { createMemeAudioCue } from "./memeAudio";
 import { BrandBadgeIcon, renderBrandSpriteCanvas, type MemeBrand } from "./memeBrands";

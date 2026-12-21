@@ -1,3 +1,4 @@
+// Playful "Bye bye" / Mogged internet meme easter egg homage; all rights to the short 4.9 s audio clip belong to its respective owners (see CREDITS.md).
 import { useLayoutEffect, useRef, type JSX } from "react";
 import { createMemeAudioCue } from "./memeAudio";
 import {

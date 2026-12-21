@@ -1,3 +1,4 @@
+// Playful "Tung Tung Tung Sahur" viral internet meme easter egg homage (visual animation only; see CREDITS.md).
 import { useLayoutEffect, useRef, type JSX } from "react";
 import { clamp, lerp, type MemeStageBox } from "./memeMath";
 import { applyTungFrame, TUNG_CALLOUT_POS } from "./tungFrame";
