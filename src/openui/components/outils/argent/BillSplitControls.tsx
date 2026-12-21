@@ -1,22 +1,17 @@
-/* Inline editing rows & people bar for BillSplit. */
+/* People bar & inline advance payment inputs for BillSplit. */
 import "@/styles/outils-bill-edit.css";
 import { useEffect, useRef, useState } from "react";
 import { usePanelPresence } from "@/components/studio/Popup";
 import { RovingPill, type useRovingHighlight } from "@/hooks/useRovingHighlight";
-import { clamp, formatMoney, parseNum, pop, shake, type CurrencyCode } from "../cadre/outilKit";
+import { CURRENCY_SYMBOL, clamp, formatMoney, parseNum, type CurrencyCode } from "../cadre/outilKit";
 import { LiquidTime } from "../temps/LiquidTime";
-import type { BillItemData } from "./argentLogic";
+import { fmtBillPrice } from "./BillItemRow";
 
 export { BillAddItemRow, BillUtilityFooter } from "./BillActions";
+export { BillItemRow } from "./BillItemRow";
 
 const EXTRA_NAMES_EN = ["Maya", "Leo", "Sam", "Nora", "Alex", "Jade", "Eli", "Zoe"] as const;
 const EXTRA_NAMES_FR = ["Léa", "Noé", "Sam", "Inès", "Alex", "Zoé", "Tom", "Mia"] as const;
-
-function fmtPrice(v: number, fr: boolean): string {
-  const clean = Math.abs(v) < 0.0005 ? 0 : Math.round(v * 100) / 100;
-  const raw = clean.toFixed(2);
-  return fr ? raw.replace(".", ",") : raw;
-}
 
 export function pickNextPersonName(existing: readonly string[], fr: boolean): string {
   const used = new Set(existing.map((n) => n.trim().toLowerCase()));
@@ -24,156 +19,100 @@ export function pickNextPersonName(existing: readonly string[], fr: boolean): st
   return pool.find((name) => !used.has(name.toLowerCase())) ?? (fr ? "Ami" : "Guest");
 }
 
-interface BillItemRowProps {
-  readonly item: BillItemData;
-  readonly people: readonly string[];
-  readonly fr: boolean;
-  readonly readOnly: boolean;
-  readonly selected: boolean;
-  readonly canRemove: boolean;
-  readonly onToggleSelect: (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => void;
-  readonly onTogglePerson: (personIdx: number, btn: HTMLButtonElement) => void;
-  readonly onEditItem: (patch: { name?: string; price?: number }) => void;
-  readonly onRemoveItem: () => void;
+function fmtAdvanceDraft(v: number, fr: boolean): string {
+  if (!(v > 0.004)) return "";
+  return Number.isInteger(v) ? String(v) : fmtBillPrice(v, fr);
 }
 
-export function BillItemRow({
-  item, people, fr, readOnly, selected, canRemove,
-  onToggleSelect, onTogglePerson, onEditItem, onRemoveItem,
-}: BillItemRowProps) {
-  const [nameDraft, setNameDraft] = useState(item.name);
-  const [priceDraft, setPriceDraft] = useState(fmtPrice(item.price, fr));
-  const editingName = useRef(false);
-  const editingPrice = useRef(false);
-  const cancelNameRef = useRef(false);
-  const cancelPriceRef = useRef(false);
-  const origNameRef = useRef(item.name);
-  const origPriceRef = useRef(item.price);
-  const showRemove = canRemove && !readOnly;
-  const removePresent = usePanelPresence(showRemove, 180);
+interface BillPersonAdvanceProps {
+  readonly person: string;
+  readonly paidVal: number;
+  readonly netVal: number;
+  readonly closing: boolean;
+  readonly fr: boolean;
+  readonly currency: CurrencyCode;
+  readonly readOnly: boolean;
+  readonly onEditPaid: (amount: number) => void;
+}
 
-  useEffect(() => { if (!editingName.current) setNameDraft(item.name); }, [item.name]);
-  useEffect(() => { if (!editingPrice.current) setPriceDraft(fmtPrice(item.price, fr)); }, [item.price, fr]);
+function BillPersonAdvance({ person, paidVal, netVal, closing, fr, currency, readOnly, onEditPaid }: BillPersonAdvanceProps) {
+  const [draft, setDraft] = useState(() => fmtAdvanceDraft(paidVal, fr));
+  const editing = useRef(false);
+  const cancelRef = useRef(false);
+  const origRef = useRef(paidVal);
+  const sym = CURRENCY_SYMBOL[currency];
+  const leading = currency === "USD" || currency === "GBP" || !fr;
+  const fmt = (n: number) => formatMoney(n, currency, fr ? "fr" : "en");
 
-  const commitPrice = () => {
-    editingPrice.current = false;
-    if (cancelPriceRef.current) {
-      cancelPriceRef.current = false;
-      setPriceDraft(fmtPrice(origPriceRef.current, fr));
+  useEffect(() => { if (!editing.current) setDraft(fmtAdvanceDraft(paidVal, fr)); }, [paidVal, fr]);
+
+  const commit = () => {
+    editing.current = false;
+    if (cancelRef.current) {
+      cancelRef.current = false;
+      setDraft(fmtAdvanceDraft(origRef.current, fr));
       return;
     }
-    const parsed = parseNum(priceDraft);
-    if (Number.isFinite(parsed) && parsed > 0) {
+    const clean = draft.trim();
+    if (!clean) { onEditPaid(0); setDraft(""); return; }
+    const parsed = parseNum(clean);
+    if (Number.isFinite(parsed) && parsed >= 0) {
       const rounded = Math.round(parsed * 100) / 100;
-      onEditItem({ price: rounded });
-      setPriceDraft(fmtPrice(rounded, fr));
+      onEditPaid(rounded);
+      setDraft(fmtAdvanceDraft(rounded, fr));
     } else {
-      setPriceDraft(fmtPrice(item.price, fr));
+      setDraft(fmtAdvanceDraft(paidVal, fr));
     }
   };
 
+  const netText = netVal > 0.004 ? `+${fmt(netVal)}` : netVal < -0.004 ? `−${fmt(-netVal)}` : "";
+  const netKind = netVal > 0.004 ? "credit" : netVal < -0.004 ? "owe" : undefined;
+
   return (
-    <li data-item-id={item.id} data-selected={selected ? "true" : undefined} onClick={(e) => onToggleSelect(e)}>
-      <span className="rc-n-wrap" onClick={(e) => e.stopPropagation()}>
-        <input
-          type="text"
-          className="rc-n rc-in"
-          value={nameDraft}
-          maxLength={40}
-          disabled={readOnly}
-          aria-label={fr ? "Nom du plat" : "Item name"}
-          onFocus={() => { editingName.current = true; cancelNameRef.current = false; origNameRef.current = item.name; }}
-          onChange={(e) => {
-            const v = e.target.value;
-            setNameDraft(v);
-            const t = v.trim();
-            if (t) onEditItem({ name: t });
-          }}
-          onBlur={() => {
-            editingName.current = false;
-            if (cancelNameRef.current) {
-              cancelNameRef.current = false;
-              setNameDraft(origNameRef.current);
-              return;
-            }
-            const t = nameDraft.trim();
-            if (t) { setNameDraft(t); onEditItem({ name: t }); }
-            else setNameDraft(item.name);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
-            else if (e.key === "Escape") {
-              e.preventDefault(); e.stopPropagation();
-              cancelNameRef.current = true;
-              setNameDraft(origNameRef.current);
-              onEditItem({ name: origNameRef.current });
-              e.currentTarget.blur();
-            }
-          }}
-        />
-      </span>
-      <span className="rc-price-wrap" onClick={(e) => e.stopPropagation()}>
-        <input
-          type="text"
-          inputMode="decimal"
-          className="num rc-p rc-price-in"
-          value={priceDraft}
-          disabled={readOnly}
-          aria-label={fr ? `Prix de ${item.name}` : `Price of ${item.name}`}
-          onFocus={() => { editingPrice.current = true; cancelPriceRef.current = false; origPriceRef.current = item.price; }}
-          onChange={(e) => {
-            const v = e.target.value;
-            setPriceDraft(v);
-            const parsed = parseNum(v);
-            if (Number.isFinite(parsed) && parsed > 0) onEditItem({ price: Math.round(parsed * 100) / 100 });
-          }}
-          onBlur={commitPrice}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
-            else if (e.key === "Escape") {
-              e.preventDefault(); e.stopPropagation();
-              cancelPriceRef.current = true;
-              setPriceDraft(fmtPrice(origPriceRef.current, fr));
-              onEditItem({ price: origPriceRef.current });
-              e.currentTarget.blur();
-            }
-          }}
-        />
-      </span>
-      {people.map((person, i) => (
-        <button
-          key={i}
-          type="button"
-          className="rc-w"
-          disabled={readOnly}
-          aria-pressed={Boolean(item.who[i])}
-          aria-label={fr ? `${person} a pris ${item.name}` : `${person} had ${item.name}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (readOnly) return;
-            const li = e.currentTarget.closest("li");
-            if (item.who[i] && item.who.filter(Boolean).length <= 1) { shake(li); return; }
-            pop(e.currentTarget, 0.8);
-            onTogglePerson(i, e.currentTarget);
-          }}
-        >
-          <span>{(person.trim()[0] ?? "?").toUpperCase()}</span>
-        </button>
-      ))}
-      {removePresent ? (
-        <button
-          type="button"
-          className="outil-row-x"
-          data-closing={!showRemove || undefined}
-          inert={!showRemove || undefined}
-          disabled={!showRemove}
-          aria-label={fr ? `Retirer ${item.name}` : `Remove ${item.name}`}
-          onClick={(e) => { e.stopPropagation(); onRemoveItem(); }}
-        >
-          ×
-        </button>
+    <div className="rc-paid-box" data-closing={closing || undefined} inert={closing || undefined} onClick={(e) => e.stopPropagation()}>
+      <label className="rc-paid-row">
+        <span className="rc-paid-lbl">{fr ? "Avancé" : "Paid"}</span>
+        <span className="rc-paid-field">
+          {leading ? <span className="rc-paid-sym" aria-hidden="true">{sym}</span> : null}
+          <input
+            type="text"
+            inputMode="decimal"
+            className="num rc-paid-in"
+            data-testid="bill-paid-input"
+            value={draft}
+            placeholder="0"
+            disabled={readOnly}
+            aria-label={fr ? `Avance payée par ${person}` : `Amount already paid by ${person}`}
+            onFocus={() => { editing.current = true; cancelRef.current = false; origRef.current = paidVal; }}
+            onChange={(e) => {
+              const v = e.target.value;
+              setDraft(v);
+              const clean = v.trim();
+              if (!clean) { onEditPaid(0); return; }
+              const parsed = parseNum(clean);
+              if (Number.isFinite(parsed) && parsed >= 0) onEditPaid(Math.round(parsed * 100) / 100);
+            }}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+              else if (e.key === "Escape") {
+                e.preventDefault(); e.stopPropagation();
+                cancelRef.current = true;
+                onEditPaid(origRef.current);
+                setDraft(fmtAdvanceDraft(origRef.current, fr));
+                e.currentTarget.blur();
+              }
+            }}
+          />
+          {!leading ? <span className="rc-paid-sym" aria-hidden="true">{sym}</span> : null}
+        </span>
+      </label>
+      {netText ? (
+        <span className="num rc-net" data-kind={netKind} aria-label={netVal > 0.004 ? (fr ? `Crédit ${netText}` : `Credit ${netText}`) : (fr ? `Reste ${netText}` : `Owes ${netText}`)}>
+          <LiquidTime text={netText} running={false} done={false} />
+        </span>
       ) : null}
-    </li>
+    </div>
   );
 }
 
@@ -181,6 +120,9 @@ interface BillPeopleBarProps {
   readonly people: readonly string[];
   readonly share: readonly number[];
   readonly payer: number;
+  readonly paid?: readonly number[];
+  readonly net?: readonly number[];
+  readonly showAdvances?: boolean;
   readonly fr: boolean;
   readonly currency?: CurrencyCode;
   readonly readOnly: boolean;
@@ -188,13 +130,14 @@ interface BillPeopleBarProps {
   readonly isSelected: (id: string) => boolean;
   readonly onSelectPayer: (idx: number, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => void;
   readonly onRenamePerson: (idx: number, name: string) => void;
+  readonly onEditPaid?: (idx: number, amount: number) => void;
   readonly onAddPerson: () => void;
   readonly onRemovePerson: (idx: number) => void;
 }
 
 export function BillPeopleBar({
-  people, share, payer, fr, currency, readOnly, roving, isSelected,
-  onSelectPayer, onRenamePerson, onAddPerson, onRemovePerson,
+  people, share, payer, paid, net, showAdvances = false, fr, currency, readOnly, roving, isSelected,
+  onSelectPayer, onRenamePerson, onEditPaid, onAddPerson, onRemovePerson,
 }: BillPeopleBarProps) {
   const [edit, setEdit] = useState<{ i: number; v: string; orig: string } | null>(null);
   const cancelEditRef = useRef(false);
@@ -202,6 +145,8 @@ export function BillPeopleBar({
   const removePresent = usePanelPresence(showRemove, 180);
   const showAdd = people.length < 6 && !readOnly;
   const addPresent = usePanelPresence(showAdd, 180);
+  const advancesPresent = usePanelPresence(showAdvances, 170);
+  const activeCurrency: CurrencyCode = currency ?? (fr ? "EUR" : "USD");
 
   return (
     <div className="rc-tot-wrap" data-no-drag="">
@@ -209,6 +154,7 @@ export function BillPeopleBar({
         ref={roving.containerRef}
         className="forma-roving-host rc-tot"
         data-count={people.length}
+        data-advances={showAdvances ? "true" : undefined}
         onPointerMove={roving.onPointerMove}
         onPointerLeave={roving.onPointerLeave}
         onFocusCapture={roving.onFocusCapture}
@@ -217,15 +163,18 @@ export function BillPeopleBar({
         <RovingPill style={roving.pillStyle} className="rc-person-pill" />
         {people.map((person, i) => {
           const selId = `person:${i}`;
-          const amountText = formatMoney(share[clamp(i, 0, Math.max(0, share.length - 1))] ?? 0, currency ?? (fr ? "EUR" : "USD"), fr ? "fr" : "en");
+          const amountText = formatMoney(share[clamp(i, 0, Math.max(0, share.length - 1))] ?? 0, activeCurrency, fr ? "fr" : "en");
+          const paidVal = paid?.[i] ?? 0;
+          const netVal = net?.[i] ?? 0;
+          const isHighlightPayer = showAdvances ? paidVal > 0.004 : payer === i;
           return (
             <div
               key={i}
               data-person-idx={i}
               className="rc-person"
-              data-payer={payer === i ? "true" : undefined}
+              data-payer={isHighlightPayer ? "true" : undefined}
               data-selected={isSelected(selId) ? "true" : undefined}
-              onClick={(e) => { if (!(e.target as Element).closest("input, button")) onSelectPayer(i, e); }}
+              onClick={(e) => { if (!(e.target as Element).closest("input, button, label")) onSelectPayer(i, e); }}
             >
               <div className="rc-person-head">
                 <span className="rc-person-name-wrap" onClick={(e) => e.stopPropagation()}>
@@ -265,12 +214,24 @@ export function BillPeopleBar({
                 ) : null}
               </div>
               <button
-                type="button" className="rc-person-pay" aria-pressed={payer === i}
-                aria-label={fr ? `${person} a payé, ${amountText}` : `${person} paid, ${amountText}`}
+                type="button" className="rc-person-pay" aria-pressed={isHighlightPayer}
+                aria-label={fr ? `${person} : part ${amountText}` : `${person}: share ${amountText}`}
                 onClick={(e) => { e.stopPropagation(); onSelectPayer(i, e); }}
               >
                 <b className="num" data-ink=""><LiquidTime text={amountText} running={false} done={false} /></b>
               </button>
+              {advancesPresent && onEditPaid ? (
+                <BillPersonAdvance
+                  person={person}
+                  paidVal={paidVal}
+                  netVal={netVal}
+                  closing={!showAdvances}
+                  fr={fr}
+                  currency={activeCurrency}
+                  readOnly={readOnly}
+                  onEditPaid={(amt) => onEditPaid(i, amt)}
+                />
+              ) : null}
             </div>
           );
         })}

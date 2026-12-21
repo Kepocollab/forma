@@ -1,30 +1,53 @@
 /** Pure perch, pull-off snap, and Escape-priority rules for the avatar ↔ window link. */
 import {
-  computeTraitSafeMargins,
+  computePerchMargins,
   DESKTOP_TASKBAR_H,
   type TraitOutfitExtent,
 } from "@/components/companion/trait/traitBounds";
 import type { WinBox } from "./linkTypes";
 
 export const SNAP_LIFT = 70;
+export const TOP_SNAP_LIFT = 28;
 export const ABOVE = 130;
 export const TOP_TIGHT_Y = 72;
 export const TOP_BLEND_SPAN = 84;
 export const DOWN_SNAP_MAXIMIZED = 110;
 
-const ESCAPE_BLOCKERS = [
-  ".sf-modal-backdrop",
+export const MENU_MODAL_SEL = [
+  '.forma-modal-sheet:not([data-closing="true"])',
+  '.sf-modal-backdrop:not([data-closing="true"])',
   ".fc-modal",
-  ".outil-ctx-menu",
-  ".outil-dp",
-  ".ns-pop",
-  ".oui-sheet",
-  ".wd-menu",
-  ".wd-start",
-  '.tm-layer:not([data-closing="true"])',
-  '[data-forma-notebook-drawing="true"]',
-  '[data-forma-outil-drawing="true"]',
+  ".outil-ctx-menu:not([data-closing])",
+  ".forma-select-menu:not([data-closing='true'])",
+  ".ns-pop:not([data-closing='true'])",
+  ".fs-popup:not([data-closing='true'])",
+  ".outil-dp:not([data-closing='true'])",
+  '.lasso-surface[data-resizing="true"]',
+  '.wd-menu:not([data-closing="true"])',
+  '.wd-start:not([data-closing="true"])',
+  ".fc-attach-menu-list:not([data-closing='true'])",
+  ".av-size:not([data-closing='true'])",
 ].join(", ");
+
+export const ACTIVE_DRAW_SEL = [
+  "[data-drawing='true']",
+  "[data-forma-notebook-drawing='true']",
+  "[data-forma-outil-drawing='true']",
+  ".sk-layer",
+  ".sk-recover",
+  ".tm-layer:not([data-closing='true'])",
+  ".outil-frame[data-draw-state='pending']",
+  ".outil-frame[data-draw-state='drawing']",
+].join(", ");
+
+export const RICH_STATUS_SEL = [
+  ".oui-sheet:not([data-closing='true'])",
+  ".outil-status-card:not([data-closing='true'])",
+  ".wd-sp-surface:not([data-closing='true'])",
+  ".rich-draw-card:not([data-closing='true'])",
+].join(", ");
+
+export const ESCAPE_BLOCKERS = [MENU_MODAL_SEL, ACTIVE_DRAW_SEL, RICH_STATUS_SEL].join(", ");
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
@@ -54,13 +77,14 @@ function resolvePerchSafeBounds(
   const safeVh = Number.isFinite(vh) && vh > 0 ? vh : 800;
   const { z, s, r, lift } = resolvePerchParams(zoom, baseSize);
   const bottomChrome = hasHost ? DESKTOP_TASKBAR_H : 0;
-  const margins = computeTraitSafeMargins(r, outfit, bottomChrome);
+  const margins = computePerchMargins(r, outfit, bottomChrome);
   const pad = 12;
   const half = Math.round(28 * z) + 8;
   const minX = Math.min(safeVw / 2, Math.max(half + pad, margins.left));
   const maxX = Math.max(safeVw / 2, safeVw - Math.max(half + pad, margins.right));
   const minY = Math.min(safeVh / 2, Math.max(Math.round((hasHost ? 72 : 58) * Math.max(0.85, z)), margins.top + lift));
-  const maxY = Math.max(minY, safeVh - (hasHost ? DESKTOP_TASKBAR_H + pad : pad));
+  const bodyBottomClear = Math.max(pad, margins.bottom - bottomChrome - lift);
+  const maxY = Math.max(minY, safeVh - bottomChrome - bodyBottomClear);
   return { safeVw, safeVh, z, s, bottomChrome, visibleBottom: Math.max(0, safeVh - bottomChrome), minX, maxX, minY, maxY };
 }
 
@@ -80,7 +104,7 @@ export function computePerchY(
   baseSize = 56,
 ): number {
   const { z, r, lift } = resolvePerchParams(zoom, baseSize);
-  const margins = computeTraitSafeMargins(r, outfit, 0);
+  const margins = computePerchMargins(r, outfit, 0);
   const floor = Math.max(Math.round((hasHost ? 72 : 58) * Math.max(0.85, z)), margins.top + lift);
   if (explicitMaximized) return Math.max(floor, Math.max(84, baseY + 84));
   const t = clamp((TOP_BLEND_SPAN - baseY) / TOP_BLEND_SPAN, 0, 1);
@@ -154,7 +178,7 @@ export function shouldBreakLink({ b, grabY, clientX, clientY, explicitMaximized 
   const hardTop = explicitMaximized || b.y <= 38;
   const topCeiling = Math.max(14, b.y + 8);
   const broke = pulled >= SNAP_LIFT
-    || (topTight && clientY <= topCeiling && pulled >= 18)
+    || (topTight && clientY <= topCeiling && pulled >= TOP_SNAP_LIFT)
     || (hardTop && down >= DOWN_SNAP_MAXIMIZED);
   const vw = typeof window !== "undefined" && Number.isFinite(window.innerWidth) && window.innerWidth > 0 ? window.innerWidth : null;
   const visLeft = vw !== null ? Math.max(0, b.x) : b.x;

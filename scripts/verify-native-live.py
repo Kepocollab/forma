@@ -973,7 +973,7 @@ class Harness:
                                                            "realWindows": latest_real or [w.get("app") for w in real_list], "axTrusted": tg.get("real_ax"), "stabilized": prev_rect is not None})
         tg0 = self.diag.latest("targets") or tg
         rects0 = tg0.get("rects") or {}
-        orb = rects0.get("orb")
+        orb = rects0.get("orb_hit") or rects0.get("orb")
         vw, vh = self.viewport()
         if not orb:
             self.check("trait_drag_links_real_window", False, {"error": "orb_rect_missing", "rects": rects0})
@@ -993,19 +993,57 @@ class Harness:
         if st_o is None:
             return
         dsx, dsy = self.css_to_screen(dest[0], dest[1])
-        md = self.diag.mark()
-        drag_ts = time.time()
+        # 1. Hover TextEdit's title bar, then drag 260 px off-surface and release: must NOT accidentally link.
+        md_off = self.diag.mark()
         self.mouse.press_here()
         time.sleep(0.32)  # hold: Trait grabs after 240 ms
         self.mouse.drag_to(dsx, dsy, steps=26, duration=0.72)
-        time.sleep(0.52)  # hint "Lâcher pour relier" visible over the real window
-        # Sticky release: once the hint is shown, moving off the top surface before releasing must still link.
+        time.sleep(0.45)  # hover swell visible over the real window
         off_x = max(12.0, min(vw - 12.0, dest[0] + 40.0))
         off_y = max(12.0, min(vh - 12.0, tw[1] + min(tw[3] * 0.62, 260.0)))
         osx, osy = self.css_to_screen(off_x, off_y)
         self.mouse.drag_to(osx, osy, steps=10, duration=0.22)
         release_css = (off_x, off_y)
         time.sleep(0.2)
+        self.mouse.release_here()
+        accidental = self.diag.wait("link_active", pred=lambda e: e.get("active") is True, after=md_off, timeout=0.8, alive=self.alive)
+        hover_off = self.diag.find("link_layer", pred=lambda e: e.get("phase") == "hover", after=md_off)
+        phases_off = [e.get("phase") for e in self.diag.events[md_off:] if e.get("ev") == "link_layer"]
+        latest_link = (self.diag.latest("targets") or {}).get("link") or {}
+        off_surface = release_css[1] > tw[1] + 34.0 + 18.0  # linkZone REACH_BELOW (34) + HOLD (18)
+        still_linked = accidental is not None or bool(latest_link.get("active")) or ("linked" in phases_off)
+        returned_idle = bool(phases_off) and phases_off[-1] == "idle" and latest_link.get("phase") in (None, "", "idle")
+        self.check("no_accidental_link_off_surface", self.alive() and off_surface and bool(hover_off) and returned_idle and not still_linked,
+                   {"releaseCss": [round(release_css[0], 1), round(release_css[1], 1)], "windowTop": tw[1],
+                    "surfaceBottom": tw[1] + 34.0, "surfaceHoldBottom": tw[1] + 52.0, "hoverSeen": hover_off is not None,
+                    "returnedIdle": returned_idle, "accidentalLink": still_linked, "phasesSeen": phases_off})
+        if still_linked:
+            self.check("trait_drag_links_real_window", False, {"error": "already_linked_from_off_surface_drop", "accidental": accidental, "phasesSeen": phases_off})
+            return
+
+        # 2. Re-read resting Trait hit rect, drag onto TextEdit's top bar, wait for hover swell, and release ON the top bar.
+        mt_orb = self.diag.mark()
+        tg_orb = self.diag.wait("targets", pred=lambda t: bool((t.get("rects") or {}).get("orb_hit") or (t.get("rects") or {}).get("orb")),
+                                after=mt_orb, timeout=2.0, alive=self.alive) or self.diag.latest("targets") or tg0
+        rects_orb = tg_orb.get("rects") or {}
+        orb2_key = "orb_hit" if rects_orb.get("orb_hit") else "orb"
+        orb2 = rects_orb.get("orb_hit") or rects_orb.get("orb")
+        if not orb2:
+            self.check("trait_drag_links_real_window", False, {"error": "orb_rect_missing_after_off_surface", "rects": rects_orb})
+            return
+        st_o2 = self.aim(orb2, "orb_for_link_drag")
+        if st_o2 is None:
+            self.check("trait_drag_links_real_window", False,
+                       {"error": "orb_not_hit_region_after_off_surface", "orbBefore": orb,
+                        "lastState": {k: self.last_state.get(k) for k in ("overHit", "ignoring", "cursor", "regions")},
+                        **self.aim_detail(orb2_key, orb2, st_o2)})
+            return
+        md = self.diag.mark()
+        drag_ts = time.time()
+        self.mouse.press_here()
+        time.sleep(0.32)  # hold: Trait grabs after 240 ms
+        self.mouse.drag_to(dsx, dsy, steps=26, duration=0.72)
+        time.sleep(0.45)  # hover swell visible over the real window before drop
         self.mouse.release_here()
         link_ev = self.diag.wait("link_active", pred=lambda e: e.get("active") is True and str(e.get("target") or "").startswith("real-"), after=md, timeout=5.0, alive=self.alive)
         if link_ev is None:
@@ -1017,9 +1055,6 @@ class Harness:
         self.check("trait_drag_links_real_window", True, {"destCss": [round(dest[0], 1), round(dest[1], 1)], "phase": link_ev.get("phase"), "skinPathLen": link_ev.get("skinPathLen"),
                                                            "target": link_ev.get("target"), "kind": link_ev.get("kind"), "app": link_ev.get("app"), "rects": link_ev.get("rects"),
                                                            "hoverSeen": hover_ev is not None, "dragMs": int((time.time() - drag_ts) * 1000)})
-        off_surface = release_css[1] > tw[1] + 34.0 + 12.0
-        self.check("drop_links_after_release_off_surface", off_surface and bool(hover_ev),
-                   {"releaseCss": [round(release_css[0], 1), round(release_css[1], 1)], "windowTop": tw[1], "surfaceBottom": tw[1] + 34.0, "hoverSeen": hover_ev is not None})
         self.check("link_target_is_real_macos_window", link_ev.get("kind") == "real" and str(link_ev.get("target") or "").startswith("real-")
                    and link_ev.get("app") == "TextEdit" and not sim_open,
                    {"kind": link_ev.get("kind"), "target": link_ev.get("target"), "app": link_ev.get("app"), "simulatedWindowsOpened": len(sim_open)})

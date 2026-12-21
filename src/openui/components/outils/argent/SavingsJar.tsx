@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { z } from "zod";
 import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-argent.css";
-import { jarFillY, parseSavingsPaste, savingsEta } from "./argentLogic";
+import { computeSavingsMaxWeekly, jarFillY, parseSavingsPaste, savingsEta } from "./argentLogic";
 import { useArgentToolState } from "./argentShared";
 import { validateSavingsState } from "./argentState";
 import { JAR_PATH, JarCoinDef, dropJarCoin, readStoredTargetOverride, useJarFillRaf } from "./SavingsJarSvg";
@@ -24,7 +24,7 @@ export const SavingsJar = defineComponent({
   props: z.object({
     goal: z.string().default("Vélo"),
     target: z.number().default(600),
-    saved: z.number().default(240),
+    saved: z.number().default(0),
     weekly: z.number().default(25),
     state: reactive(z.string()),
     lang: z.enum(["fr", "en"]).optional(),
@@ -37,8 +37,10 @@ export const SavingsJar = defineComponent({
     const field = useStateField("state", props.state);
     const uid = useId().replace(/:/g, "");
     const rawTarget = Math.max(10, props.target || 600);
-    const initialWeekly = clamp(Math.round((props.weekly || 25) / 5) * 5, 5, 100);
-    const initialSaved = Math.max(0, props.saved ?? 240);
+    const rawWeekly = Number.isFinite(props.weekly) && props.weekly > 0 ? props.weekly : 25;
+    const initialMaxWeekly = computeSavingsMaxWeekly(rawTarget, rawWeekly);
+    const initialWeekly = clamp(Math.round(rawWeekly / 5) * 5, 5, initialMaxWeekly);
+    const initialSaved = Math.max(0, props.saved ?? 0);
     const initialGoal = props.goal || (fr ? "Vélo" : "Bike");
     const currency = host?.currency ?? detectCurrency(initialGoal, lang);
     const sym = CURRENCY_SYMBOL[currency];
@@ -57,8 +59,10 @@ export const SavingsJar = defineComponent({
     const target = targetOverride ?? rawTarget;
     const persistSig = JSON.stringify({ goal: initialGoal, target, saved: initialSaved, weekly: initialWeekly, lang });
 
+    const validate = useCallback((raw: unknown) => validateSavingsState(raw, Math.max(100, Math.ceil(target / 5) * 5)), [target]);
     const fallback = useCallback(() => ({ goal: initialGoal, saved: initialSaved, weekly: initialWeekly }), [initialGoal, initialSaved, initialWeekly]);
-    const [model, commit] = useArgentToolState(TOOL_ID, propsSig, field, readOnly, validateSavingsState, fallback, persistSig);
+    const [model, commit] = useArgentToolState(TOOL_ID, propsSig, field, readOnly, validate, fallback, persistSig);
+    const maxWeekly = computeSavingsMaxWeekly(target, Math.max(initialWeekly, model.weekly));
 
     const modelRef = useRef(model);
     modelRef.current = model;
@@ -215,7 +219,7 @@ export const SavingsJar = defineComponent({
               <span>{fr ? "Par semaine" : "Per week"}</span>
               <b className="num"><LiquidTime text={fmt(model.weekly)} running={false} done={false} /></b>
               <FormaRange
-                min={5} max={100} step={5} value={model.weekly} defaultValue={initialWeekly} disabled={readOnly}
+                min={5} max={maxWeekly} step={5} value={model.weekly} defaultValue={initialWeekly} disabled={readOnly}
                 ariaLabel={fr ? "Épargne par semaine" : "Weekly savings"}
                 ariaValuetext={`${fmt(model.weekly)} ${fr ? "par semaine" : "per week"}`}
                 onChange={(weekly) => commit({ ...model, weekly })}

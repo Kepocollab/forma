@@ -12,6 +12,7 @@ export interface ExplorerSeedContent {
   readonly installerPdf: string;
   readonly portfolioHtml: string;
   readonly landingHtml: string;
+  readonly dailyNotesHtml: string;
 }
 
 const FR_SEED: ExplorerSeedContent = {
@@ -40,6 +41,15 @@ const FR_SEED: ExplorerSeedContent = {
     `<section class="steps"><article><small>01</small><strong>Décrire</strong></article><article><small>02</small><strong>Comparer</strong></article><article><small>03</small><strong>Décider</strong></article></section></div>`,
     `<script>document.getElementById("go").addEventListener("click",function(){this.textContent="Prêt ✓";this.classList.add("done");document.getElementById("pill").textContent="Validé";document.getElementById("status").lastElementChild.textContent="Plan B signé";});</script></body></html>`,
   ].join(""),
+  dailyNotesHtml: [
+    `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Carnet du jour</title><style>`,
+    `*{box-sizing:border-box}body{margin:0;padding:12px;font-family:"Geist Variable",system-ui,sans-serif;font-variant-numeric:tabular-nums;background:#FAF7F2;color:#181613}.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}.c{background:#fff;border:1px solid rgba(24,22,19,.15);border-radius:12px;padding:10px 12px}.b1{border-top:2.5px solid #1E5A78}.b2{border-top:2.5px solid #B45309}.b3{border-top:2.5px solid #1D6B52}.b4{border-top:2.5px solid #B8333A}h2{margin:0 0 6px;font-size:12px;letter-spacing:.02em}p{margin:0;font-size:12.5px;line-height:1.42}table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:2px 3px;border-bottom:1px solid rgba(24,22,19,.09);text-align:right}th:first-child,td:first-child{text-align:left}.pair{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}.opt{background:#F3EEE5;border-radius:8px;padding:6px 8px;font-size:12px}.clause{font-size:12px;color:#5C554C;border-top:1px solid rgba(24,22,19,.09);padding-top:5px}</style></head><body><main class="g">`,
+    `<section class="c b1"><h2>01 · Note &amp; cuisson · 425°F · 22 min</h2><p>“We should ship the prototype before over-engineering the billing layer.”</p></section>`,
+    `<section class="c b2"><h2>02 · Effet Doppler</h2><p>Pourquoi une sirène semble plus aiguë en approche puis plus grave en s’éloignant : ondes comprimées devant, étirées derrière.</p></section>`,
+    `<section class="c b3"><h2>03 · Comparatif IA</h2><table><thead><tr><th>Modèle</th><th>$/1M</th><th>Score</th><th>tok/s</th></tr></thead><tbody><tr><td>Flash-4</td><td>0.35</td><td>74</td><td>240</td></tr><tr><td>Pro-Lite</td><td>1.20</td><td>86</td><td>145</td></tr><tr><td>Legacy-M</td><td>3.40</td><td>76</td><td>70</td></tr><tr><td>Ultra-XL</td><td>6.00</td><td>93</td><td>58</td></tr></tbody></table></section>`,
+    `<section class="c b4"><h2>04 · Trajet &amp; Clause</h2><div class="pair"><div class="opt"><b>Train Direct</b><br>42 € · 2h15<br>Centre-ville</div><div class="opt"><b>Bus Express</b><br>19 € · 4h40<br>Wi-Fi inclus</div></div><p class="clause">Clause 8.2 — Reconduction tacite de 12 mois sauf résiliation écrite 90 jours avant l’échéance.</p></section>`,
+    `</main></body></html>`,
+  ].join(""),
 };
 
 const EN_SEED: ExplorerSeedContent = {
@@ -67,6 +77,15 @@ const EN_SEED: ExplorerSeedContent = {
     `<div class="card"><div class="card-top"><span>Scenario · Today</span><span class="pill" id="pill">Draft</span></div><div class="bars"><i style="height:42%"></i><i style="height:74%"></i><i style="height:56%"></i><i style="height:90%"></i><i style="height:64%"></i><i style="height:48%"></i></div><div class="rows"><span class="row"><span>Scenario A</span><b>$4,250 / mo</b></span><span class="row"><span>Scenario B</span><b>$3,890 / mo</b></span><span class="row" id="status"><span>Verdict</span><b>Plan B selected</b></span></div></div></section>`,
     `<section class="steps"><article><small>01</small><strong>Describe</strong></article><article><small>02</small><strong>Compare</strong></article><article><small>03</small><strong>Decide</strong></article></section></div>`,
     `<script>document.getElementById("go").addEventListener("click",function(){this.textContent="Ready ✓";this.classList.add("done");document.getElementById("pill").textContent="Approved";document.getElementById("status").lastElementChild.textContent="Plan B signed";});</script></body></html>`,
+  ].join(""),
+  dailyNotesHtml: [
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Daily Notes</title><style>`,
+    `*{box-sizing:border-box}body{margin:0;padding:12px;font-family:"Geist Variable",system-ui,sans-serif;font-variant-numeric:tabular-nums;background:#FAF7F2;color:#181613}.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}.c{background:#fff;border:1px solid rgba(24,22,19,.15);border-radius:12px;padding:10px 12px}.b1{border-top:2.5px solid #1E5A78}.b2{border-top:2.5px solid #B45309}.b3{border-top:2.5px solid #1D6B52}.b4{border-top:2.5px solid #B8333A}h2{margin:0 0 6px;font-size:12px;letter-spacing:.02em}p{margin:0;font-size:12.5px;line-height:1.42}table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:2px 3px;border-bottom:1px solid rgba(24,22,19,.09);text-align:right}th:first-child,td:first-child{text-align:left}.pair{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}.opt{background:#F3EEE5;border-radius:8px;padding:6px 8px;font-size:12px}.clause{font-size:12px;color:#5C554C;border-top:1px solid rgba(24,22,19,.09);padding-top:5px}</style></head><body><main class="g">`,
+    `<section class="c b1"><h2>01 · Note &amp; baking · 220°C · 22 min</h2><p>« On devrait livrer le prototype avant de complexifier la facturation. »</p></section>`,
+    `<section class="c b2"><h2>02 · Doppler effect</h2><p>Why a passing siren sounds higher approaching and lower receding: compressed wave fronts ahead, stretched behind.</p></section>`,
+    `<section class="c b3"><h2>03 · AI Benchmark</h2><table><thead><tr><th>Model</th><th>$/1M</th><th>Score</th><th>tok/s</th></tr></thead><tbody><tr><td>Flash-4</td><td>0.35</td><td>74</td><td>240</td></tr><tr><td>Pro-Lite</td><td>1.20</td><td>86</td><td>145</td></tr><tr><td>Legacy-M</td><td>3.40</td><td>76</td><td>70</td></tr><tr><td>Ultra-XL</td><td>6.00</td><td>93</td><td>58</td></tr></tbody></table></section>`,
+    `<section class="c b4"><h2>04 · Trip &amp; Clause</h2><div class="pair"><div class="opt"><b>Train Direct</b><br>$42 · 2h15<br>City center</div><div class="opt"><b>Bus Express</b><br>$19 · 4h40<br>Free Wi-Fi</div></div><p class="clause">Clause 8.2 — Subscription auto-renews for 12 months unless canceled in writing 90 days before renewal.</p></section>`,
+    `</main></body></html>`,
   ].join(""),
 };
 

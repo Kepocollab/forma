@@ -62,7 +62,7 @@ export const WeeklyMenu = defineComponent({
       buildFromProps,
     });
 
-    const [picker, setPicker] = useState<{ d: number; m: 0 | 1; left: number; top: number; bottom: number; seq: number } | null>(null);
+    const [picker, setPicker] = useState<{ d: number; m: 0 | 1; anchorEl: HTMLButtonElement | null; left: number; top: number; bottom: number; seq: number } | null>(null);
     const [pickerOpen, setPickerOpen] = useState(false);
     const pickerPresent = usePanelPresence(pickerOpen, 160);
     const pickerRef = useRef(picker);
@@ -115,7 +115,7 @@ export const WeeklyMenu = defineComponent({
       if (pickerOpen && cur?.d === d && cur.m === m) { setPickerOpen(false); return; }
       const r = cellEl.getBoundingClientRect();
       pickerSeqRef.current += 1;
-      setPicker({ d, m, left: r.left, top: r.top, bottom: r.bottom, seq: pickerSeqRef.current });
+      setPicker({ d, m, anchorEl: cellEl, left: r.left, top: r.top, bottom: r.bottom, seq: pickerSeqRef.current });
       setPickerOpen(true);
     };
 
@@ -190,7 +190,7 @@ export const WeeklyMenu = defineComponent({
           </div>
           <div
             ref={(el) => { gridRef.current = el; gridRoving.containerRef.current = el; }}
-            className="mn-grid forma-roving-host" data-sk data-sk-shape="top" data-ink
+            className="mn-grid forma-roving-host" data-sk data-sk-shape="top" data-ink data-no-drag=""
             onPointerMove={gridRoving.onPointerMove} onPointerLeave={gridRoving.onPointerLeave}
             onFocusCapture={gridRoving.onFocusCapture} onBlurCapture={gridRoving.onBlurCapture}
           >
@@ -238,7 +238,7 @@ export const WeeklyMenu = defineComponent({
           {pickerPresent && picker ? (
             <WeeklyMenuPopover
               key={`${picker.d}:${picker.m}:${picker.seq}`} open={pickerOpen}
-              d={picker.d} m={picker.m} left={picker.left} top={picker.top} bottom={picker.bottom} activeCur={activeCur}
+              d={picker.d} m={picker.m} anchorEl={picker.anchorEl} left={picker.left} top={picker.top} bottom={picker.bottom} activeCur={activeCur}
               fr={fr} onChoose={chooseDish} onClose={closePicker}
             />
           ) : null}

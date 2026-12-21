@@ -66,8 +66,7 @@
 }
 .fs-entry-head { justify-content: flex-end; margin-bottom: 12px; }
 .fs-entry-head > label { display: flex; align-items: center; gap: 8px; }
-.fs-entry select { display: inline-flex; align-items: center; line-height: 1.2; min-width: 52px; border: 1px solid var(--control-edge); border-radius: 8px; padding: 0 8px; }
-.fs-entry button, .fs-entry input, .fs-entry select { min-height: 44px; }
+.fs-entry button, .fs-entry input { min-height: 44px; }
 .fs-entry :is(.fs-icon,.fs-primary) { min-width: 44px; }
 .fs-entry .fs-icon { display: grid; place-items: center; }
 .fs-row { display: grid; gap: 8px; margin-block-end: 8px; align-items: center; }
@@ -92,7 +91,7 @@
 }
 .fs-home .qe-editor .fs-row .fs-icon { width: 44px; height: 44px; }
 .fs-entry input:is(:focus, :focus-visible) { outline: none; border-color: var(--control-edge); box-shadow: none; }
-.fs-entry :is(select, button):focus-visible {
+.fs-entry button:focus-visible {
   outline: 2px solid transparent;
   box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge);
 }

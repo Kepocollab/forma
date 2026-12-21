@@ -7,6 +7,7 @@ import type { DrawableToolId } from "@/engine/toolCatalog";
 import { applyStateOverridesToCode, dispatchAction, type FormaActionEvent } from "@/hooks/sessionHelpers";
 import { emitOutilToast } from "@/openui/components/outils/cadre/outilKit";
 import { buildToolStrictPrompt } from "@/openui/toolStrictPrompts";
+import { buildCanvasStrictPrompt, CANVAS_COMPACT_SIGNATURES } from "./lasso/lassoPrompt";
 import { preloadSavedCreationChunks } from "./creationsBridge";
 import type { DesktopOpenUiMode } from "./companionAction";
 import { purgeSerializedMatrixState } from "./desktopFollowUpState";
@@ -20,6 +21,7 @@ const CLARIFY_PICK_ADDENDUM =
   "The user clicked a specific option from OutilClarify: emit the concrete interactive OpenUI tool or visualization directly. NEVER emit OutilClarify again.";
 
 const MAX_CONTEXT_CHARS = 2000;
+const CANVAS_PRIMITIVE_RE = /\b(?:TranslateCard|GlossCard|InkScene|InkPath|InkCallout|ScatterPlot|ScatterPoint|StepFlow|FlowNode|AnnotatedExcerpt|TextSpan|AxisCompare|AxisRow|LiveFormula|FormulaVar)\s*\(/;
 let replaySeq = 0;
 
 function nextReplayId(): number {
@@ -58,17 +60,20 @@ export function buildOverlaySystemAddendum(
   fromClarify = false,
 ): string {
   const isClarify = !targetToolId && notebookOnlyOrMode === "clarify";
+  const isCanvas = !targetToolId && notebookOnlyOrMode === "canvas";
   const isMulti = !targetToolId && notebookOnlyOrMode === "multi";
   const notebookOnly = !targetToolId && (notebookOnlyOrMode === true || notebookOnlyOrMode === "notebook");
   const base = targetToolId
     ? buildToolStrictPrompt(targetToolId, lang)
-    : isClarify
-      ? `${STRICT_CLARIFY_ONLY}\nUse ${JSON.stringify(lang)} for the final lang argument.`
-      : notebookOnly
-        ? `${STRICT_NOTEBOOK_ONLY}\nUse ${JSON.stringify(lang)} for the final lang argument.`
-        : isMulti
-          ? DESKTOP_MULTI_ADDENDUM
-          : DESKTOP_RICH_ADDENDUM;
+    : isCanvas
+      ? buildCanvasStrictPrompt(lang)
+      : isClarify
+        ? `${STRICT_CLARIFY_ONLY}\nUse ${JSON.stringify(lang)} for the final lang argument.`
+        : notebookOnly
+          ? `${STRICT_NOTEBOOK_ONLY}\nUse ${JSON.stringify(lang)} for the final lang argument.`
+          : isMulti
+            ? DESKTOP_MULTI_ADDENDUM
+            : DESKTOP_RICH_ADDENDUM;
   const withFollowUp = sendCurrentCode && !targetToolId && !isClarify ? `${base}\n${FOLLOW_UP_SURFACE_ADDENDUM}` : base;
   return fromClarify ? `${withFollowUp}\n${CLARIFY_PICK_ADDENDUM}` : withFollowUp;
 }
@@ -123,8 +128,13 @@ export function createDesktopActionDispatcher(deps: DesktopActionDispatcherDeps)
         deps.patchAbortRef.current = ac;
         const currentCode = applyStateOverridesToCode(deps.codeRef.current, deps.stateRef.current);
         const liveState = purgeSerializedMatrixState(currentCode, deps.stateRef.current).state;
+        const usesCanvas = CANVAS_PRIMITIVE_RE.test(currentCode);
         deps.onStatus?.("work");
-        void streamLivePatch({ patchId, label, instruction, currentCode, liveState, signal: ac.signal })
+        void streamLivePatch({
+          patchId, label, instruction, currentCode, liveState,
+          ...(usesCanvas ? { systemAddendum: CANVAS_COMPACT_SIGNATURES } : {}),
+          signal: ac.signal,
+        })
           .then((res) => {
             if (ac.signal.aborted) return;
             if (deps.patchAbortRef.current === ac) deps.patchAbortRef.current = null;

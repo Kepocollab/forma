@@ -22,9 +22,17 @@ export {
 
 const BLOCKED_ANCESTOR = "[inert], [data-closing='true']";
 const TRAIT_HIT_SELECTOR = ".trait-hit";
+const COMPANION_LAYER_SELECTOR = '[data-testid="desktop-companion-layer"]';
+const AMBIENT_ANIM_TARGET_SELECTOR = ".trait-dot, .trait-ring, .trait-ring-layer, .trait-nib, .rp-mark, .lasso-wire, .forma-roving-pill, .ns-roving";
+const AMBIENT_ANIMATION_RE = /^(?:trait-dot|trait-ring|trait-nib|trait-scrib|trait-think|trait-breathe|trait-blink|trait-float|trait-shimmer|rp-mark|lasso-wire|forma-shimmer|forma-caret|forma-ember|tm-sep-breathe)/i;
+const GEOMETRY_TRANSITION_PROPS = new Set([
+  "transform", "translate", "scale", "width", "height", "left", "top", "right", "bottom",
+  "inset", "opacity", "visibility", "max-width", "max-height", "grid-template-rows", "grid-template-columns",
+]);
 const MAX_REGIONS = 256;
 const ACTIVE_REFRESH_MS = 240;
 const IDLE_REFRESH_MS = 900;
+const MAX_STABLE_IDLE_TICKS = 2;
 const ACTIVITY_WINDOW_MS = 1800;
 const THROTTLE_MS = 120;
 const STYLE_TTL_MS = 300;
@@ -68,13 +76,21 @@ function styleState(el: HTMLElement, now: number): StyleMemo {
   return entry;
 }
 
+function isHitRelevantTarget(target: EventTarget | null): Element | null {
+  if (typeof Element === "undefined" || !(target instanceof Element)) return null;
+  if (target.closest(AMBIENT_ANIM_TARGET_SELECTOR)) return null;
+  if (target.matches(NATIVE_HIT_SELECTOR) || target.closest(NATIVE_HIT_SELECTOR)) return target;
+  if (target.closest(COMPANION_LAYER_SELECTOR)) return target;
+  return null;
+}
+
 function priorityOf(el: HTMLElement): number {
   return el.matches(PRIORITY_SELECTOR) ? 0 : 1;
 }
 
 interface RawBox { readonly el: HTMLElement; readonly left: number; readonly top: number; readonly right: number; readonly bottom: number; }
 
-function measure(traitRef: { current: TraitHitMemo | null }): NativeHitRect[] {
+function measure(traitMemos: WeakMap<HTMLElement, TraitHitMemo>): NativeHitRect[] {
   const viewW = window.innerWidth;
   const viewH = window.innerHeight;
   const nodes = document.querySelectorAll<HTMLElement>(NATIVE_HIT_SELECTOR);
@@ -94,19 +110,18 @@ function measure(traitRef: { current: TraitHitMemo | null }): NativeHitRect[] {
   }
   // Pass 2: cached visibility / pointer-events checks.
   const now = performance.now();
-  let nextTrait: TraitHitMemo | null = null;
   const candidates: { rect: NativeHitRect; priority: number }[] = [];
   for (const { el, left, top, right, bottom } of boxes) {
     const state = styleState(el, now);
     if (!state.visible || state.pointerEvents === "none") continue;
     let rect: NativeHitRect = [left, top, right, bottom];
     if (el.matches(TRAIT_HIT_SELECTOR)) {
-      nextTrait = stabilizeTraitRect(rect, viewW, viewH, traitRef.current);
-      rect = nextTrait.padded;
+      const nextMemo = stabilizeTraitRect(rect, viewW, viewH, traitMemos.get(el) ?? null);
+      traitMemos.set(el, nextMemo);
+      rect = nextMemo.padded;
     }
     candidates.push({ rect, priority: priorityOf(el) });
   }
-  traitRef.current = nextTrait;
   candidates.sort((a, b) => a.priority - b.priority || hitRectArea(b.rect) - hitRectArea(a.rect));
   const out: NativeHitRect[] = [];
   for (const { rect } of candidates) {
@@ -120,21 +135,24 @@ function measure(traitRef: { current: TraitHitMemo | null }): NativeHitRect[] {
 export function useNativeHitRegions(active: boolean): void {
   useEffect(() => {
     let last: NativeHitRect[] = [];
-    const traitRef: { current: TraitHitMemo | null } = { current: null };
+    const traitMemos = new WeakMap<HTMLElement, TraitHitMemo>();
     let frame = 0;
     let timer = 0;
     let pollTimer = 0;
     let lastAt = -Infinity;
     let lastActivityAt = performance.now();
+    let stableIdleTicks = 0;
     let dragSkipAt = 0;
     let disposed = false;
     let lassoTracker: LassoArmedHitTracker | null = null;
 
-    const markActivity = () => { lastActivityAt = performance.now(); };
+    const markActivity = () => { stableIdleTicks = 0; lastActivityAt = performance.now(); };
     const schedulePoll = () => {
       if (disposed || document.hidden) return;
-      if (pollTimer) window.clearTimeout(pollTimer);
-      const delay = performance.now() - lastActivityAt < ACTIVITY_WINDOW_MS ? ACTIVE_REFRESH_MS : IDLE_REFRESH_MS;
+      if (pollTimer) { window.clearTimeout(pollTimer); pollTimer = 0; }
+      const isIdle = performance.now() - lastActivityAt >= ACTIVITY_WINDOW_MS;
+      if (isIdle && stableIdleTicks >= MAX_STABLE_IDLE_TICKS) return;
+      const delay = isIdle ? IDLE_REFRESH_MS : ACTIVE_REFRESH_MS;
       pollTimer = window.setTimeout(() => { pollTimer = 0; schedule(false); schedulePoll(); }, delay);
     };
     const publish = () => {
@@ -152,9 +170,15 @@ export function useNativeHitRegions(active: boolean): void {
         ? []
         : lassoArmed && viewport.width >= 2 && viewport.height >= 2
           ? collectNativeHitRectsWithLasso(true, viewport, [])
-          : collectNativeHitRectsWithLasso(lassoArmed, viewport, measure(traitRef));
-      if (sameHitRegions(next, last)) return;
-      lastActivityAt = lastAt; last = next;
+          : collectNativeHitRectsWithLasso(lassoArmed, viewport, measure(traitMemos));
+      if (sameHitRegions(next, last)) {
+        if (now - lastActivityAt >= ACTIVITY_WINDOW_MS) {
+          stableIdleTicks += 1;
+          if (stableIdleTicks >= MAX_STABLE_IDLE_TICKS && pollTimer) { window.clearTimeout(pollTimer); pollTimer = 0; }
+        }
+        return;
+      }
+      stableIdleTicks = 0; lastActivityAt = lastAt; last = next;
       void setHitRegions(next);
     };
     const publishNow = () => {
@@ -180,10 +204,20 @@ export function useNativeHitRegions(active: boolean): void {
     const wake = () => { markActivity(); schedule(false); schedulePoll(); };
     const wakeNow = () => { markActivity(); schedule(true); schedulePoll(); };
     const onPointerDown = () => { dragSkipAt = 0; wake(); };
-    const onKeyDown = (event: KeyboardEvent) => {
-      markActivity();
-      schedulePoll();
-      if (event.key === "Enter") schedule(false);
+    const onKeyDown = (event: KeyboardEvent) => { markActivity(); schedulePoll(); if (event.key === "Enter") schedule(false); };
+    const onTransitionRun = (event: Event) => {
+      if (!GEOMETRY_TRANSITION_PROPS.has((event as TransitionEvent).propertyName)) return;
+      if (isHitRelevantTarget(event.target)?.closest(COMPANION_LAYER_SELECTOR)) wake();
+    };
+    const onTransitionEnd = (event: Event) => {
+      if (!GEOMETRY_TRANSITION_PROPS.has((event as TransitionEvent).propertyName)) return;
+      const el = isHitRelevantTarget(event.target);
+      if (el) { if (el.closest(COMPANION_LAYER_SELECTOR)) wakeNow(); else wake(); }
+    };
+    const onAnimationEnd = (event: Event) => {
+      const name = (event as AnimationEvent).animationName;
+      if ((name && AMBIENT_ANIMATION_RE.test(name)) || !isHitRelevantTarget(event.target)) return;
+      wake();
     };
     const onVisibility = () => {
       if (document.hidden) { if (pollTimer) { window.clearTimeout(pollTimer); pollTimer = 0; } return; }
@@ -227,35 +261,24 @@ export function useNativeHitRegions(active: boolean): void {
       attributes: true, attributeFilter: ["data-link-active", "data-link-phase"],
     });
     schedulePoll();
-    window.addEventListener("resize", wake);
-    window.addEventListener("scroll", wake, true);
-    window.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("pointerup", wakeNow, true);
-    window.addEventListener("keydown", onKeyDown, { capture: true, passive: true });
-    window.addEventListener("focusin", wake, { capture: true, passive: true });
-    window.addEventListener(HIT_REGIONS_DIRTY_EVENT, wakeNow);
-    window.addEventListener("transitionend", wake, true);
-    window.addEventListener("animationend", wake, true);
+    const capturePassive: AddEventListenerOptions = { capture: true, passive: true };
+    const captureOnly: EventListenerOptions = { capture: true };
+    const listeners: ReadonlyArray<readonly [string, EventListener, boolean]> = [
+      ["resize", wake, false], ["scroll", wake, true], ["pointerdown", onPointerDown, true], ["pointerup", wakeNow, true],
+      ["keydown", onKeyDown as EventListener, true], ["focusin", wake, true], [HIT_REGIONS_DIRTY_EVENT, wakeNow, false],
+      ["transitionrun", onTransitionRun, true], ["transitionend", onTransitionEnd, true], ["animationend", onAnimationEnd, true],
+    ];
+    for (const [type, fn, cap] of listeners) window.addEventListener(type, fn, cap ? capturePassive : undefined);
     document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       disposed = true;
       const wasLassoArmed = lassoTracker?.isArmed() === true;
-      lassoTracker?.dispose();
-      lassoTracker = null;
+      lassoTracker?.dispose(); lassoTracker = null;
       if (wasLassoArmed) void setNativeLassoArmed(false);
-      observer.disconnect();
-      rootObserver.disconnect();
+      observer.disconnect(); rootObserver.disconnect();
       if (pollTimer) window.clearTimeout(pollTimer);
-      window.removeEventListener("resize", wake);
-      window.removeEventListener("scroll", wake, true);
-      window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("pointerup", wakeNow, true);
-      window.removeEventListener("keydown", onKeyDown, { capture: true });
-      window.removeEventListener("focusin", wake, { capture: true });
-      window.removeEventListener(HIT_REGIONS_DIRTY_EVENT, wakeNow);
-      window.removeEventListener("transitionend", wake, true);
-      window.removeEventListener("animationend", wake, true);
+      for (const [type, fn, cap] of listeners) window.removeEventListener(type, fn, cap ? captureOnly : undefined);
       document.removeEventListener("visibilitychange", onVisibility);
       if (frame) window.cancelAnimationFrame(frame);
       if (timer) window.clearTimeout(timer);

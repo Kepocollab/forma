@@ -185,6 +185,21 @@ export class TraitActor extends TraitRig {
 
   move(x: number, y: number): void { if (!this.held()) return; this.drag.x = x; this.drag.y = y; this.mode = "drag"; this.wake(); }
 
+  /** Cleanly hands off a drag release to an active window link without clobbering perch targets or token. */
+  protected releaseForLink(): void {
+    const wasDragging = this.held() || this.dragStage !== null;
+    this.clearDragStage();
+    if (!wasDragging) return;
+    const s = this.s, pend = this.drag.pend, hang = this.size * 0.52 * s.sz.v;
+    const [bx, by] = this.bodyOffset(true, hang);
+    const th = this.reduced ? 0 : pend.theta, w = this.reduced ? 0 : pend.omega;
+    const { vx, vy } = capThrowVelocity(s.px.vel + hang * Math.cos(th) * w, s.py.vel - hang * Math.sin(th) * w);
+    s.px.v = bx; s.py.v = by; s.px.vel = vx * 0.15; s.py.vel = vy * 0.15;
+    this.drag.resX = 0; this.drag.resY = 0; s.an.t = 1; this.state("sweat", false);
+    if (this.held()) this.mode = "land";
+    this.wake();
+  }
+
   /** Let go: the swing's momentum carries into a short glide, then it lands and heads home. */
   async release(): Promise<void> {
     this.clearDragStage();

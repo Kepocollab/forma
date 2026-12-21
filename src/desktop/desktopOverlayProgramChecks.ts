@@ -45,9 +45,11 @@ export function extractSurfaceKind(code: string): SurfaceKind {
 }
 
 const HIGHER_PRIORITY_ESCAPE_SEL = [
-  ".sf-modal-backdrop",
+  '.forma-modal-sheet:not([data-closing="true"])',
+  '.sf-modal-backdrop:not([data-closing="true"])',
   ".fc-modal",
-  ".outil-ctx-menu",
+  ".outil-ctx-menu:not([data-closing])",
+  ".forma-select-menu:not([data-closing='true'])",
   ".ns-pop:not([data-closing='true'])",
   ".fs-popup:not([data-closing='true'])",
   ".av-size:not([data-closing='true'])",
@@ -57,7 +59,9 @@ const HIGHER_PRIORITY_ESCAPE_SEL = [
   ".fc-attach-menu-list:not([data-closing='true'])",
   ".oui-sheet:not([data-closing='true'])",
   ".outil-dp:not([data-closing='true'])",
-  ".wd-menu",
+  '.lasso-surface[data-resizing="true"]',
+  '.wd-menu:not([data-closing="true"])',
+  '.wd-start:not([data-closing="true"])',
   ".ep-add-pop",
 ].join(", ");
 

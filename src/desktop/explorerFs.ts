@@ -40,6 +40,7 @@ export function createInitialFs(lang: "fr" | "en"): DesktopFileNode[] {
     folder("trash", fr ? "Corbeille" : "Recycle Bin", null, stamp),
     folder("doc-projets", fr ? "Projets" : "Projects", "documents", stampFor(lang, "14", "12", "2026", "09:10")),
     folder("doc-notes", "Notes", "documents", stampFor(lang, "13", "12", "2026", "22:48")),
+    file("doc-daily-notes", fr ? "Carnet_Jour.html" : "Daily_Notes.html", "documents", "html", sz("3", "KB"), stampFor(lang, "14", "12", "2026", "09:44"), { content: s.dailyNotesHtml }),
     file("doc-roadmap", "Roadmap_TRAIT.md", "documents", "md", sz("2", "KB"), stampFor(lang, "14", "12", "2026", "09:42"), { content: s.roadmap }),
     file("doc-budget", "Budget_Q4.txt", "documents", "txt", sz("1", "KB"), stampFor(lang, "13", "12", "2026", "16:20"), { content: s.budget }),
     file("doc-wiki", fr ? "Wikipédia_Favori.url" : "Wikipedia.url", "documents", "url", sz("1", "KB"), stampFor(lang, "11", "12", "2026", "11:05"), { url: fr ? "https://fr.wikipedia.org/wiki/Wikip%C3%A9dia:Accueil_principal" : "https://en.wikipedia.org/wiki/Main_Page" }),

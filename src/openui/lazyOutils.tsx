@@ -30,14 +30,14 @@ const stateSchema = reactive(z.string());
 /* ── Temps (5) ── */
 export const KitchenTimer = defineLazyOutil(
   "KitchenTimer",
-  "Mechanical kitchen dial (up to 4 timers). Pass title, minutes (1-60), $state, lang.",
-  z.object({ title: z.string().default("Pâtes"), minutes: z.number().default(11), state: stateSchema, lang: optionalLangSchema }),
+  "Mechanical kitchen dial (up to 4 timers). Pass title, minutes (1-60), $state, lang. Decimal minutes (1.5) or optional 5th seconds arg (90) render exact 01:30.",
+  z.object({ title: z.string().default("Pâtes"), minutes: z.number().default(11), state: stateSchema, lang: optionalLangSchema, seconds: z.number().optional() }),
   () => import("./components/outils/temps").then((m) => m.KitchenTimer.component),
 );
 
 export const MorningRoutine = defineLazyOutil(
   "MorningRoutine",
-  'Backward morning time ribbon. Pass departure ("HH:MM"), steps (["Name:min"]), $state, lang.',
+  'Backward morning time ribbon. Pass departure ("HH:MM"), steps (["Name:min"], 1-90 min), $state, lang.',
   z.object({ departure: z.string().default("08:15"), steps: z.array(z.string()).default([]), state: stateSchema, lang: langSchema }),
   () => import("./components/outils/temps").then((m) => m.MorningRoutine.component),
 );
@@ -85,7 +85,7 @@ export const WeeklyEnvelopes = defineLazyOutil(
 
 export const BillSplit = defineLazyOutil(
   "BillSplit",
-  'Receipt bill splitter. Pass place, people[], items (["Dish:price:1,0,1"]), tip (0|5|10), $state, lang.',
+  'Receipt bill splitter. Pass place, people[], items (["Dish:price:1,0,1"]), tip (0|5|10), $state, lang. Optional 7th alreadyPaid[] ([30,0,0,0]) computes net credit; items [] renders $0 empty bill (never invent dishes; use OutilClarify on 0 people).',
   z.object({
     place: z.string().default(""),
     people: z.array(z.string()).default([]),
@@ -93,24 +93,25 @@ export const BillSplit = defineLazyOutil(
     tip: z.number().default(0),
     state: stateSchema,
     lang: optionalLangSchema,
+    alreadyPaid: z.array(z.number()).optional(),
   }),
   () => import("./components/outils/argent").then((m) => m.BillSplit.component),
 );
 
 export const SubDial = defineLazyOutil(
   "SubDial",
-  '31-day monthly subscription dial. Pass subs (["Name:day:price"]), $state, lang.',
+  '31-day monthly subscription dial. Pass subs (["Name:day:price"]), $state, lang. Pass [] when none given ($0 empty dial; never invent subs).',
   z.object({ subs: z.array(z.string()).default([]), state: stateSchema, lang: langSchema }),
   () => import("./components/outils/argent").then((m) => m.SubDial.component),
 );
 
 export const SavingsJar = defineLazyOutil(
   "SavingsJar",
-  "Glass savings jar for a target goal. Pass goal, target, saved, weekly, $state, lang.",
+  "Glass savings jar for a target goal. Pass goal, target, saved, weekly, $state, lang. weekly scales dynamically with target (no $100 cap).",
   z.object({
     goal: z.string().default("Vélo"),
     target: z.number().default(600),
-    saved: z.number().default(240),
+    saved: z.number().default(0),
     weekly: z.number().default(25),
     state: stateSchema,
     lang: langSchema,
@@ -120,7 +121,7 @@ export const SavingsJar = defineLazyOutil(
 
 export const UnitPriceScale = defineLazyOutil(
   "UnitPriceScale",
-  'Unit-price balance scale. Pass itemA ("Name:price:qty:unit"), itemB, $state, lang.',
+  'Unit-price balance scale. Pass itemA ("Name:price:qty:unit"), itemB, $state, lang. Native units: g, kg, oz, lb, ml, cl, L, pièce.',
   z.object({
     itemA: z.string().default("Pâtes, petit paquet:2.49:500:g"),
     itemB: z.string().default("Pâtes, grand paquet:4.29:1:kg"),

@@ -96,7 +96,9 @@ export const LoanTags = defineComponent({
       const el = tagsRef.current;
       if (!el) return;
       let raf = 0;
-      const update = () => { if (el.clientWidth > 0) setTagsWidth(el.clientWidth); };
+      const update = () => {
+        if (el.clientWidth > 0) setTagsWidth((prev) => (Math.abs(prev - el.clientWidth) > 1 ? el.clientWidth : prev));
+      };
       update();
       if (typeof ResizeObserver === "undefined") return;
       const ro = new ResizeObserver(() => {
@@ -252,7 +254,7 @@ export const LoanTags = defineComponent({
           >
             <RovingPill style={barRoving.pillStyle} />
             {formPresent ? (
-              <div className="ln-bar-pane" data-closing={!adding || undefined} inert={!adding}>
+              <div className="ln-bar-pane" data-closing={!adding || undefined} inert={!adding || undefined}>
                 <form ref={formRef} className="ln-form" noValidate onSubmit={onSubmitAdd} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); closeForm(); } }}>
                   <span className="ln-in-wrap"><input ref={objInputRef} className="ln-in" value={objName} onChange={(e) => setObjName(e.target.value)} onKeyDown={onLoanInputKeyDown} placeholder={fr ? "Objet" : "Item"} maxLength={24} aria-label={fr ? "Objet" : "Item"} required /></span>
                   <span className="ln-in-wrap"><input className="ln-in" value={personName} onChange={(e) => setPersonName(e.target.value)} onKeyDown={onLoanInputKeyDown} placeholder={fr ? "Personne" : "Person"} maxLength={14} aria-label={fr ? "Personne" : "Person"} required /></span>

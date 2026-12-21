@@ -14,6 +14,7 @@ import {
   isVisionUnsupportedError,
   promptWithTextAttachments,
   scrubDataUrls,
+  serializeLiveState,
 } from "./livePatchHelpers";
 import { normalizeOpenUiSyntax } from "./liveRepair";
 import { readSseStream, SseIdleTimeout, type SseFrame } from "./sse";
@@ -73,11 +74,27 @@ export interface BrowserStreamOptions {
   mode?: "surface" | "patch";
   prompt: string;
   currentCode?: string;
+  history?: ReadonlyArray<{ readonly role: "user" | "assistant"; readonly content: string }>;
+  patchId?: string;
+  label?: string;
+  instruction?: string;
+  liveState?: Record<string, unknown>;
   attachments?: readonly LiveAttachmentPart[];
   systemAddendum?: string;
   rawText?: boolean;
   signal: AbortSignal;
   onCode: (code: string, ttfcMs: number | null) => void;
+}
+
+function buildBrowserPatchPrompt(options: BrowserStreamOptions): string {
+  const instruction = options.instruction?.trim() || options.label?.trim() || options.prompt.trim();
+  const parts = [`Patch the current surface in place: ${instruction}`];
+  const patchId = options.patchId?.trim() ?? "";
+  const stateText = serializeLiveState(options.liveState);
+  if (patchId.length > 0) parts.push(`Patch id: ${patchId}`);
+  if (stateText.length > 0) parts.push(`Live $state: ${stateText}`);
+  parts.push("Return only the changed or added OpenUI Lang statements (plus the updated container statement if you add a child), with no fences or prose.");
+  return parts.join("\n");
 }
 
 function buildHttpError(status: number, raw: string): LiveStreamError {
@@ -102,13 +119,20 @@ export async function streamBrowserCompletion(
   const model = options.config.model?.trim() || defaultModelFor(options.config.provider);
   const basePrompt = gateway ? buildCloudSystemPrompt() : buildDirectSystemPrompt();
   const sysContent = composeBrowserSystemPrompt(basePrompt, options.systemAddendum, options.mode);
-  const userText = promptWithTextAttachments(options.prompt, options.attachments);
+  const hasPatchFields = options.instruction !== undefined || options.label !== undefined || options.patchId !== undefined || options.liveState !== undefined;
+  const baseUserPrompt = options.mode === "patch" && hasPatchFields ? buildBrowserPatchPrompt(options) : options.prompt;
+  const userText = promptWithTextAttachments(baseUserPrompt, options.attachments);
   const imageUrls = (options.attachments ?? []).flatMap((part) => (part.kind === "image" && part.dataUrl?.trim() ? [part.dataUrl.trim()] : []));
   const userContent = imageUrls.length > 0
     ? [{ type: "text", text: userText }, ...imageUrls.map((url) => ({ type: "image_url", image_url: { url } }))]
     : userText;
+  const historyMsgs = (options.history ?? [])
+    .slice(-6)
+    .filter((t) => (t.role === "user" || t.role === "assistant") && t.content.trim().length > 0)
+    .map((t) => ({ role: t.role, content: t.content.trim().slice(0, 8000) }));
   const messages = [
     { role: "system", content: sysContent },
+    ...historyMsgs,
     ...(options.currentCode ? [{ role: "assistant", content: options.currentCode }] : []),
     { role: "user", content: userContent },
   ];
@@ -156,6 +180,7 @@ export async function streamBrowserCompletion(
       }
       const retryMessages = [
         { role: "system", content: `${sysContent}\n\n${VISION_UNAVAILABLE_NOTE}` },
+        ...historyMsgs,
         ...(options.currentCode ? [{ role: "assistant", content: options.currentCode }] : []),
         { role: "user", content: userText },
       ];

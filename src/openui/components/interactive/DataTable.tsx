@@ -75,9 +75,9 @@ export const TableRow = defineComponent({
               const numeric = ctx?.numericCols[index] === true;
               return (
                 <span key={index} role="gridcell"
-                  className={`min-w-0 py-2.5 text-[13px] leading-5 [overflow-wrap:anywhere] ${
-                    index === 0 ? "flex flex-wrap items-center gap-1.5 pl-4 pr-3 font-medium text-[var(--fg)]"
-                      : numeric ? "px-3 text-right tabular-nums text-[var(--fg-muted)]" : "px-3 tabular-nums text-[var(--fg-muted)]"
+                  className={`min-w-0 py-2.5 text-[13px] leading-5 ${
+                    index === 0 ? "flex flex-wrap items-center gap-1.5 pl-3.5 pr-2.5 font-medium break-normal [overflow-wrap:normal] text-[var(--fg)]"
+                      : numeric ? "whitespace-nowrap px-2.5 text-right tabular-nums text-[var(--fg-muted)]" : "px-2.5 break-normal [overflow-wrap:break-word] tabular-nums text-[var(--fg-muted)]"
                   }`}>
                   <span>{cell}</span>
                   {index === 0 && props.badge ? (
@@ -186,16 +186,19 @@ export const DataTable = defineComponent({
     const showFilter = entries.length >= 5 || trimmedQuery.length > 0;
     const shownCount = visibleIds ? visibleIds.size : entries.length;
     const isEmpty = shownCount === 0 && entries.length > 0;
-    const countLabel = `${shownCount} ${fr ? (shownCount > 1 ? "lignes" : "ligne") : (shownCount === 1 ? "row" : "rows")}`;
+    const showFilterCount = trimmedQuery.length > 0;
+    const countLabel = `${shownCount}/${entries.length}`;
 
     return (
-      <section {...bind} {...patchAttrs(isPatched, pulseKey)} aria-label={props.title} data-testid="forma-data-table" className={`forma-reveal flex flex-col gap-2.5 ${patchClass(isPatched, pulseKey)}`}>
+      <section {...bind} {...patchAttrs(isPatched, pulseKey)} aria-label={props.title} data-testid="forma-data-table" className={`forma-reveal flex flex-col gap-2 ${patchClass(isPatched, pulseKey)}`}>
         <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-          <div className="flex min-w-0 items-baseline gap-2.5">
+          <div className="flex min-w-0 items-baseline gap-2">
             <h3 className="truncate font-[family-name:var(--font-display)] text-[14px] font-semibold tracking-[-0.015em] text-[var(--fg)]">{props.title}</h3>
-            <span className="shrink-0 text-[12px] font-medium tabular-nums text-[var(--fg-muted)]">
-              <LiquidValue text={countLabel} />
-            </span>
+            {showFilterCount ? (
+              <span className="shrink-0 text-[12px] font-medium tabular-nums text-[var(--fg-muted)]">
+                <LiquidValue text={countLabel} />
+              </span>
+            ) : null}
           </div>
           <div
             data-open={showFilter ? "true" : "false"}
@@ -206,7 +209,7 @@ export const DataTable = defineComponent({
           >
             <div className="min-w-0 overflow-hidden">
               <label className="relative flex items-center">
-                <Search size={13} aria-hidden="true" className="pointer-events-none absolute left-2.5 text-[var(--fg-muted)]" />
+                <Search size={12} aria-hidden="true" className="pointer-events-none absolute left-2.5 text-[var(--fg-muted)]" />
                 <input
                   type="search"
                   value={query}
@@ -214,7 +217,7 @@ export const DataTable = defineComponent({
                   onChange={(event) => setQuery(event.currentTarget.value)}
                   placeholder={fr ? "Filtrer…" : "Filter…"}
                   aria-label={fr ? `Filtrer ${props.title}` : `Filter ${props.title}`}
-                  className="forma-field-flat min-h-9 w-44 rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] pl-8 pr-3 text-[12px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] [@media(pointer:coarse)]:min-h-11"
+                  className="forma-field-flat min-h-8 w-36 rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] pl-7 pr-2.5 text-[12px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] [@media(pointer:coarse)]:min-h-11"
                 />
               </label>
             </div>
@@ -226,12 +229,14 @@ export const DataTable = defineComponent({
               {columns.map((col, idx) => {
                 const active = sort?.col === idx;
                 const numeric = numericCols[idx] === true;
-                const arrow = <ArrowUp size={12} aria-hidden="true" className={`shrink-0 transition-[transform,opacity] duration-200 motion-reduce:transition-none ${active ? "opacity-100" : "opacity-0"} ${active && sort.dir === "desc" ? "rotate-180" : ""}`} />;
+                const arrow = active ? (
+                  <ArrowUp size={11} aria-hidden="true" className={`shrink-0 transition-transform duration-200 motion-reduce:transition-none ${sort.dir === "desc" ? "rotate-180" : ""}`} />
+                ) : null;
                 return (
                   <div key={`${col}-${idx}`} role="columnheader" aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"} className="min-w-0">
                     <button type="button" onClick={() => cycleSort(idx)}
-                      className={`forma-press forma-focus-glow inline-flex min-h-10 w-full cursor-pointer items-center gap-1.5 py-2 text-[12px] font-semibold tracking-[-0.01em] transition-colors duration-150 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11 ${
-                        idx === 0 ? "pl-4 pr-3 text-left" : numeric ? "justify-end px-3 text-right" : "px-3 text-left"
+                      className={`forma-press forma-focus-glow inline-flex min-h-9 w-full cursor-pointer items-center gap-1 py-2 text-[12px] font-semibold tracking-[-0.01em] transition-colors duration-150 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11 ${
+                        idx === 0 ? "pl-3.5 pr-2.5 text-left" : numeric ? "justify-end px-2.5 text-right" : "px-2.5 text-left"
                       } ${active ? "text-[var(--fg)]" : "text-[var(--fg-muted)] [@media(hover:hover)]:hover:text-[var(--fg)]"}`}>
                       {numeric ? arrow : null}
                       <span className="truncate">{col}</span>

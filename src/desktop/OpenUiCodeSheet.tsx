@@ -1,6 +1,7 @@
 /* Live OpenUI Lang 1.0 stream & reactive $state inspector for desktop surfaces (Warm Atelier). */
 import { Check, Copy, X } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from "react";
+import { createPortal } from "react-dom";
 import { usePanelPresence } from "@/components/studio/Popup";
 import { estimateTokenSavings } from "@/engine/metrics";
 import { clearActiveOpenUiCode, publishActiveOpenUiCode } from "@/openui/openUiProofData";
@@ -17,6 +18,9 @@ import {
 import "@/styles/openuiCodeSheet.css";
 
 export { pickCodeSheetSide, summarizeStateValue };
+
+const CODE_SHEET_HIGHER_ESC_SEL =
+  '.forma-modal-sheet:not([data-closing="true"]), .sf-modal-backdrop:not([data-closing="true"]), .fs-popup:not([data-closing="true"]), .forma-select-menu:not([data-closing="true"]), .outil-dp:not([data-closing="true"]), .outil-ctx-menu:not([data-closing]), .lasso-surface[data-resizing="true"], .wd-menu:not([data-closing="true"]), .wd-start:not([data-closing="true"])';
 
 export const OPENUI_CODE_EVENT = "forma:openui-code";
 
@@ -88,7 +92,9 @@ export function OpenUiCodeSheet({ open, code, streaming, state, lang, onClose, o
   useEffect(() => {
     if (!visible) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!e.defaultPrevented && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); }
+      if (e.defaultPrevented || e.isComposing || e.key !== "Escape") return;
+      if (typeof document !== "undefined" && document.querySelector(CODE_SHEET_HIGHER_ESC_SEL)) return;
+      e.preventDefault(); e.stopPropagation(); onClose();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -102,6 +108,7 @@ export function OpenUiCodeSheet({ open, code, streaming, state, lang, onClose, o
       flipAnimRef.current = null;
       return;
     }
+    let rafId = 0;
     const updateSide = (allowFlip: boolean) => {
       const next = pickCodeSheetSide(
         window.innerWidth,
@@ -116,16 +123,22 @@ export function OpenUiCodeSheet({ open, code, streaming, state, lang, onClose, o
     };
     updateSide(wasVisibleRef.current);
     wasVisibleRef.current = true;
-    const onRelayout = () => updateSide(true);
-    window.addEventListener("resize", onRelayout);
+    const onRelayout = () => {
+      if (rafId) return;
+      rafId = typeof requestAnimationFrame === "function"
+        ? requestAnimationFrame(() => { rafId = 0; updateSide(true); })
+        : (updateSide(true), 0);
+    };
+    window.addEventListener("resize", onRelayout, { passive: true });
     window.addEventListener("forma:draw-handoff-done", onRelayout);
     window.addEventListener("forma:hit-regions-dirty", onRelayout);
     return () => {
       window.removeEventListener("resize", onRelayout);
       window.removeEventListener("forma:draw-handoff-done", onRelayout);
       window.removeEventListener("forma:hit-regions-dirty", onRelayout);
+      if (rafId && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
     };
-  }, [visible, code]);
+  }, [visible]);
 
   useLayoutEffect(() => {
     const prevSide = prevSideRef.current;
@@ -161,7 +174,7 @@ export function OpenUiCodeSheet({ open, code, streaming, state, lang, onClose, o
     }, () => undefined);
   };
 
-  return (
+  const sheet = (
     <aside
       ref={sheetRef}
       className="oui-sheet"
@@ -237,4 +250,6 @@ export function OpenUiCodeSheet({ open, code, streaming, state, lang, onClose, o
       </div>
     </aside>
   );
+
+  return typeof document !== "undefined" && document.body ? createPortal(sheet, document.body) : sheet;
 }

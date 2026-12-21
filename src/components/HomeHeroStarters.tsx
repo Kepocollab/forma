@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type JSX } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { Lasso, Link2, PenLine } from "lucide-react";
 import type { ContextLang } from "@/context/types";
 import { inkCssVar } from "@/components/creations/SavedFolderIcon";
 import { dispatchOpenCreation, useSavedCreations } from "@/storage/savedCreations";
@@ -7,17 +7,30 @@ import { dispatchOpenCreation, useSavedCreations } from "@/storage/savedCreation
 const RECENT_EXIT_MS = 240;
 const prefersReducedMotion = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export const HOME_STARTER_PROMPTS: Readonly<Record<ContextLang, readonly string[]>> = {
+export type HomeStarterActionId = "trace" | "link" | "notebook";
+
+export interface HomeStarterItem {
+  readonly id: HomeStarterActionId;
+  readonly label: string;
+  readonly prompt?: string;
+}
+
+export const HOME_STARTER_ITEMS: Readonly<Record<ContextLang, readonly HomeStarterItem[]>> = {
   en: [
-    "Split a $78.10 dinner between 4 friends with editable names",
-    "Daily focus & habit dashboard for this week",
-    "Plan my 3 priorities for tomorrow with time blocks",
+    { id: "trace", label: "Try Trace" },
+    { id: "link", label: "Link Trait" },
+    { id: "notebook", label: "Write me a notebook", prompt: "Write me a notebook" },
   ],
   fr: [
-    "Partage une addition de 78,10 € entre 4 amis avec prénoms modifiables",
-    "Tableau d'habitudes et focus de la semaine",
-    "Planifie mes 3 priorités de demain par créneaux",
+    { id: "trace", label: "Tester Tracé" },
+    { id: "link", label: "Lier Trait" },
+    { id: "notebook", label: "Écris-moi un carnet", prompt: "Écris-moi un carnet" },
   ],
+};
+
+export const HOME_STARTER_PROMPTS: Readonly<Record<ContextLang, readonly string[]>> = {
+  en: ["Write me a notebook"],
+  fr: ["Écris-moi un carnet"],
 };
 
 export function HomeHeroHeader({ lang, hidden = false }: { lang: ContextLang; hidden?: boolean }): JSX.Element {
@@ -29,8 +42,8 @@ export function HomeHeroHeader({ lang, hidden = false }: { lang: ContextLang; hi
       </h1>
       <p className="fm-home-subhead">
         {fr
-          ? "Demande une fois, obtiens un micro-outil cliquable à garder — pas un mur de texte."
-          : "Ask once, get a live micro-app you can click and keep — not a wall of chat text."}
+          ? "Demande, entoure ou relie — obtiens un micro-outil cliquable à garder, pas un mur de texte."
+          : "Ask, circle, or link — get a live micro-app you can click and keep, not a wall of chat text."}
       </p>
     </header>
   );
@@ -41,34 +54,47 @@ export interface HomeStarterChipsProps {
   disabled?: boolean;
   hidden?: boolean;
   onSelect: (prompt: string) => void;
+  onTryTrace?: () => void;
+  onLinkTrait?: () => void;
 }
 
-export function HomeStarterChips({ lang, disabled = false, hidden = false, onSelect }: HomeStarterChipsProps): JSX.Element {
+export function HomeStarterChips({
+  lang, disabled = false, hidden = false, onSelect, onTryTrace, onLinkTrait,
+}: HomeStarterChipsProps): JSX.Element {
   const fr = lang === "fr";
-  const prompts = HOME_STARTER_PROMPTS[lang];
+  const items = HOME_STARTER_ITEMS[lang];
+  const handleClick = (item: HomeStarterItem): void => {
+    if (item.id === "trace") { onTryTrace?.(); return; }
+    if (item.id === "link") { onLinkTrait?.(); return; }
+    if (item.prompt) onSelect(item.prompt);
+  };
   return (
     <div
       className="fm-home-starters"
       role="group"
-      aria-label={fr ? "Exemples d'invites" : "Starter prompts"}
+      aria-label={fr ? "Actions rapides" : "Quick actions"}
       data-testid="forma-starter-chips"
       aria-hidden={hidden ? true : undefined}
       inert={hidden ? true : undefined}
     >
-      {prompts.map((prompt, index) => (
-        <button
-          key={prompt}
-          type="button"
-          className="fm-starter-chip"
-          data-testid="forma-starter-chip"
-          style={{ "--chip-i": index } as CSSProperties}
-          disabled={disabled}
-          onClick={() => onSelect(prompt)}
-        >
-          <span className="fm-starter-chip-label">{prompt}</span>
-          <ArrowUpRight size={13} strokeWidth={1.85} className="fm-starter-chip-arrow" aria-hidden="true" />
-        </button>
-      ))}
+      {items.map((item, index) => {
+        const Icon = item.id === "trace" ? Lasso : item.id === "link" ? Link2 : PenLine;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            className="fm-starter-chip"
+            data-testid="forma-starter-chip"
+            data-starter-id={item.id}
+            style={{ "--chip-i": index } as CSSProperties}
+            disabled={disabled}
+            onClick={() => handleClick(item)}
+          >
+            <Icon size={13} strokeWidth={1.85} className="fm-starter-chip-arrow" aria-hidden="true" />
+            <span className="fm-starter-chip-label">{item.label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

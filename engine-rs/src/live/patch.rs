@@ -6,7 +6,8 @@ pub(crate) const PATCH_ADDENDUM: &str = "\
 PATCH MODE — surgical refinement of the current surface (the previous assistant message).\n\
 Return ONLY the 2-6 OpenUI Lang statements that change or are added (plus the updated container statement, e.g. `root = Surface([...])` or its board line, if you add a child reference) so the host can merge them into the living surface in place.\n\
 NEVER repeat untouched statements, NEVER wrap in Markdown fences or add prose, and preserve existing `$state` variable names across all 36 Outils unless you intentionally add new ones.\n\
-NEVER drop untouched children from `root = Surface([...])`. When refining an existing block, patch its existing variable names in place: update `WeightedMatrix` criteria/candidates by their existing statement names (keeping untouched `MatrixCriterion`/`MatrixCandidate` rows), `BudgetSplit` slices by their existing `BudgetSlice` names, `NotebookBoard` lines in place, and any `ChecklistBoard`/`TimelineBoard`/`DataTable` row under its existing statement name, id, and `$binding`.\n\
+NEVER drop untouched children from `root = Surface([...])`. When refining an existing block, patch its existing variable names in place: update `WeightedMatrix` criteria/candidates by their existing statement names (keeping untouched `MatrixCriterion`/`MatrixCandidate` rows), `BudgetSplit` slices by their existing `BudgetSlice` names, `NotebookBoard` lines in place, any `ChecklistBoard`/`TimelineBoard`/`DataTable` row under its existing statement name, id, and `$binding`, and any TRAIT Canvas block (`TranslateCard`, `GlossCard`, `InkScene`/`InkPath`/`InkCallout`, `ScatterPlot`/`ScatterPoint`, `StepFlow`/`FlowNode`, `AnnotatedExcerpt`/`TextSpan`, `AxisCompare`/`AxisRow`, `LiveFormula`/`FormulaVar`) preserving its `$focus`/`$selected`/`$active`/`$values` state variable.\n\
+When patching a component whose array items were written inline, keep every unchanged item inline or declare every symbol referenced in the array.\n\
 Do not reattach a patched child row to `root`.\n\
 Match the user domain and units verbatim, and keep every statement on a single line.";
 
@@ -78,6 +79,9 @@ mod tests {
         assert!(PATCH_ADDENDUM.contains("WeightedMatrix"));
         assert!(PATCH_ADDENDUM.contains("BudgetSplit"));
         assert!(PATCH_ADDENDUM.contains("NotebookBoard"));
+        for sym in ["TranslateCard", "GlossCard", "InkScene", "ScatterPlot", "StepFlow", "AnnotatedExcerpt", "AxisCompare", "LiveFormula", "$focus", "$selected", "$active", "$values"] {
+            assert!(PATCH_ADDENDUM.contains(sym), "missing {sym}");
+        }
     }
     #[test] fn label_falls_back_when_instruction_missing_and_state_clips() {
         let payload = Json::parse(r#"{"label":"Switch to euros","liveState":{"$x":1}}"#).unwrap();

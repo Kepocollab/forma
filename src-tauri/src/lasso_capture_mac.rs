@@ -2,7 +2,7 @@
 //! Accessibility (`AX`) reading with `AXSecureTextField` privacy detection, and RAM-only JPEG capture.
 #[cfg(not(target_os = "macos"))]
 #[allow(dead_code)]
-pub fn capture_region(_r: crate::lasso::LassoRect, _v: crate::input::Viewport, _d: std::time::Instant) -> crate::lasso::RawCapture {
+pub fn capture_region(_r: crate::lasso::LassoRect, _v: crate::input::Viewport, _w: Option<u32>, _d: std::time::Instant, _c: &std::sync::Arc<std::sync::atomic::AtomicBool>) -> crate::lasso::RawCapture {
     crate::lasso::RawCapture { jpeg_bytes: None, width: 0, height: 0, blocks: Vec::new(), window: None, private_hit: false, screen_permission_denied: false, reason: Some("unsupported".into()) }
 }
 
@@ -12,6 +12,8 @@ mod img;
 
 #[cfg(target_os = "macos")]
 mod mac {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
     use std::time::{Duration, Instant};
 
     use super::img;
@@ -23,23 +25,30 @@ mod mac {
     };
     use crate::macos_cf::{list_app_windows, CgWindow};
 
+    const MAX_SIDE_WINDOWS: usize = 4;
+
     const BLOCKLIST: &[&str] = &[
-        "WindowManager", "Dock", "Control Center", "Spotlight", "Notification Center", "SystemUIServer",
-        "Window Server", "Wallpaper", "TextInputMenuAgent", "loginwindow", "CoreServicesUIAgent",
-        "UniversalControl", "TextInputSwitcher", "AutoFill", "OSDUIHelper", "PAH_Extension", "screencaptureui",
+        "WindowManager", "Dock", "Control Center", "ControlCenter", "Spotlight", "Notification Center",
+        "NotificationCenter", "UserNotificationCenter", "SystemUIServer", "Window Server", "Wallpaper",
+        "TextInputMenuAgent", "loginwindow", "CoreServicesUIAgent", "UniversalControl", "TextInputSwitcher",
+        "AutoFill", "OSDUIHelper", "PAH_Extension", "screencaptureui", "corespotlightd", "CoreLocationAgent",
+        "CursorUIViewService", "Open and Save Panel Service",
     ];
 
-    fn read_ax_bounded(win: &CgWindow, expected_title: &str, screen_rect: LassoRect, budget: Duration) -> Option<ax_read::AxRead> {
-        if !ax_read::trusted() || budget < Duration::from_millis(40) { return None; }
+    fn read_ax_bounded(win: &CgWindow, expected_title: &str, screen_rect: LassoRect, budget: Duration, cancel: &Arc<AtomicBool>) -> Option<ax_read::AxRead> {
+        if cancel.load(Ordering::Relaxed) || !ax_read::trusted() || budget < Duration::from_millis(40) { return None; }
         let (pid, bounds, title_arg) = (win.pid as i32, (win.x, win.y, win.w, win.h), expected_title.to_string());
+        let wid = u32::try_from(win.number).ok().filter(|&n| n > 0);
         let clip = Some((screen_rect.x, screen_rect.y, screen_rect.w, screen_rect.h));
+        let cancel_c = Arc::clone(cancel);
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
-        std::thread::spawn(move || { let _ = tx.send(ax_read::read_window_region(pid, bounds, &title_arg, clip, budget)); });
+        std::thread::spawn(move || { let _ = tx.send(ax_read::read_window_region(pid, wid, bounds, &title_arg, clip, budget, Some(cancel_c))); });
         rx.recv_timeout(budget + Duration::from_millis(40)).ok()
     }
 
-    pub fn capture_region(region: LassoRect, viewport: Viewport, deadline: Instant) -> RawCapture {
-        let (ox, oy) = (viewport.x / viewport.scale, viewport.y / viewport.scale);
+    pub fn capture_region(region: LassoRect, viewport: Viewport, overlay_wid: Option<u32>, deadline: Instant, cancel: &Arc<AtomicBool>) -> RawCapture {
+        let (ox, oy, vw, vh) = (viewport.x / viewport.scale, viewport.y / viewport.scale, viewport.w / viewport.scale, viewport.h / viewport.scale);
+        let overlay_bounds = [ox, oy, vw, vh];
         let screen_rect = LassoRect { x: ox + region.x, y: oy + region.y, w: region.w, h: region.h };
         let own_pid = std::process::id() as i64;
         let overlapping: Vec<CgWindow> = list_app_windows()
@@ -62,7 +71,7 @@ mod mac {
             let above_primary = &rects[..pidx];
             let rem = deadline.saturating_duration_since(Instant::now());
             let ax_budget = rem.saturating_sub(Duration::from_millis(240)).min(Duration::from_millis(920));
-            if let Some(ax) = read_ax_bounded(win, &title, screen_rect, ax_budget) {
+            if let Some(ax) = read_ax_bounded(win, &title, screen_rect, ax_budget, cancel) {
                 if title.trim().is_empty() && !ax.title.trim().is_empty() { title = ax.title; }
                 if ax.secure_hit || is_sensitive_window(&win.owner, &title) { private_hit = true; }
                 for b in ax.blocks {
@@ -79,12 +88,14 @@ mod mac {
                     }
                 }
             }
-            // Check any other visibly-overlapping side window inside `screen_rect` for secure fields before pixel capture.
-            if !private_hit {
+            // Check up to MAX_SIDE_WINDOWS visibly-overlapping side windows for secure fields before pixel capture.
+            if !private_hit && !cancel.load(Ordering::Relaxed) {
+                let mut side_probed = 0usize;
                 for (idx, other) in overlapping.iter().enumerate() {
-                    if idx == pidx || vis_areas[idx] <= 0.0 { continue; }
+                    if idx == pidx || vis_areas[idx] <= 0.0 || cancel.load(Ordering::Relaxed) || side_probed >= MAX_SIDE_WINDOWS { continue; }
+                    side_probed += 1;
                     let side_rem = deadline.saturating_duration_since(Instant::now()).saturating_sub(Duration::from_millis(220)).min(Duration::from_millis(160));
-                    if let Some(ax) = read_ax_bounded(other, &other.name, screen_rect, side_rem) {
+                    if let Some(ax) = read_ax_bounded(other, &other.name, screen_rect, side_rem, cancel) {
                         if ax.secure_hit || is_sensitive_window(&other.owner, &ax.title) { private_hit = true; break; }
                     }
                 }
@@ -92,8 +103,8 @@ mod mac {
         }
 
         let (mut jpeg_bytes, mut img_w, mut img_h, mut perm_denied) = (None, 0u32, 0u32, false);
-        if !private_hit && Instant::now() < deadline {
-            match img::capture_jpeg_below_overlay(screen_rect) {
+        if !private_hit && !cancel.load(Ordering::Relaxed) && Instant::now() < deadline {
+            match img::capture_jpeg_below_overlay(screen_rect, overlay_wid, overlay_bounds) {
                 Ok((b, w, h)) => { jpeg_bytes = Some(b); img_w = w; img_h = h; }
                 Err(true) => perm_denied = true,
                 Err(false) => {}

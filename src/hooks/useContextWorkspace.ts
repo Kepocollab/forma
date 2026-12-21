@@ -32,7 +32,10 @@ export function useContextWorkspace(notify: (message: string) => void) {
     if (typeof window === "undefined") return undefined;
     const onLangSync = (event: Event) => {
       const next = (event as CustomEvent<{ lang?: unknown } | undefined>).detail?.lang;
-      if (next === "fr" || next === "en") setLang(next);
+      if (next === "fr" || next === "en") {
+        setLang(next);
+        try { localStorage.setItem("forma-language", next); } catch { /* session only */ }
+      }
     };
     window.addEventListener("forma:lang-sync", onLangSync);
     return () => window.removeEventListener("forma:lang-sync", onLangSync);

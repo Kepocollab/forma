@@ -1,3 +1,5 @@
+import "@/styles/traitCanvas.css";
+import "@/styles/traitCanvasActions.css";
 import { isElementNode } from "@openuidev/lang-core";
 import type { CSSProperties } from "react";
 import { defineComponent } from "@openuidev/react-lang";
@@ -12,6 +14,7 @@ import { ChoiceBar } from "./interactive/ChoiceBar";
 import { ChecklistBoard } from "./interactive/ChecklistBoard";
 import { DataTable } from "./interactive/DataTable";
 import { TimelineBoard } from "./interactive/TimelineBoard";
+import { ALL_CANVAS_REFS } from "./canvas";
 import { NotebookBoard } from "@/openui/lazyBoards";
 import { LogStream } from "@/openui/lazyLogs";
 import { ALL_OUTIL_REFS } from "@/openui/lazyOutils";
@@ -31,6 +34,7 @@ const contentBlocks = [
   ChecklistBoard.ref,
   DataTable.ref,
   TimelineBoard.ref,
+  ...ALL_CANVAS_REFS,
   NotebookBoard.ref,
   LogStream.ref,
   ...ALL_OUTIL_REFS,
@@ -39,6 +43,13 @@ const contentBlocks = [
   ...ALL_MONID_REFS,
   ...ALL_SYSTEM_REFS,
 ] as const;
+
+const AUTO_MOTION_BLOCKS = new Set([
+  "SurfaceHeader", "MetricStrip", "BudgetSplit", "WeightedMatrix",
+  "ToggleSwitch", "SliderControl", "ChoiceBar", "ChecklistBoard", "DataTable", "TimelineBoard",
+  "TranslateCard", "GlossCard", "InkScene", "ScatterPlot", "StepFlow", "AnnotatedExcerpt", "AxisCompare", "LiveFormula",
+  "LogStream", "OutilClarify", "OutilPluginPrompt", "OutilFallback",
+]);
 
 const surfaceUnion = z.union([SurfaceHeader.ref, ...contentBlocks]);
 
@@ -71,10 +82,12 @@ export const Surface = defineComponent({
         {children.map((node, i) => {
           const type = isElementNode(node) ? node.typeName : undefined;
           const tranche = type === "WeightedMatrix" ? "matrix" : undefined;
+          const autoMotion = type && AUTO_MOTION_BLOCKS.has(type) ? "true" : undefined;
           return (
             <div
               className="forma-tool-block"
               data-tool-tranche={tranche}
+              data-auto-motion={autoMotion}
               style={{ "--slot-index": Math.min(i, 5) } as CSSProperties}
               key={keys[i]}
             >

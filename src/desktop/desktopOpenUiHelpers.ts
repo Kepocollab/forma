@@ -16,6 +16,8 @@ import { buildDesktopCompareFallback } from "@/openui/toolStrictPrompts";
 import { OUTIL_SCALE_STEPS } from "@/openui/components/outils/cadre/OutilContextMenu";
 import { EASE, clamp, emitOutilToast, prefersReduced } from "@/openui/components/outils/cadre/outilKit";
 import type { DesktopOpenUiMode } from "./companionAction";
+import { extractLassoLocalOpenUi } from "./lasso/lassoOfflineOpenUi";
+import { CANVAS_COMPACT_SIGNATURES } from "./lasso/lassoPrompt";
 import { componentNameForToolId, isDeskWidgetProgram, mergeDesktopOutilPrograms, openToolsInCode } from "./creationsBridge";
 import { hasProgramComponent } from "./desktopOverlayPlacement";
 export {
@@ -31,8 +33,10 @@ export {
 export const STRICT_NOTEBOOK_ONLY =
   'STRICT: You can ONLY emit NotebookBoard (lined or grid). Emit ONLY:\nroot = Surface([nb])\n$notebook = ""\nnb = NotebookBoard(title, "lined" | "grid", ["SECTION", "[ ] task · 09:00", "• item"], $notebook, "en" | "fr")\nUse "grid" if the user asks for a grid/grille/quadrillé/carreaux, otherwise "lined". Keep title <= 26 chars. HARD LIMIT: every item <= 40 characters, counted, or it is cut off on screen: write it like a note, not a sentence ("Deep work — Priority 1 · 09:00"), drop filler words, never chain two facts in one item. Match the user\'s language exactly ("en" for English prompts). NEVER emit any other component.';
 
-export const DESKTOP_RICH_ADDENDUM =
-  'Desktop visualization mode: emit a compact, root-first OpenUI Surface fitting cleanly above the fold. Select every component strictly from its group notes: NEVER emit any Git/GitHub tool (GitHubPrGate, GitCommitBox, etc.) unless the user explicitly mentions Git, GitHub, a PR, repo, commit, branch, diff, issue, or CI (everyday words like "relecture" or "review" are NOT GitHub). For "décompte / compte à rebours / countdown / jusqu\'au <date>", emit CountdownBlock(["Label:YYYY-MM-DD"], $st, lang). For multi-criteria comparisons (A vs B), emit SurfaceHeader + a populated WeightedMatrix with $pick = "" (never pre-select an option before the user clicks), domain-specific criteria, weights, scores (0-100), and pros/cons. For PDF invoices, receipts, or itemized CSV breakdowns, emit SurfaceHeader + MetricStrip(MetricTile) + BudgetSplit(BudgetSlice with exact line amount as the 6th argument so exact prices like 49.00 and 18.50 display verbatim). For Gmail, Google Drive, or Google Calendar topics, emit GmailStack, DriveTray, or CalendarPlanner. If the user asks for multiple tools or a tool plus NotebookBoard in one prompt, emit ALL requested components together inside root = Surface([...]) with distinct $state variables and ALWAYS pass every extracted prompt argument (departure "HH:MM", steps ["Name:min"], events ["Label:YYYY-MM-DD"], items, amounts, names) instead of leaving empty defaults. Never reply in prose.';
+export const DESKTOP_RICH_ADDENDUM = [
+  'Desktop visualization mode: emit a compact, root-first animated OpenUI Surface fitting cleanly above the fold. Everyday TRAIT Canvas primitives are available when they fit best: TranslateCard (translations/unit conversions, no SurfaceHeader), GlossCard (+ InkScene calligraphic SVG sketch when a visual clarifies a concept/dimensions), ScatterPlot (AI benchmarks & cost×quality Pareto trade-offs — NEVER BudgetSplit on $/1M rates), StepFlow (terminal errors/bugs/pipelines), AnnotatedExcerpt (contract/clause X-ray), AxisCompare (1×2 everyday diptych), LiveFormula (interactive arithmetic calculator, 0 dead sliders). Select every other component strictly from its group notes: NEVER emit any Git/GitHub tool unless the user explicitly mentions Git, GitHub, a PR, repo, commit, branch, diff, issue, or CI. For "décompte / compte à rebours / countdown / jusqu\'au <date>", emit CountdownBlock(["Label:YYYY-MM-DD"], $st, lang). For multi-criteria comparisons (A vs B), emit SurfaceHeader + WeightedMatrix ($pick = ""). For itemized PDF invoices/receipts, emit SurfaceHeader + MetricStrip(MetricTile) + BudgetSplit(BudgetSlice with exact 6th-arg amount). For Gmail/Drive/Calendar, emit GmailStack/DriveTray/CalendarPlanner. Never reply in prose.',
+  CANVAS_COMPACT_SIGNATURES,
+].join("\n");
 
 export const DESKTOP_MULTI_ADDENDUM =
   'Multi-tool mode: emit ALL requested tools together inside root = Surface([t1, t2, ...]) with a distinct $state = "" variable per tool. Select each component strictly according to its group notes: "routine du matin / morning routine" -> MorningRoutine("HH:MM", ["Step:min", ...], $st, lang); "décompte / compte à rebours / countdown / jusqu\'au <date> / until <date>" -> CountdownBlock(["Label:YYYY-MM-DD"], $st, lang). NEVER emit a Git or GitHub tool (GitHubPrGate, GitCommitBox, etc.) unless the user explicitly mentions Git, GitHub, a PR, repo, commit, branch, diff, issue, or CI — words like "relecture" or "review" for notes/documents are NOT GitHub. ALWAYS extract and pass every concrete argument from the prompt (departure, steps, events, items, prices, names) to each tool — NEVER emit empty arrays [] or default values ("08:15") when the prompt supplies values. Match the user\'s language ("fr" or "en") for labels and the final lang argument. Never reply in prose.';
@@ -134,6 +138,15 @@ export function buildLocalFallback(
   const gitHit = routeGitOutilPrompt(prompt, effLang);
   const sysHit = routeSystemPrompt(prompt, effLang);
   const routed = routeOutilPrompt(prompt, { lang: effLang, mode: "offline", openToolIds: openToolsInCode(currentCode), currentCode, connectedPlugins, fileContext });
+  if (mode === "canvas") {
+    const src = (fileContext?.trim() || prompt).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const region = {
+      id: "r1", rect: { x: 0, y: 0, w: 400, h: 200 }, points: [], maskedCount: 0, privateHit: false, sourceKind: "dom" as const,
+      textBlocks: src.map((text, i) => ({ id: `b${i + 1}`, text, rect: { x: 0, y: i * 24, w: 380, h: 20 } })),
+      textSummary: src.join("\n"), windowMeta: { app: "TRAIT", title: prompt.slice(0, 42) },
+    };
+    return extractLassoLocalOpenUi([region], effLang);
+  }
   if (mode === "clarify") {
     if (routed.kind === "clarify") return routed.code;
     const fr = effLang === "fr";

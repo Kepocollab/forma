@@ -74,22 +74,6 @@ function MonidActivation({ reason, fr }: { reason: string; fr: boolean }) {
     <div className="flex w-full flex-col items-start gap-3">
       <p className="text-[13px] leading-relaxed text-[var(--fg-muted)]">{reason}</p>
       <div className="flex w-full flex-col items-start">
-        <div className="forma-liquid-expand w-full" data-open={open ? "true" : "false"} aria-hidden={!open} inert={!open}>
-          <div className="forma-liquid-inner">
-            <form className="flex w-full flex-col gap-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-              <label className="forma-field-flat flex w-full items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1">
-                <KeyRound size={14} strokeWidth={1.8} className="shrink-0 text-[var(--fg-muted)]" aria-hidden="true" />
-                <input ref={inputRef} type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => { setKey(e.target.value); setError(null); }}
-                  placeholder={fr ? "Clé API Monid…" : "Monid API key…"} aria-label={fr ? "Clé API Monid" : "Monid API key"}
-                  className="min-w-0 flex-1 border-0 bg-transparent py-1.5 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]" />
-              </label>
-              <div className="flex flex-wrap items-center gap-2">
-                <button type="submit" disabled={busy || key.trim().length < 8} className={MONID_PRIMARY}>{fr ? "Valider" : "Save"}</button>
-                <button type="button" disabled={busy} onClick={() => { setOpen(false); setKey(""); setError(null); }} className="outil-status-btn forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--fg)] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-40">{fr ? "Annuler" : "Cancel"}</button>
-              </div>
-            </form>
-          </div>
-        </div>
         <div className="forma-liquid-expand w-full" data-open={!open ? "true" : "false"} aria-hidden={open} inert={open}>
           <div className="forma-liquid-inner">
             <div className="flex flex-col items-start">
@@ -105,6 +89,22 @@ function MonidActivation({ reason, fr }: { reason: string; fr: boolean }) {
                 </div>
               </GridRevealRow>
             </div>
+          </div>
+        </div>
+        <div className="forma-liquid-expand w-full" data-open={open ? "true" : "false"} aria-hidden={!open} inert={!open}>
+          <div className="forma-liquid-inner">
+            <form className="flex w-full flex-col gap-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+              <label className="forma-field-flat flex w-full items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1">
+                <KeyRound size={14} strokeWidth={1.8} className="shrink-0 text-[var(--fg-muted)]" aria-hidden="true" />
+                <input ref={inputRef} type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => { setKey(e.target.value); setError(null); }}
+                  placeholder={fr ? "Clé API Monid…" : "Monid API key…"} aria-label={fr ? "Clé API Monid" : "Monid API key"}
+                  className="min-w-0 flex-1 border-0 bg-transparent py-1.5 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]" />
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="submit" disabled={busy || key.trim().length < 8} className={MONID_PRIMARY}>{fr ? "Valider" : "Save"}</button>
+                <button type="button" disabled={busy} onClick={() => { setOpen(false); setKey(""); setError(null); }} className="outil-status-btn forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--fg)] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-40">{fr ? "Annuler" : "Cancel"}</button>
+              </div>
+            </form>
           </div>
         </div>
         <div className="forma-liquid-expand w-full" data-open={error ? "true" : "false"} aria-hidden={!error} inert={!error}>
@@ -234,6 +234,7 @@ export const OutilFallback = defineComponent({
   }),
   component: ({ props, bindSource }) => {
     const host = useFormaHost();
+    const scope = host?.workspaceId?.startsWith("lasso") ? "lasso" : "desktop";
     const fr = (props.lang ?? host?.lang ?? "en") === "fr";
     const title = props.title.trim() || (fr ? "Service momentanément indisponible" : "Temporarily unavailable");
     const norm = (s: string) => s.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
@@ -255,7 +256,7 @@ export const OutilFallback = defineComponent({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => emitCustomEvent("forma:outil-retry", { title })}
+              onClick={() => emitCustomEvent("forma:outil-retry", { title, scope })}
               className="outil-status-btn forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-1.5 text-[13px] font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90"
             >
               <RotateCcw size={14} strokeWidth={1.8} aria-hidden="true" />
@@ -264,7 +265,7 @@ export const OutilFallback = defineComponent({
             <button
               type="button"
               data-testid="outil-fallback-local"
-              onClick={() => emitCustomEvent("forma:outil-local", { title })}
+              onClick={() => emitCustomEvent("forma:outil-local", { title, scope })}
               className="outil-status-btn forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--fg)] transition-colors hover:bg-[var(--surface-hover)]"
             >
               <Laptop size={14} strokeWidth={1.8} aria-hidden="true" />

@@ -22,6 +22,8 @@ fn main() {
                 "cover_painted",
                 "main_handoff",
                 "open_external_url",
+                "set_lasso_armed",
+                "capture_lasso_region",
             ]),
         ),
     )

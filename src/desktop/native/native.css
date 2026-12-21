@@ -1,5 +1,5 @@
-/* Forma Desktop native shell (Tauri v2): transparent full-work-area overlay on the real OS
-   desktop. Curtain → twin-flame reveal → Forma apps, Trait and OpenUI tools, plus a compact
+/* TRAIT Desktop native shell (Tauri v2): transparent full-work-area overlay on the real OS
+   desktop. Curtain → twin-flame reveal → TRAIT apps, Trait and OpenUI tools, plus a compact
    launcher pill. Semantic tokens only; motion on transform/opacity; honors reduced motion. */
 
 html[data-shell="native"],
@@ -10,23 +10,28 @@ html[data-shell="native"] #root {
 html[data-shell="native"] body { overflow: hidden; }
 html[data-shell="native"] #forma-desktop-host { background: transparent; }
 html[data-shell="native"] #forma-desktop-host[data-stage-leaving="true"] {
-  opacity: 0; pointer-events: none;
-  transition: opacity 160ms var(--ease-tactile, cubic-bezier(0.22, 0.61, 0.36, 1));
+  opacity: 0; transform: scale(0.992); pointer-events: none; will-change: opacity, transform;
+  transition:
+    opacity 170ms var(--ease-tactile, cubic-bezier(0.22, 0.61, 0.36, 1)),
+    transform 170ms var(--ease-tactile, cubic-bezier(0.22, 0.61, 0.36, 1));
 }
 
 /* No backdrop blur on a transparent always-on-top WKWebView: it cannot sample the OS desktop
-   and costs a heavy per-frame pass on every surface. Target only the overlay surfaces that
-   carry backdrop-filter in app styles (no universal selector, to keep style recalc cheap),
-   then give those surfaces solid/high-opacity semantic backgrounds instead. */
+   and costs a heavy per-frame pass on every surface. Target only the overlay surfaces and
+   pseudo-elements that carry backdrop-filter in app styles (no universal selector, to keep
+   style recalc cheap), then give those surfaces single-layer semantic backgrounds instead. */
 html[data-shell="native"] :is(
   .ns-handle, .ns-pop, .forma-lq-bar, .forma-lq-bubble, .wd-sp-surface, .wd-sp-tail,
   .av-size, .rp-card, .rp-dock, .rp-pin, .fs-popup, .fs-recovery, .fcb-surface, .fc-review,
   .fc-attach-portal, .fc-attach-menu-list, .outil-ctx-menu, .outil-dp, .outil-frame,
   .outil-vignette, .ep-add-pop, .fq-dialog, .forma-toast, .sf-modal-panel, .sf-modal-backdrop,
-  .forma-glass-bar, .forma-glass-modal, .forma-glass-popover, .forma-glass-tooltip,
+  .sf-glass-pane, .forma-glass-bar, .forma-glass-modal, .forma-glass-popover, .forma-glass-tooltip,
   .forma-travel-lens, .forma-range-thumb, .fm-measure-lens, .fm-media-actions, .fm-media-modal,
   .trash-target, .archive-drawer, .forma-backdrop-scrim, .wd-menu, .wd-ex-nav, .wd-taskbar, .wd-start, .oui-sheet
 ),
+html[data-shell="native"] .outil-dp::before,
+html[data-shell="native"] .outil-ctx-menu::before,
+html[data-shell="native"] .oui-sheet::before,
 html[data-shell="native"] .wd-stage[data-snap="top"]::after {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
@@ -35,20 +40,29 @@ html[data-shell="native"] :is(.forma-lq-bar, .forma-lq-bubble, .wd-sp-surface, .
   background: var(--glass-modal);
 }
 html[data-shell="native"] :is(
-  .rp:not(.obj) .rp-card, .rp-dock, .fs-popup, .fs-recovery, .fc-review, .fcb-surface, .fq-dialog,
-  .outil-ctx-menu, .outil-dp, .ep-add-pop, .trash-target, .archive-drawer,
-  .wd-menu, .fm-media-actions, .fm-media-modal, .forma-glass-bar, .forma-glass-modal,
-  .forma-glass-popover, .forma-glass-tooltip, .forma-travel-lens, .forma-range-thumb,
-  .fm-measure-lens, .fc-attach-portal, .oui-sheet
-) {
+  .rp:not(.obj) .rp-card, .rp-dock, .fs-popup, .fs-recovery, .fc-review, .fcb-surface, .fcb-caret,
+  .fq-dialog, .ep-add-pop, .trash-target, .archive-drawer, .wd-menu, .fm-media-actions,
+  .fm-media-modal, .forma-glass-bar, .forma-glass-modal, .forma-glass-popover,
+  .forma-glass-tooltip, .forma-travel-lens, .forma-range-thumb, .fm-measure-lens, .fc-attach-portal
+),
+html[data-shell="native"] .outil-ctx-menu::before,
+html[data-shell="native"] .outil-dp::before,
+html[data-shell="native"] .oui-sheet::before {
   background: var(--surface);
+}
+html[data-shell="native"] .sf-glass-pane {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--surface) 90%, transparent) 0%, color-mix(in srgb, var(--fg) 10%, var(--surface-alt)) 58%, color-mix(in srgb, var(--fg) 16%, var(--surface-alt)) 100%);
+}
+html[data-shell="native"].dark .sf-glass-pane,
+html[data-shell="native"][data-theme="dark"] .sf-glass-pane {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--fg) 22%, var(--surface)) 0%, color-mix(in srgb, var(--fg) 12%, var(--surface)) 58%, color-mix(in srgb, var(--surface) 88%, var(--bg-canvas)) 100%);
 }
 html[data-shell="native"] .wd-ex-nav { background: var(--ex-chrome); }
 html[data-shell="native"] .wd-stage[data-snap="top"]::after {
   background: color-mix(in oklab, var(--surface) 92%, transparent);
 }
 /* Stronger outer hairlines over bright white/warm real OS windows. */
-html[data-shell="native"] :is(.ns-handle, .ns-pop, .rp-card, .rp-dock, .oui-sheet) {
+html[data-shell="native"] :is(.ns-handle, .ns-pop, .rp-card, .rp-dock, .oui-sheet, .outil-dp, .outil-ctx-menu, .mn-pop, .forma-glass-modal) {
   border-color: color-mix(in srgb, var(--fg) 22%, transparent);
 }
 html[data-shell="native"] .rp:not(.obj) .rp-card {
@@ -143,22 +157,23 @@ html[data-shell="native"] .trait-slot[data-prewarm="true"] .trait-body { opacity
 .ns-root[data-open="true"] .ns-handle::after,
 .ns-handle.is-receiving::after { opacity: 1; }
 @media (hover: hover) {
-  .ns-handle:hover { transform: translate3d(0, -1px, 0); will-change: transform; }
+  .ns-handle:hover { transform: translate3d(0, -1px, 0); }
 }
-.ns-handle:active { transform: scale(0.96); will-change: transform; }
+.ns-handle:active { transform: scale(0.96); }
 
-/* Invisible idle warm-up matching the popup chrome (border raster cache only). */
+/* Invisible hover/focus warm-up matching the popup chrome + shadow raster cache. */
 .ns-prewarm {
-  position: fixed; right: 18px; bottom: 70px; width: 212px; height: 269px;
+  position: fixed; right: 18px; bottom: 70px; width: 212px; height: 362px;
   border: 1px solid var(--line-strong); border-radius: 16px;
-  background: var(--surface); box-shadow: none;
-  opacity: 0; pointer-events: none; z-index: -1;
+  background: var(--surface); box-shadow: var(--shadow-z3);
+  opacity: 0.001; transform: translate3d(0, 0, 0); pointer-events: none; z-index: -1;
 }
 
 .ns-pop {
   width: 212px; max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 10px 8px 8px;
   border: 1px solid var(--line-strong); border-radius: 16px;
   background: var(--surface); box-shadow: var(--shadow-z3);
+  contain: layout style; will-change: transform, opacity;
   transform-origin: 100% 100%; pointer-events: auto;
   animation: ns-pop-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -202,7 +217,7 @@ html[data-shell="native"] .trait-slot[data-prewarm="true"] .trait-body { opacity
   transition: grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .ns-extra-wrap[data-open="true"] { grid-template-rows: 1fr; opacity: 1; transform: translate3d(0, 0, 0); }
-.ns-extra-inner { min-height: 0; overflow: hidden; }
+.ns-extra-inner { min-height: 0; overflow: hidden; contain: layout style; }
 .ns-section {
   margin: 0 0 3px; padding: 2px 8px 0;
   font: 600 12px/1.3 var(--font-sans); color: var(--fg-muted);
@@ -245,10 +260,11 @@ html[data-shell="native"] .trait-slot[data-prewarm="true"] .trait-body { opacity
 }
 @media (prefers-reduced-motion: reduce) {
   .ns-root, .ns-pop, .ns-pop[data-closing="true"], .ns-curtain-brand, .ns-view { animation: none; }
+  .ns-pop, .ns-pop[data-closing="true"] { will-change: auto; }
   html[data-shell="native"] [data-testid="desktop-companion-layer"] { transition: none; }
   .ns-curtain[data-revealing="true"] .ns-curtain-brand { transition: none; }
   .ns-curtain.ns-return { transition: none; }
-  html[data-shell="native"] #forma-desktop-host[data-stage-leaving="true"] { transition: none; }
+  html[data-shell="native"] #forma-desktop-host[data-stage-leaving="true"] { transition: none; transform: none; }
   .ns-handle, .ns-handle::after, .ns-item, .ns-roving, .ns-extra-wrap { transition: none; }
   .ns-extra-wrap { transform: none; }
   .ns-handle:hover, .ns-handle:active, .ns-item:active { transform: none; }

@@ -6,8 +6,9 @@
 import type { DrawableToolId } from "@/engine/toolCatalog";
 import { isDeicticMonidSubject, resolveMonidSubject } from "@/engine/monidContext";
 import {
-  buildMonidActivationProgram, isMonidToolId, routeMonidPrompt, type MonidToolId,
+  isMonidToolId, routeMonidPrompt, type MonidToolId,
 } from "@/engine/monidIntent";
+import { buildMonidDemoProgram } from "@/connectors/demo/monid";
 import { fetchMonidToolProgram } from "@/engine/monidLiveFetch";
 import { configureMonidKey, setMonidEnabled } from "@/engine/monidClient";
 import { buildFallbackProgram, buildPluginProgram } from "@/engine/outilsCatalog";
@@ -64,7 +65,10 @@ export interface MonidOverlayTaskOptions {
   readonly onProgram: (code: string, allowMerge: boolean) => void;
 }
 
-/** Streams the live-scraped Monid program; missing key shows the Monid activation card at once. */
+/**
+ * Streams the live-scraped Monid program; an unconfigured Monid proxy falls back cleanly to the
+ * read-only Monid demo surface.
+ */
 export async function runMonidOverlayTask(opts: MonidOverlayTaskOptions): Promise<void> {
   const { toolId, prompt, extraContext, lang, signal, onStatus, onProgram } = opts;
   const fr = lang === "fr";
@@ -82,7 +86,7 @@ export async function runMonidOverlayTask(opts: MonidOverlayTaskOptions): Promis
   }
   if (signal.aborted) return;
   if (res.ok) { onProgram(res.code, true); return; }
-  if (res.reason === "unconfigured") { onProgram(buildMonidActivationProgram(lang, toolId), false); return; }
+  if (res.reason === "unconfigured") { onProgram(buildMonidDemoProgram(toolId, prompt, lang, extraContext), true); return; }
   if (res.reason === "auth") { onProgram(buildPluginProgram("Monid", res.message, lang), false); return; }
   if (res.reason === "quota") {
     onStatus?.("error");

@@ -7,6 +7,7 @@ export interface LassoCaptureBarProps {
   readonly armed: boolean;
   readonly crossMode: boolean;
   readonly step: 1 | 2;
+  readonly region1Label?: string;
   readonly lang: "fr" | "en";
   readonly hasTopBar?: boolean;
   readonly onToggleCross: () => void;
@@ -32,13 +33,14 @@ export function moveLassoToolbarFocus(
 
 /** Top floating capture pill shown while "Tracé" is armed; never hard-unmounts on Esc/cancel. */
 export function LassoCaptureBar({
-  armed, crossMode, step, lang, hasTopBar = false, onToggleCross, onCancel,
+  armed, crossMode, step, region1Label, lang, hasTopBar = false, onToggleCross, onCancel,
 }: LassoCaptureBarProps) {
   const present = usePanelPresence(armed, BAR_EXIT_MS);
   const lastStepRef = useRef<1 | 2>(step);
+  const lastChipRef = useRef<string | undefined>(region1Label);
   const crossRef = useRef<HTMLButtonElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
-  if (armed) lastStepRef.current = step;
+  if (armed) { lastStepRef.current = step; lastChipRef.current = region1Label; }
 
   const handleToolbarKeyDown = useCallback((e: ReactKeyboardEvent<HTMLDivElement>) => {
     const items = [crossRef.current, closeRef.current].filter((el): el is HTMLButtonElement => Boolean(el && !el.disabled));
@@ -49,6 +51,7 @@ export function LassoCaptureBar({
 
   const closing = !armed;
   const shownStep = armed ? step : lastStepRef.current;
+  const shownChip = (armed ? region1Label : lastChipRef.current)?.trim() ?? "";
   const fr = lang === "fr";
   const label = fr
     ? (shownStep === 2 ? "Entoure la 2ᵉ zone" : "Entoure une zone")
@@ -70,6 +73,11 @@ export function LassoCaptureBar({
       onKeyDown={handleToolbarKeyDown}
       className="lasso-bar"
     >
+      {shownStep === 2 && shownChip ? (
+        <span className="lasso-bar-chip" data-testid="lasso-bar-chip" title={shownChip}>
+          {`1 · ${shownChip}`}
+        </span>
+      ) : null}
       <span key={label} className="lasso-bar-label forma-tab-enter">{label}</span>
       <button
         ref={crossRef} type="button" data-testid="lasso-bar-cross"

@@ -129,7 +129,7 @@ export const SubDial = defineComponent({
       setAddName(""); setAddPrice("");
       nameRef.current?.focus();
     };
-    const showRemove = model.subs.length > 1 && !readOnly;
+    const showRemove = model.subs.length > 0 && !readOnly;
 
     return (
       <OutilFrame toolId={TOOL_ID} title={fr ? "Abonnements" : "Subscriptions"} ink="prussian"

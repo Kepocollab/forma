@@ -29,6 +29,7 @@
   --positive: #1D6B52;
   --positive-soft: rgba(29, 107, 82, 0.10);
   --warning: #B45309;
+  --warning-text: color-mix(in srgb, var(--warning) 74%, var(--fg));
   --warning-soft: rgba(180, 83, 9, 0.10);
   --prism-warm: #B8333A;
   --prism-warm-soft: rgba(184, 51, 58, 0.11);
@@ -134,6 +135,7 @@
   --positive: #57B894;
   --positive-soft: rgba(87, 184, 148, 0.16);
   --warning: #E9A84C;
+  --warning-text: var(--warning);
   --warning-soft: rgba(233, 168, 76, 0.16);
   --prism-warm: #E87478;
   --prism-warm-soft: rgba(232, 116, 120, 0.16);
@@ -244,7 +246,7 @@
 
   #root { min-height: 100dvh; }
   h1, h2, h3, h4 { text-wrap: balance; }
-  h1, h2 { font: 650 var(--view-size)/var(--view-leading) var(--font-display); letter-spacing: -.04em; }
+  h1, h2 { font: 650 var(--view-size)/var(--view-leading) var(--font-display); letter-spacing: -.03em; }
   h3 { font: 650 var(--instrument-size)/var(--instrument-leading) var(--font-display); letter-spacing: -.025em; }
   p { text-wrap: pretty; }
 

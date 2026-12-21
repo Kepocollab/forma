@@ -183,7 +183,7 @@ describe("NativeDockPopover (native-dock-lasso at top of list)", () => {
     const frItems = menuButtons(frHtml);
     expect(frItems.length).toBeGreaterThanOrEqual(7);
     expect(frItems[0]).toContain('data-testid="native-dock-lasso"');
-    expect(stripHtml(frItems[0]!)).toBe("Tracé⌘⇧L");
+    expect(stripHtml(frItems[0]!)).toBe("Tracé ⌘⇧L");
     expect(frItems[1]).toContain("Créations");
     expect(frHtml).not.toContain("●");
     expect(frHtml).not.toContain("⌥");
@@ -192,7 +192,7 @@ describe("NativeDockPopover (native-dock-lasso at top of list)", () => {
     const enHtml = renderToStaticMarkup(<NativeDockPopover {...baseProps} fr={false} theme="light" closing />);
     const enItems = menuButtons(enHtml);
     expect(enItems[0]).toContain('data-testid="native-dock-lasso"');
-    expect(stripHtml(enItems[0]!)).toBe("TraceCtrl+Shift+L");
+    expect(stripHtml(enItems[0]!)).toBe("Trace Ctrl+Shift+L");
     expect(enItems[1]).toContain("Saved");
     expect(enHtml).toContain('data-closing="true"');
     expect(enHtml).toContain("inert");

@@ -9,6 +9,7 @@ import {
   type OverlayReplayReq,
 } from "./desktopOpenUiHelpers";
 import { buildOverlaySystemAddendum, createDesktopActionDispatcher, snapshotActiveSurface } from "./desktopOpenUiActions";
+import { CANVAS_COMPACT_SIGNATURES } from "./lasso/lassoPrompt";
 
 const { streamLivePatchMock, emitOutilToastMock } = vi.hoisted(() => ({
   streamLivePatchMock: vi.fn(),
@@ -232,6 +233,15 @@ describe("Desktop OpenUI action dispatcher integration", () => {
     expect(replays[0]?.prompt).toContain("Ajoute aussi mon boss et décale à 22h30");
     expect(replays[0]?.prompt).toContain('{"shift":"22:30"}');
     expect(replays[0]?.baseCode).toContain('$bill = "{\\"people\\":[\\"Moi\\",\\"Alex\\",\\"Sam\\"]}"');
+  });
+
+  it("injects CANVAS_COMPACT_SIGNATURES into streamLivePatch when patching a TRAIT Canvas surface", async () => {
+    const sc = 'root = Surface([sc])\n$s = ""\nsc = ScatterPlot("Bench", "Coût", "Score", "low", "high", $s, [p1])\np1 = ScatterPoint("a", "Flash", 0.35, 74)';
+    streamLivePatchMock.mockResolvedValueOnce({ patchCode: "sc = ...", mergedCode: sc });
+    const { controller, applied } = setupDispatcher(sc);
+    controller.handleAction({ type: "PatchSurface", params: { patchId: "add-pt", label: "Maj", instruction: "Ajoute Pro" } });
+    await vi.waitFor(() => expect(applied).toHaveLength(1));
+    expect(streamLivePatchMock).toHaveBeenCalledWith(expect.objectContaining({ systemAddendum: CANVAS_COMPACT_SIGNATURES }));
   });
 });
 

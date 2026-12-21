@@ -79,7 +79,8 @@ pub async fn capture_main_cover(app: &tauri::AppHandle) -> Option<Cover> {
         Ok(_) => { eprintln!("[snapshot] empty main image"); return None; }
         Err(err) => { eprintln!("[snapshot] main image error: {err}"); return None; }
     };
-    let (x, y, w, h) = cover_rect(app)?;
+    let app_rect = app.clone();
+    let (x, y, w, h) = tauri::async_runtime::spawn_blocking(move || cover_rect(&app_rect)).await.ok().flatten()?;
     Some(Cover { png: bytes, mime: "image/jpeg", x, y, w, h, trait_x: None, trait_y: None })
 }
 
@@ -100,19 +101,35 @@ fn compute_cover_rect(
     (w >= 8.0 && h >= 8.0 && [x, y, w, h].iter().all(|v| v.is_finite())).then_some((x, y, w, h))
 }
 
+/// Atomically reads `main` content bounds + cached `overlay` viewport on the main thread (zero off-main AppKit calls).
 fn cover_rect(app: &tauri::AppHandle) -> Option<(f64, f64, f64, f64)> {
+    use std::time::Duration;
     use tauri::Manager;
-    let main = app.get_webview_window(crate::overlay::MAIN_LABEL)?;
-    let overlay = app.get_webview_window(crate::overlay::OVERLAY_LABEL)?;
-    let (pos, size, origin) = (main.inner_position().ok()?, main.inner_size().ok()?, overlay.outer_position().ok()?);
-    let overlay_scale = overlay.scale_factor().ok().filter(|s| *s > 0.0)?;
-    let main_scale = main.scale_factor().ok().filter(|s| *s > 0.0)?;
-    let rect = compute_cover_rect(
-        (pos.x, pos.y), (size.width, size.height), (origin.x, origin.y),
-        overlay_scale, main_scale, cfg!(not(target_os = "macos")),
-    );
-    if rect.is_none() { eprintln!("[snapshot] bad rect for main {}x{}", size.width, size.height); }
-    rect
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Option<(f64, f64, f64, f64)>>(1);
+    let app_m = app.clone();
+    if app.run_on_main_thread(move || {
+        let computed = (|| {
+            let main = app_m.get_webview_window(crate::overlay::MAIN_LABEL)?;
+            let overlay = app_m.get_webview_window(crate::overlay::OVERLAY_LABEL)?;
+            let state = app_m.try_state::<crate::OverlayState>()?;
+            let v = state.hit.viewport().or_else(|| {
+                crate::windows::cache_geometry_on_main(&app_m, &overlay);
+                state.hit.viewport()
+            })?;
+            let (pos, size) = (main.inner_position().ok()?, main.inner_size().ok()?);
+            let main_scale = main.scale_factor().ok().filter(|s| *s > 0.0)?;
+            let rect = compute_cover_rect(
+                (pos.x, pos.y), (size.width, size.height), (v.x.round() as i32, v.y.round() as i32),
+                v.scale, main_scale, cfg!(not(target_os = "macos")),
+            );
+            if rect.is_none() { eprintln!("[snapshot] bad rect for main {}x{}", size.width, size.height); }
+            rect
+        })();
+        let _ = tx.send(computed);
+    }).is_err() {
+        return None;
+    }
+    rx.recv_timeout(Duration::from_millis(120)).ok().flatten()
 }
 
 /// Waits briefly for the in-flight capture (`seq`) and returns its cover JSON for the overlay.

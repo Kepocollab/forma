@@ -13,6 +13,7 @@ export interface UseLassoSurfaceDragOpts {
   readonly stackRef: RefObject<HTMLElement | null>;
   readonly cardRef: RefObject<HTMLElement | null>;
   readonly isMobile: boolean;
+  readonly disabled?: boolean;
   readonly pos: LassoDragPos;
   readonly fallbackW: number;
   readonly fallbackH: number;
@@ -24,7 +25,7 @@ export interface UseLassoSurfaceDragOpts {
 }
 
 export function useLassoSurfaceDrag(opts: UseLassoSurfaceDragOpts) {
-  const { stackRef, cardRef, isMobile, pos, fallbackW, fallbackH, viewport, safeTop, safeBottom, railReserve, onCommit } = opts;
+  const { stackRef, cardRef, isMobile, disabled = false, pos, fallbackW, fallbackH, viewport, safeTop, safeBottom, railReserve, onCommit } = opts;
   const [dragging, setDragging] = useState(false);
   const cleanupRef = useRef<((unmounting?: boolean) => void) | null>(null);
   const onCommitRef = useRef(onCommit);
@@ -33,8 +34,8 @@ export function useLassoSurfaceDrag(opts: UseLassoSurfaceDragOpts) {
   useEffect(() => () => { cleanupRef.current?.(true); }, []);
 
   const onHeadPointerDown = useCallback((e: ReactPointerEvent<HTMLElement>) => {
-    if (isMobile || e.button !== 0) return;
-    if (e.target instanceof Element && e.target.closest("button, input, textarea, a")) return;
+    if (isMobile || disabled || e.button !== 0) return;
+    if (e.target instanceof Element && e.target.closest("button, input, textarea, a, [data-resize-handle]")) return;
     cleanupRef.current?.(false);
     const target = e.currentTarget;
     const cardEl = cardRef.current;
@@ -102,7 +103,7 @@ export function useLassoSurfaceDrag(opts: UseLassoSurfaceDragOpts) {
     target.addEventListener("pointerup", onEnd);
     target.addEventListener("pointercancel", onEnd);
     window.addEventListener("blur", onEnd);
-  }, [stackRef, cardRef, isMobile, pos.x, pos.y, fallbackW, fallbackH, viewport, safeTop, safeBottom, railReserve]);
+  }, [stackRef, cardRef, isMobile, disabled, pos.x, pos.y, fallbackW, fallbackH, viewport, safeTop, safeBottom, railReserve]);
 
   return { dragging, onHeadPointerDown };
 }

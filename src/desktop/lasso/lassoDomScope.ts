@@ -2,22 +2,28 @@
  * Foreground z-order window scoping and portal isolation (`#forma-desktop-host`) for Forma "Tracé".
  */
 import {
-  blockMatchesLasso, intersectRects, measureInkRect, rectIntersectsLassoPolygon, shouldTriggerPrivateHit,
-  styleOf, subtractRect, visibleAreaOutsideOccluders,
+  blockMatchesLasso, collectPromotedTableRows, intersectRects, measureInkRect, rectIntersectsLassoPolygon,
+  rowMatchesLasso, shouldTriggerPrivateHit, styleOf, subtractRect, visibleAreaOutsideOccluders,
 } from "./lassoDomBlockMatch";
 import { LASSO_MIN_INTERSECTION, type LassoRect } from "./lassoTypes";
 
 export {
-  blockMatchesLasso, intersectRects, measureInkRect, rectIntersectsLassoPolygon, shouldTriggerPrivateHit,
-  styleOf, subtractRect, visibleAreaOutsideOccluders,
+  blockMatchesLasso, collectPromotedTableRows, intersectRects, measureInkRect, rectIntersectsLassoPolygon,
+  rowMatchesLasso, shouldTriggerPrivateHit, styleOf, subtractRect, visibleAreaOutsideOccluders,
 };
 
 export const SURFACE_CONTAINER_SELECTOR =
   ".wd-win, .ft-win, .forma-surface, .outil-frame, .nb-board-box, .rich-draw-card";
+export const CHROME_BAR_SELECTOR =
+  ".wd-ch-bar, .wd-ch-url, .wd-ch-tabs, .wd-ch-tabstrip, .wd-ch-toolbar, .wd-ch-omnibox, input.wd-ch-url";
+const CHROME_PAGE_CONTENT_SELECTOR =
+  ".wd-ch-body, .wd-ch-newtab-page, .wd-ch-blocked-card, .wd-ch-blocked";
+const EXPLORER_PREVIEW_QUERY_SELECTOR =
+  '[data-testid="explorer-preview-pane"], .wd-ex-preview, .wd-ex-preview-pane, .wd-ex-preview-slot';
 export const LASSO_SKIP_SELECTOR =
   '[data-lasso-chrome], [aria-hidden="true"], [hidden], [inert], script, style, noscript, template, .trait-draw-actor, .lasso-stage, .lasso-bar, .lasso-anchored-svg, .outil-toast';
 export const LASSO_CONTENT_SKIP_SELECTOR =
-  `${LASSO_SKIP_SELECTOR}, .wd-win-bar, .wd-ch-tabstrip, .wd-ch-toolbar, .wd-ch-live-boot, .ft-bar, .wd-ex-addr, .wd-ex-cmd, .wd-taskbar, .ns-root, .ns-pop, .rp-dock, .rp-card, .outil-action-bar, .outil-ctx-menu`;
+  `${LASSO_SKIP_SELECTOR}, .wd-win-bar, ${CHROME_BAR_SELECTOR}, .wd-ch-live-boot, .ft-bar, .wd-ex-addr, .wd-ex-cmd, .wd-ex-status, .wd-taskbar, .ns-root, .ns-pop, .rp-dock, .rp-card, .outil-action-bar, .outil-ctx-menu`;
 const LIVE_BLOCK_SKIP_SELECTOR =
   '[data-lasso-chrome], [hidden], [inert], script, style, noscript, template, .trait-draw-actor, .lasso-stage, .lasso-bar, .lasso-anchored-svg, .outil-toast';
 const isClipOverflow = (v: string): boolean =>
@@ -167,13 +173,46 @@ export function collectSurfaceContainers(rootEl: Element, lassoRect: LassoRect):
   return out;
 }
 
-export interface DomScopeSelection {
-  readonly scanRoot: Element;
-  readonly selectedContainer: Element | null;
-  readonly occludersAbove: readonly LassoRect[];
+export function isInsideElement(node: Element, ancestor: Element): boolean {
+  return node === ancestor || isDescendantOf(node, ancestor);
 }
 
-/** Selects the foreground window/surface owning `lassoRect` and returns all strictly higher occluder rects. */
+/** Finds the active open Explorer preview pane inside `container`, preferring inner aside over outer slot. */
+export function findOpenExplorerPreviewPane(container: Element): Element | null {
+  const raw = Array.from(container.querySelectorAll(EXPLORER_PREVIEW_QUERY_SELECTOR))
+    .filter((el) => attr(el, "data-open") === "true" && isVisibleInScope(el, container));
+  if (raw.length === 0) return null;
+  return raw.find((el) => !el.classList.contains("wd-ex-preview-slot")) ?? raw[0]!;
+}
+
+/** True when `lassoRect` targets Chrome page content rather than predominantly covering the Chrome bar/omnibox. */
+export function isTargetingChromePageContent(win: Element, lassoRect: LassoRect, occluders: readonly LassoRect[]): boolean {
+  const lassoArea = Math.max(1, lassoRect.w * lassoRect.h);
+  const pages = Array.from(win.querySelectorAll(CHROME_PAGE_CONTENT_SELECTOR));
+  const hitsPage = pages.some((el) => {
+    if (!isVisibleInScope(el, win)) return false;
+    const inter = intersectRects(toLassoRect(el.getBoundingClientRect()), lassoRect);
+    return Boolean(inter && visibleAreaOutsideOccluders(inter, occluders) > 0);
+  });
+  if (!hitsPage) return false;
+  const barRects = Array.from(win.querySelectorAll(CHROME_BAR_SELECTOR))
+    .filter((el) => isVisibleInScope(el, win))
+    .map((el) => toLassoRect(el.getBoundingClientRect()));
+  if (barRects.length === 0) return true;
+  const uncovered = visibleAreaOutsideOccluders(lassoRect, barRects);
+  return (lassoArea - uncovered) / lassoArea < 0.5;
+}
+
+export interface DomScopeSelection {
+  readonly scanRoot: Element;
+  readonly metaRoot: Element;
+  readonly selectedContainer: Element | null;
+  readonly occludersAbove: readonly LassoRect[];
+  readonly previewPane: Element | null;
+  readonly previewOccluderRect: LassoRect | null;
+}
+
+/** Selects the foreground window/surface owning `lassoRect` and handles open Explorer preview pane occlusion/scoping. */
 export function selectForegroundScope(rootEl: Element, lassoRect: LassoRect): DomScopeSelection {
   const containers = collectSurfaceContainers(rootEl, lassoRect);
   const lassoArea = Math.max(1, lassoRect.w * lassoRect.h);
@@ -188,8 +227,23 @@ export function selectForegroundScope(rootEl: Element, lassoRect: LassoRect): Do
     }
     if (c.visibleOverlap > bestScore) { bestScore = c.visibleOverlap; chosenIdx = i; }
   }
-  if (chosenIdx < 0) return { scanRoot: rootEl, selectedContainer: null, occludersAbove: containers.map((c) => c.rect) };
-  return { scanRoot: containers[chosenIdx]!.el, selectedContainer: containers[chosenIdx]!.el, occludersAbove: containers.slice(0, chosenIdx).map((c) => c.rect) };
+  if (chosenIdx < 0) {
+    return { scanRoot: rootEl, metaRoot: rootEl, selectedContainer: null, occludersAbove: containers.map((c) => c.rect), previewPane: null, previewOccluderRect: null };
+  }
+  const selected = containers[chosenIdx]!.el, above = containers.slice(0, chosenIdx).map((c) => c.rect);
+  const pane = findOpenExplorerPreviewPane(selected);
+  if (pane) {
+    const paneRect = toLassoRect(pane.getBoundingClientRect());
+    const paneClip = intersectRects(paneRect, lassoRect);
+    const paneVis = paneClip ? visibleAreaOutsideOccluders(paneClip, above) : 0;
+    if (paneVis > 0) {
+      if (paneVis / lassoArea + 1e-9 >= 0.5) {
+        return { scanRoot: pane, metaRoot: selected, selectedContainer: selected, occludersAbove: above, previewPane: pane, previewOccluderRect: null };
+      }
+      return { scanRoot: selected, metaRoot: selected, selectedContainer: selected, occludersAbove: above, previewPane: pane, previewOccluderRect: paneRect };
+    }
+  }
+  return { scanRoot: selected, metaRoot: selected, selectedContainer: selected, occludersAbove: above, previewPane: null, previewOccluderRect: null };
 }
 
 /** True in native overlay mode when `lassoRect` overlaps (`>= 20%`) an interactive Forma overlay surface/window. */

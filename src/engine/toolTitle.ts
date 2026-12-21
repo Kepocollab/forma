@@ -5,6 +5,7 @@ const FIRST_ARG_TITLED = new Set([
   "SpatialBoard", "DataTable", "ProjectPlan", "ReviewDeck",
   "BudgetSplit", "WeightedMatrix", "DayMeasure", "EnvelopeBoard",
   "MarkupBoard", "TimelineBoard", "ComparisonBoard", "ChecklistBoard", "ProjectionChart",
+  "GlossCard", "ScatterPlot", "StepFlow", "AnnotatedExcerpt", "AxisCompare", "LiveFormula",
 ]);
 const CONTAINER_NAMES = new Set(["ControlPanel", "SectionGrid", "Disclosure"]);
 
@@ -30,9 +31,13 @@ function componentTitle(node: ASTNode): string | null {
     const first = node.args[0];
     return first?.k === "Str" ? cleanLiteralTitle(first.v) : null;
   }
-  if (node.name === "StoryBoard") {
+  if (node.name === "StoryBoard" || node.name === "TranslateCard") {
     const second = node.args[1];
     return second?.k === "Str" ? cleanLiteralTitle(second.v) : null;
+  }
+  if (node.name === "InkScene") {
+    const seventh = node.args[6];
+    return seventh?.k === "Str" ? cleanLiteralTitle(seventh.v) : null;
   }
   if (node.name === "AssignmentBoard") {
     const first = node.args[0];
@@ -91,6 +96,7 @@ function findSingleMountedInstrumentTitle(
   const seen = new Set<string>();
   const queue: ASTNode[] = [...rootChildren];
   const found: string[] = [];
+  let sceneCaption: string | null = null;
   while (queue.length > 0) {
     const item = queue.shift()!;
     if (item.k === "Ref") {
@@ -107,14 +113,18 @@ function findSingleMountedInstrumentTitle(
     if (item.k === "Comp" && !item.fn) {
       const title = componentTitle(item);
       if (title) {
-        found.push(title);
-        if (found.length > 1) return null;
+        if (item.name === "InkScene") {
+          sceneCaption ??= title;
+        } else if (!found.some((t) => t.toLowerCase() === title.toLowerCase())) {
+          found.push(title);
+          if (found.length > 1) return null;
+        }
       } else if (CONTAINER_NAMES.has(item.name)) {
         queue.push(...item.args);
       }
     }
   }
-  return found.length === 1 ? found[0]! : null;
+  return found.length === 1 ? found[0]! : found.length === 0 ? sceneCaption : null;
 }
 
 /**
@@ -169,14 +179,16 @@ export function extractVisibleToolTitle(code: string): string | null {
   }
 
   const fallbackTitles: string[] = [];
+  let fallbackSceneCaption: string | null = null;
   for (const [id, node] of nodes) {
     if (counts.get(id) !== 1) continue;
     if (node.k === "Comp" && !node.fn) {
       const title = componentTitle(node);
       if (!title) continue;
       if (node.name === "SurfaceHeader") return title;
-      fallbackTitles.push(title);
+      if (node.name === "InkScene") fallbackSceneCaption ??= title;
+      else if (!fallbackTitles.some((t) => t.toLowerCase() === title.toLowerCase())) fallbackTitles.push(title);
     }
   }
-  return fallbackTitles.length === 1 ? fallbackTitles[0]! : null;
+  return fallbackTitles.length === 1 ? fallbackTitles[0]! : fallbackTitles.length === 0 ? fallbackSceneCaption : null;
 }

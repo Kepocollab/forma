@@ -246,7 +246,7 @@ export class TraitRig {
     const away = dragging || Math.hypot(bx, by) > 1;
     if (away !== this.away) { this.away = away; this.slot.toggleAttribute("data-away", away); }
     if (!this.reduced && (m === "drag" || ((m === "land" || m === "home") && Math.hypot(s.px.vel, s.py.vel) > 90))) this.trail.add(this.slotX + bx, this.slotY + by, now);
-    if (this.trail.active()) this.trail.draw(now, S * 0.5, this.ink, r.left, r.top);
+    if (this.trail.active()) this.trail.draw(now, S * 0.5, this.ink, this.slotX, this.slotY);
     const canSleep = quiet && !dragging && (this.opts.tether === "stay" || !away) && !this.trail.active() && areSpringsSettled(this.springs);
     if (canSleep) snapSpringsToTargets(this.springs);
     if (!this.animating && !canSleep) { this.animating = true; this.slot.setAttribute("data-animating", "true"); }

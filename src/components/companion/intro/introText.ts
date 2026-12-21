@@ -71,7 +71,7 @@ export function renderWall(ctx: WallCanvasCtx, width: number, height: number, la
   const pad = W < 640 ? 14 : 22, gap = W < 640 ? 16 : 26;
   const cols = Math.max(1, Math.round((W - pad * 2) / 300));
   const colW = (W - pad * 2 - gap * (cols - 1)) / cols;
-  const size = W < 640 ? 11.5 : 12.5, lh = Math.round(size * 1.5);
+  const size = W < 640 ? 12 : 12.5, lh = Math.round(size * 1.5);
   const asc = Math.round(lh * 0.74), desc = lh - asc;
   const regular = `400 ${size}px ${font}`, bold = `600 ${size}px ${font}`;
   const cacheRegular = new Map<string, number>(), cacheBold = new Map<string, number>();

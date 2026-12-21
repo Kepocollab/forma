@@ -7,6 +7,7 @@ import {
   useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type ClipboardEvent, type CSSProperties, type FormEvent, type JSX, type PointerEvent as ReactPointerEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import { SquareTerminal, X } from "lucide-react";
 import { usePanelPresence } from "@/components/studio/Popup";
 import type { DesktopIconItem } from "../DesktopIcons";
@@ -30,23 +31,24 @@ const FILES: LinkFiles = {
 const MAX_LINES = 120;
 const TASKBAR = 48;
 const AUTO_SCROLL_EPS = 40;
+const bottomInset = (): number => (typeof document !== "undefined" && document.documentElement.dataset.shell === "native" ? 0 : TASKBAR);
 
 function clampBox(b: WinBox): WinBox {
-  const vw = window.innerWidth, vh = window.innerHeight;
-  const minW = Math.min(280, Math.max(120, vw - 24)), minH = Math.min(180, Math.max(100, vh - TASKBAR - 24));
+  const vw = window.innerWidth, vh = window.innerHeight, inset = bottomInset();
+  const minW = Math.min(280, Math.max(120, vw - 24)), minH = Math.min(180, Math.max(100, vh - inset - 24));
   const w = Math.max(minW, Math.min(b.w, Math.max(minW, vw - 24)));
-  const h = Math.max(minH, Math.min(b.h, Math.max(minH, vh - TASKBAR - 24)));
+  const h = Math.max(minH, Math.min(b.h, Math.max(minH, vh - inset - 24)));
   const x = Math.min(Math.max(12, b.x), Math.max(12, vw - w - 12));
-  const y = Math.min(Math.max(8, b.y), Math.max(8, vh - TASKBAR - h - 8));
+  const y = Math.min(Math.max(8, b.y), Math.max(8, vh - inset - h - 8));
   return w === b.w && h === b.h && x === b.x && y === b.y ? b : { x, y, w, h };
 }
 
 function firstBox(): WinBox {
-  const vw = window.innerWidth, vh = window.innerHeight;
+  const vw = window.innerWidth, vh = window.innerHeight, inset = bottomInset();
   const w = Math.max(Math.min(280, vw - 24), Math.min(600, vw - 24));
-  const h = Math.max(Math.min(180, vh - TASKBAR - 24), Math.min(380, vh - TASKBAR - 170));
+  const h = Math.max(Math.min(180, vh - inset - 24), Math.min(380, vh - inset - 170));
   const room = vw - w >= 460;
-  return clampBox({ w, h, x: Math.round(room ? Math.max(120, (vw - w - 418) / 2) : (vw - w) / 2), y: Math.round(Math.min(150, Math.max(8, (vh - TASKBAR - h) / 2))) });
+  return clampBox({ w, h, x: Math.round(room ? Math.max(120, (vw - w - 418) / 2) : (vw - w) / 2), y: Math.round(Math.min(150, Math.max(8, (vh - inset - h) / 2))) });
 }
 
 function TerminalGlyph() { return <span className="wd-term-glyph" aria-hidden="true"><i>&gt;</i>_</span>; }
@@ -87,7 +89,7 @@ function TerminalWindow({ lang, zIndex, closing, onFocus, onClose }: TerminalWin
   const winRef = useRef<HTMLDivElement | null>(null), barRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null), inputRef = useRef<HTMLInputElement | null>(null);
   const stickBottomRef = useRef(true);
-  const grab = useRef<{ id: number; sx: number; sy: number; bx: number; by: number; x: number; y: number; bw: number } | null>(null);
+  const grab = useRef<{ id: number; sx: number; sy: number; bx: number; by: number; x: number; y: number; bw: number; raf: number } | null>(null);
 
   useLinkProvider("terminal", {
     place: TERMINAL_CWD,
@@ -134,37 +136,39 @@ function TerminalWindow({ lang, zIndex, closing, onFocus, onClose }: TerminalWin
     if (node) el.scrollTop = Math.max(0, el.scrollTop + (node.offsetTop - a.top));
   }, [lines]);
 
-  // Titlebar drag: GPU translate3d on move, safe pointerId/capture/blur cleanup, commit box on release.
-  const endDrag = useCallback((e?: ReactPointerEvent<HTMLDivElement>) => {
+  // Titlebar drag: GPU translate3d on move, safe pointerId/capture/blur cleanup, 0-frame commit on release.
+  const endDrag = useCallback((e?: ReactPointerEvent<HTMLDivElement>, cancelled = false) => {
     const g = grab.current, el = winRef.current;
     if (!g || (e && e.pointerId !== g.id)) return;
+    if (g.raf) window.cancelAnimationFrame(g.raf);
     grab.current = null;
-    if (el) { delete el.dataset.dragging; el.style.transform = ""; }
     try { barRef.current?.releasePointerCapture(g.id); } catch { /* already released */ }
-    if (g.x !== g.bx || g.y !== g.by) setBox((b) => ({ ...b, x: g.x, y: g.y }));
+    if (!cancelled && (g.x !== g.bx || g.y !== g.by)) {
+      const commit = () => setBox((b) => ({ ...b, x: g.x, y: g.y }));
+      if (el?.isConnected) flushSync(commit); else commit();
+    }
+    if (el) { el.style.transform = ""; delete el.dataset.dragging; }
   }, []);
 
   useEffect(() => {
     const onBlur = () => endDrag();
     window.addEventListener("blur", onBlur);
-    return () => window.removeEventListener("blur", onBlur);
+    return () => { window.removeEventListener("blur", onBlur); if (grab.current?.raf) window.cancelAnimationFrame(grab.current.raf); grab.current = null; };
   }, [endDrag]);
 
   const onBarDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || (e.target as Element).closest("button")) return;
     const bw = winRef.current?.offsetWidth || box.w;
-    grab.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, bx: box.x, by: box.y, x: box.x, y: box.y, bw };
+    grab.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, bx: box.x, by: box.y, x: box.x, y: box.y, bw, raf: 0 };
     if (winRef.current) winRef.current.dataset.dragging = "true";
     e.currentTarget.setPointerCapture(e.pointerId);
   };
   const onBarMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const g = grab.current, el = winRef.current;
-    if (!g || g.id !== e.pointerId || !el) return;
-    const bw = g.bw;
-    const x = Math.round(Math.min(Math.max(g.bx + (e.clientX - g.sx), 80 - bw), window.innerWidth - 80));
-    const y = Math.round(Math.min(Math.max(g.by + (e.clientY - g.sy), 8), window.innerHeight - TASKBAR - 40));
-    g.x = x; g.y = y;
-    el.style.transform = `translate3d(${x - g.bx}px, ${y - g.by}px, 0)`;
+    const g = grab.current;
+    if (!g || g.id !== e.pointerId || !winRef.current) return;
+    g.x = Math.round(Math.min(Math.max(g.bx + (e.clientX - g.sx), 80 - g.bw), window.innerWidth - 80));
+    g.y = Math.round(Math.min(Math.max(g.by + (e.clientY - g.sy), 8), window.innerHeight - bottomInset() - 40));
+    if (!g.raf) g.raf = window.requestAnimationFrame(() => { g.raf = 0; const cur = grab.current, el = winRef.current; if (cur && el) el.style.transform = `translate3d(${cur.x - cur.bx}px, ${cur.y - cur.by}px, 0)`; });
   };
 
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
@@ -201,7 +205,7 @@ function TerminalWindow({ lang, zIndex, closing, onFocus, onClose }: TerminalWin
       {...{ [LINK_ATTR]: "terminal" }} data-link-title="Terminal"
       style={{ left: box.x, top: box.y, width: box.w, height: box.h, zIndex } as CSSProperties}
       onPointerDown={(e) => { if (!(e.target as Element).closest(".ft-x")) onFocus(); }}>
-      <div ref={barRef} className="ft-bar" onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
+      <div ref={barRef} className="ft-bar" onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={(e) => endDrag(e, false)} onPointerCancel={(e) => endDrag(e, true)} onLostPointerCapture={(e) => endDrag(e, true)}>
         <span className="ft-tab"><SquareTerminal size={15} strokeWidth={1.8} /><span>{title}</span></span>
         <span className="ft-bar-fill" />
         <button type="button" className="ft-x" onClick={onClose} aria-label={fr ? "Fermer" : "Close"}><X size={15} strokeWidth={1.8} /></button>
@@ -235,22 +239,11 @@ function TerminalWindow({ lang, zIndex, closing, onFocus, onClose }: TerminalWin
           ))}
           <form className="ft-input-row" onSubmit={onSubmit}>
             <label className="ft-input-prompt" htmlFor="ft-cmd-input">user@trait <b>{TERMINAL_CWD}</b> $</label>
-            <input
-              id="ft-cmd-input"
-              ref={inputRef}
-              data-testid="terminal-input"
-              data-private=""
-              className="ft-input forma-field-flat"
-              type="text"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onPaste={onPaste}
-              spellCheck={false}
-              autoComplete="off"
-              autoCapitalize="off"
+            <input id="ft-cmd-input" ref={inputRef} data-testid="terminal-input" data-private="" className="ft-input forma-field-flat"
+              type="text" value={draft} onChange={(e) => setDraft(e.target.value)} onPaste={onPaste}
+              spellCheck={false} autoComplete="off" autoCapitalize="off"
               aria-label={fr ? "Commande terminal ou log à coller" : "Terminal command or log to paste"}
-              placeholder={fr ? "commande ou coller un log…" : "command or paste a log…"}
-            />
+              placeholder={fr ? "commande ou coller un log…" : "command or paste a log…"} />
           </form>
         </div>
       </div>

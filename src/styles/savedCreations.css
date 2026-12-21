@@ -280,9 +280,10 @@
 @media (prefers-reduced-motion: reduce) {
   .sf-home-btn, .sf-glass-pane, .sf-glass-sheen, .sf-shadow-cast, .sf-sheet, .sf-modal-backdrop, .sf-modal-panel, .sf-card, .sf-stage, .sf-tab, .sf-close-btn, .sf-icon-btn, .sf-card-actions,
   .sf-card[data-deleting="true"], .sf-badge, .sf-badge[data-closing="true"], .sf-badge .tm-din, .sf-badge .tm-dout, .sf-sheets, .sf-sheets[data-closing="true"], .outil-frame[data-restored="true"], .wd-stage[data-instant-enter="true"] { animation: none !important; transition: none !important; }
-  .sf-home-btn:hover, .sf-home-btn:active, .sf-card:hover .sf-stage, .sf-open-btn:active .sf-stage,
+  .sf-home-btn:hover, .sf-home-btn:active, .sf-close-btn:active, .sf-icon-btn:active,
+  .sf-card:hover .sf-stage, .sf-open-btn:active .sf-stage,
   :is(.sf-home-btn, .wd-icon):is(:hover, :focus-visible) .sf-glass-pane,
   :is(.sf-home-btn, .wd-icon):is(:hover, :focus-visible) .sf-glass-sheen,
-  :is(.sf-home-btn, .wd-icon):is(:hover, :focus-visible) .sf-sheet { transform: none; }
-  .is-receiving .sf-glass-pane, .is-receiving .sf-shadow-cast, .is-receiving .sf-sheet, .is-receiving .sf-badge { transform: none; }
+  :is(.sf-home-btn, .wd-icon):is(:hover, :focus-visible) .sf-sheet,
+  .is-receiving .sf-glass-pane, .is-receiving .sf-shadow-cast, .is-receiving .sf-sheet, .is-receiving .sf-badge { transform: none !important; }
 }

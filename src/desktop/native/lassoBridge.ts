@@ -170,16 +170,29 @@ function sanitizeCaptureResult(raw: unknown): NativeLassoCaptureResult {
   };
 }
 
-/** Arms or disarms full-screen pointer capture on the native transparent overlay. */
+let armedSeq = 0;
+let armedQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Arms or disarms full-screen pointer capture on the native transparent overlay.
+ * Serialized with a monotonic sequence counter so a stale in-flight `true` can never overwrite a newer `false`.
+ */
 export async function setNativeLassoArmed(armed: boolean): Promise<boolean> {
+  const seq = (armedSeq += 1);
   const api = getInternals();
   if (!api) return false;
-  try {
-    await api.invoke<void>("set_lasso_armed", { armed: Boolean(armed) });
-    return true;
-  } catch {
-    return false;
-  }
+  const next = Boolean(armed);
+  const run = armedQueue.then(async () => {
+    if (seq !== armedSeq) return true;
+    try {
+      await api.invoke<void>("set_lasso_armed", { armed: next });
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  armedQueue = run.then(() => undefined, () => undefined);
+  return run;
 }
 
 /** Captures pixels below the overlay (RAM-only JPEG <= 350 KiB) + intersecting OS text blocks. */

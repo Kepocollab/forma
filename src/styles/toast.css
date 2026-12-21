@@ -116,6 +116,10 @@
   top: auto;
   bottom: calc(var(--wd-taskbar-h, 48px) + 10px);
 }
+html[data-shell="native"] .forma-toast-anchor[data-desktop-anchor="true"],
+html[data-shell="native"] .forma-toast-anchor[data-desktop-anchor="true"][data-tone="warn"] {
+  bottom: 18px;
+}
 .forma-toast-undo {
   flex: none; min-height: 30px; padding: 4px 11px; border-radius: 999px;
   border: 1px solid var(--line-strong);

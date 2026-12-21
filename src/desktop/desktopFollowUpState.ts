@@ -9,6 +9,9 @@ const STATE_DECL_RE = /^\s*(\$[A-Za-z_][A-Za-z0-9_]*)\s*=\s*([^\n]+)$/gm;
 const COMP_STMT_RE = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([A-Z][A-Za-z0-9_]*\s*\([^\n]*)$/gm;
 const VAR_REF_RE = /\$[A-Za-z_][A-Za-z0-9_]*/g;
 const MATRIX_SUFFIXES = ["customCriteria", "customCandidates", "scoreOverrides", "criterionLabels"] as const;
+const CANVAS_COMP_RE = /\b(?:InkScene|ScatterPlot|StepFlow|AnnotatedExcerpt|AxisCompare|LiveFormula)\s*\(/;
+const CANVAS_STATE_VAR_RE = /^\$(?:focus|selected|active|values)$/;
+const JSON_BLOB_RE = /^\s*\{[\s\S]*\}\s*$/;
 type MatrixSuffix = (typeof MATRIX_SUFFIXES)[number];
 
 function parseStateDecls(code: string): Map<string, string> {
@@ -66,6 +69,14 @@ function hasLiveValue(value: unknown): boolean {
   if (inner === undefined || inner === null) return false;
   if (typeof inner === "string") return inner.trim().length > 0 && inner.trim() !== "{}";
   return true;
+}
+
+function isJsonBlobState(value: unknown, decl: string | undefined): boolean {
+  const inner = unwrapStateValue(value);
+  if (typeof inner === "string" && JSON_BLOB_RE.test(inner)) return true;
+  if (!decl) return false;
+  const parsed = parseLiteral(decl);
+  return parsed.ok && typeof parsed.value === "string" && JSON_BLOB_RE.test(parsed.value);
 }
 
 function replaceStateDecl(code: string, dollarKey: string, literal: string): string {
@@ -188,10 +199,13 @@ export function reconcileFollowUpState(
     const baseLines = (baseBindings.get(dollarKey) ?? []).join("\n");
     const nextLines = (nextBindings.get(dollarKey) ?? []).join("\n");
     const compChanged = Boolean(baseLines && nextLines && baseLines !== nextLines);
+    const isCanvasState = CANVAS_STATE_VAR_RE.test(dollarKey) || CANVAS_COMP_RE.test(baseLines) || CANVAS_COMP_RE.test(nextLines);
 
     if (nextDecl !== undefined && nextDecl !== baseDecl) {
       if (isBlankLiteral(nextDecl)) {
-        if (hasDollar || hasBare) {
+        if (isCanvasState && hasLiveValue(liveVal) && baseDecl && !isBlankLiteral(baseDecl) && nextLines) {
+          code = replaceStateDecl(code, dollarKey, baseDecl);
+        } else if (hasDollar || hasBare) {
           delete nextState[dollarKey];
           delete nextState[bareKey];
           rehydrate = true;
@@ -211,7 +225,7 @@ export function reconcileFollowUpState(
       continue;
     }
 
-    if (compChanged && (hasLiveValue(liveVal) || !isBlankLiteral(nextDecl))) {
+    if (compChanged && !isCanvasState && isJsonBlobState(liveVal, nextDecl) && (hasLiveValue(liveVal) || !isBlankLiteral(nextDecl))) {
       delete nextState[dollarKey];
       delete nextState[bareKey];
       code = replaceStateDecl(code, dollarKey, '""');

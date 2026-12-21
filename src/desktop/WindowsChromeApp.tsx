@@ -5,10 +5,11 @@ import { usePanelPresence } from "@/components/studio/Popup";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import type { ChromeFaviconKind, ChromeTabState } from "./desktopTypes";
 import {
-  CHROME_NEWTAB_URL, CHROME_UI_COPY, CHROME_WORD_COLORS, chromeBookmarks, chromeHistoryMeta, createChromeTab,
+  CHROME_DAILY_NOTES_URL, CHROME_NEWTAB_URL, CHROME_UI_COPY, CHROME_WORD_COLORS, chromeBookmarks, chromeHistoryMeta, createChromeTab,
   deriveTabTitle, detectFaviconKind, formatAddressDisplay, isLikelyFrameBlocked, isLiveChromeUrl,
   navigateChromeTab, resolveChromeTarget, wikipediaSearchUrl,
 } from "./chromeSites";
+import { DailyNotesSheet } from "./DailyNotesSheet";
 import type { RealChromeBridge } from "./useRealChrome";
 import { resolveLiveOmnibox, useRealChrome } from "./useRealChrome";
 import { LiveChromeView } from "./LiveChromeView";
@@ -44,7 +45,8 @@ export function useChromeController(lang: Lang, onCloseWindow?: () => void): Chr
   const live = realStatus === "live", localActive = localTabs.find((tab) => tab.id === localActiveTabId) ?? localTabs[0] ?? seed;
   const connect = useCallback(() => setMounted(true), []), disconnect = useCallback(() => setMounted(false), []);
   const openUrl = useCallback((url: string, title?: string) => {
-    if (realStatus !== "offline") sendRealOpen(resolveChromeTarget(url, lang).url);
+    const resolved = resolveChromeTarget(url, lang).url;
+    if (realStatus !== "offline" && resolved !== CHROME_DAILY_NOTES_URL && resolved !== CHROME_NEWTAB_URL) sendRealOpen(resolved);
     if (live) return;
     setReloadSeq((seq) => seq + 1); patchActive((tab) => navigateChromeTab(tab, url, lang, title));
   }, [lang, live, patchActive, realStatus, sendRealOpen]);
@@ -68,7 +70,7 @@ export function useChromeController(lang: Lang, onCloseWindow?: () => void): Chr
   }, [activate, lang, live, localTabs, onCloseWindow, realCloseTab]);
   const navigateActive = useCallback((rawInput: string) => {
     const trimmed = rawInput.trim();
-    if (trimmed && realStatus !== "offline") sendRealOpen(resolveLiveOmnibox(trimmed));
+    if (trimmed && trimmed !== CHROME_DAILY_NOTES_URL && trimmed !== CHROME_NEWTAB_URL && realStatus !== "offline") sendRealOpen(resolveLiveOmnibox(trimmed));
     if (live) return;
     setReloadSeq((seq) => seq + 1); patchActive((tab) => navigateChromeTab(tab, trimmed || CHROME_NEWTAB_URL, lang));
   }, [lang, live, patchActive, realStatus, sendRealOpen]);
@@ -232,21 +234,23 @@ function ChromeBlocked({ controller, lang, tab, frameRef }: { controller: Chrome
 }
 export function WindowsChromeApp({ controller, lang, draggingWindow = false }: { controller: ChromeController; lang: Lang; draggingWindow?: boolean }): JSX.Element {
   const { activeTab, activeTabId, realChrome: real, connect, disconnect } = controller, copy = CHROME_UI_COPY[lang];
-  const frameRef = useRef<HTMLIFrameElement | null>(null), prevTabRef = useRef(activeTabId), bootUrlRef = useRef(activeTab.url), { openUrl: queueLiveUrl } = real;
+  const frameRef = useRef<HTMLIFrameElement | null>(null), viewRef = useRef<HTMLDivElement | null>(null), prevPlaceRef = useRef(`${activeTabId}:${activeTab.url}`), bootUrlRef = useRef(activeTab.url), { openUrl: queueLiveUrl } = real;
   const live = real.status === "live", realActive = live ? real.tabs.find((tab) => tab.id === real.activeTabId) ?? real.tabs[0] : undefined;
   const canBack = live ? realActive?.canBack === true : activeTab.historyIndex > 0, canForward = live ? realActive?.canForward === true : activeTab.historyIndex < activeTab.history.length - 1;
-  const loading = live ? realActive?.loading === true : activeTab.loading, isNewTab = activeTab.url === CHROME_NEWTAB_URL;
-  useEffect(() => { if (prevTabRef.current === activeTabId) return; prevTabRef.current = activeTabId; window.dispatchEvent(new CustomEvent("forma:link-place-change", { detail: { windowId: "chrome", tabId: activeTabId, url: activeTab.url } })); }, [activeTabId, activeTab.url]);
+  const loading = live ? realActive?.loading === true : activeTab.loading, isNewTab = activeTab.url === CHROME_NEWTAB_URL, isDailyNotes = activeTab.url === CHROME_DAILY_NOTES_URL;
+  useEffect(() => { const placeKey = `${activeTabId}:${activeTab.url}`; if (prevPlaceRef.current === placeKey) return; prevPlaceRef.current = placeKey; window.dispatchEvent(new CustomEvent("forma:link-place-change", { detail: { windowId: "chrome", tabId: activeTabId, url: activeTab.url } })); }, [activeTabId, activeTab.url]);
   useLinkProvider("chrome", {
     place: formatAddressDisplay(activeTab.url),
     read: () => {
-      const text = realActive?.pageText?.trim() || (() => { try { return frameRef.current?.contentDocument?.body?.innerText?.trim() ?? ""; } catch { return ""; } })();
+      const dailyEl = isDailyNotes ? viewRef.current?.querySelector<HTMLElement>(".wd-daily-sheet") : null;
+      const dailyTxt = (dailyEl?.innerText || dailyEl?.textContent || "").trim();
+      const text = dailyTxt || realActive?.pageText?.trim() || (() => { try { return frameRef.current?.contentDocument?.body?.innerText?.trim() ?? ""; } catch { return ""; } })();
       const fr = lang === "fr";
       if (text) return `${fr ? "Page web :" : "Web page:"} ${activeTab.title}\n${fr ? "Adresse :" : "Address:"} ${activeTab.url}\n\n${text}`;
       return isNewTab ? "" : `${fr ? "Page web :" : "Web page:"} ${activeTab.title}\n${fr ? "Adresse :" : "Address:"} ${activeTab.url}`;
     },
   });
-  useEffect(() => { connect(); const bootUrl = bootUrlRef.current; if (bootUrl && bootUrl !== CHROME_NEWTAB_URL) queueLiveUrl(bootUrl); return () => disconnect(); }, [connect, disconnect, queueLiveUrl]);
+  useEffect(() => { connect(); const bootUrl = bootUrlRef.current; if (bootUrl && bootUrl !== CHROME_NEWTAB_URL && bootUrl !== CHROME_DAILY_NOTES_URL) queueLiveUrl(bootUrl); return () => disconnect(); }, [connect, disconnect, queueLiveUrl]);
   return (
     <div className="wd-ch">
       <div className="wd-ch-toolbar">
@@ -255,13 +259,14 @@ export function WindowsChromeApp({ controller, lang, draggingWindow = false }: {
         <button type="button" className="wd-ch-tool" onClick={controller.reload} aria-label={copy.reload} title={copy.reload}><RotateCw size={15} strokeWidth={2.1} className={loading ? "wd-ch-spin" : undefined} aria-hidden="true" /></button>
         <ChromeOmnibox controller={controller} lang={lang} />
       </div>
-      <div className="wd-ch-viewport">
+      <div ref={viewRef} className="wd-ch-viewport">
         <div className="wd-ch-progress" data-active={loading ? "true" : "false"} aria-hidden={loading ? undefined : true} role={loading ? "progressbar" : undefined} aria-label={loading ? copy.loading : undefined}><i /></div>
-        {real.status === "offline" ? (
-          isNewTab ? <ChromeNewTab controller={controller} lang={lang} />
-            : isLikelyFrameBlocked(activeTab.url) ? <ChromeBlocked key={`${activeTab.id}-${activeTab.url}`} controller={controller} lang={lang} tab={activeTab} frameRef={frameRef} />
-              : <LiveFrame key={activeTab.id} controller={controller} tab={activeTab} frameRef={frameRef} />
-        ) : <LiveChromeView real={real} lang={lang} tabId={activeTabId} blocks={realActive?.pageBlocks} scrollY={realActive?.scrollY ?? 0} />}
+        {isDailyNotes ? <div style={{ height: "100%", overflow: "auto" }}><DailyNotesSheet lang={lang} /></div>
+          : real.status === "offline" ? (
+            isNewTab ? <ChromeNewTab controller={controller} lang={lang} />
+              : isLikelyFrameBlocked(activeTab.url) ? <ChromeBlocked key={`${activeTab.id}-${activeTab.url}`} controller={controller} lang={lang} tab={activeTab} frameRef={frameRef} />
+                : <LiveFrame key={activeTab.id} controller={controller} tab={activeTab} frameRef={frameRef} />
+          ) : <LiveChromeView real={real} lang={lang} tabId={activeTabId} blocks={realActive?.pageBlocks} scrollY={realActive?.scrollY ?? 0} />}
         {draggingWindow && <div className="wd-ch-drag-shield" aria-hidden="true" />}
       </div>
     </div>

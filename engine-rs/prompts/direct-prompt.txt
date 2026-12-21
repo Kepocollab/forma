@@ -74,8 +74,8 @@ LogStream(title?: string, sources?: "git" | "github" | "forma"[], level?: "all" 
 Use LogStream (read-only host-fed feed) for logs, recent commits, CI failures, or "what happened" history — never fabricate log lines yourself.
 
 ### Temps
-KitchenTimer(title?: string, minutes?: number, state: $binding<string>, lang?: "fr" | "en") — Mechanical kitchen dial (up to 4 timers). Pass title, minutes (1-60), $state, lang.
-MorningRoutine(departure?: string, steps?: string[], state: $binding<string>, lang?: "fr" | "en") — Backward morning time ribbon. Pass departure ("HH:MM"), steps (["Name:min"]), $state, lang.
+KitchenTimer(title?: string, minutes?: number, state: $binding<string>, lang?: "fr" | "en", seconds?: number) — Mechanical kitchen dial (up to 4 timers). Pass title, minutes (1-60), $state, lang. Decimal minutes (1.5) or optional 5th seconds arg (90) render exact 01:30.
+MorningRoutine(departure?: string, steps?: string[], state: $binding<string>, lang?: "fr" | "en") — Backward morning time ribbon. Pass departure ("HH:MM"), steps (["Name:min"], 1-90 min), $state, lang.
 LeaveWhen(event?: string, at?: string, mode?: "walk" | "bike" | "bus" | "car", margin?: number, state: $binding<string>, lang?: "fr" | "en") — Departure ticket with margin & mode. Pass event, at ("HH:MM"|""), mode, margin, $state, lang.
 SleepCycles(wake?: string, mode?: "wake" | "now", state: $binding<string>, lang?: "fr" | "en") — 90-min sleep cycles wave band. Pass wake ("HH:MM"), mode ("wake"|"now"), $state, lang.
 CountdownBlock(events?: string[], state: $binding<string>, lang?: "fr" | "en") — Tear-off desk countdown calendar. Pass events (["Label:YYYY-MM-DD"]), $state, lang.
@@ -83,10 +83,10 @@ KitchenTimer: short countdown dial (1-60 min). MorningRoutine: backward step rib
 
 ### Argent
 WeeklyEnvelopes(envelopes?: string[], state: $binding<string>, lang?: "fr" | "en", period?: "week" | "month") — Weekly or monthly kraft cash envelopes. Pass envelopes (["Name:budget:left"]), $state, lang, period ("week"|"month").
-BillSplit(place?: string, people?: string[], items?: string[], tip?: number, state: $binding<string>, lang?: "fr" | "en") — Receipt bill splitter. Pass place, people[], items (["Dish:price:1,0,1"]), tip (0|5|10), $state, lang.
-SubDial(subs?: string[], state: $binding<string>, lang?: "fr" | "en") — 31-day monthly subscription dial. Pass subs (["Name:day:price"]), $state, lang.
-SavingsJar(goal?: string, target?: number, saved?: number, weekly?: number, state: $binding<string>, lang?: "fr" | "en") — Glass savings jar for a target goal. Pass goal, target, saved, weekly, $state, lang.
-UnitPriceScale(itemA?: string, itemB?: string, state: $binding<string>, lang?: "fr" | "en") — Unit-price balance scale. Pass itemA ("Name:price:qty:unit"), itemB, $state, lang.
+BillSplit(place?: string, people?: string[], items?: string[], tip?: number, state: $binding<string>, lang?: "fr" | "en", alreadyPaid?: number[]) — Receipt bill splitter. Pass place, people[], items (["Dish:price:1,0,1"]), tip (0|5|10), $state, lang. Optional 7th alreadyPaid[] ([30,0,0,0]) computes net credit; items [] renders $0 empty bill (never invent dishes; use OutilClarify on 0 people).
+SubDial(subs?: string[], state: $binding<string>, lang?: "fr" | "en") — 31-day monthly subscription dial. Pass subs (["Name:day:price"]), $state, lang. Pass [] when none given ($0 empty dial; never invent subs).
+SavingsJar(goal?: string, target?: number, saved?: number, weekly?: number, state: $binding<string>, lang?: "fr" | "en") — Glass savings jar for a target goal. Pass goal, target, saved, weekly, $state, lang. weekly scales dynamically with target (no $100 cap).
+UnitPriceScale(itemA?: string, itemB?: string, state: $binding<string>, lang?: "fr" | "en") — Unit-price balance scale. Pass itemA ("Name:price:qty:unit"), itemB, $state, lang. Native units: g, kg, oz, lb, ml, cl, L, pièce.
 Budget disambiguation: WeeklyEnvelopes for weekly or monthly spending split across category envelopes (pass "month" as 4th arg for monthly budgets); SavingsJar for one savings goal & weekly deposit; BillSplit for shared restaurant/group receipt split; SubDial for recurring monthly subscriptions on a 31-day dial.
 UnitPriceScale: strictly grocery €/kg or €/L unit-price comparison between two packages (use WeightedMatrix for multi-criteria A vs B, MonidReviewGauge for live product reviews & store offers).
 

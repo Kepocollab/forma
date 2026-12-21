@@ -68,7 +68,7 @@ function revivePreview(raw: unknown, kind: CreationKind): CreationPreview | null
 }
 
 function reviveCreation(raw: unknown): SavedCreation | null {
-  if (!isRecord(raw) || typeof raw.id !== "string" || !raw.id || typeof raw.title !== "string" || typeof raw.code !== "string") return null;
+  if (!isRecord(raw) || typeof raw.id !== "string" || !raw.id || typeof raw.title !== "string" || typeof raw.code !== "string" || !raw.code.trim()) return null;
   const kind = inList(KINDS, raw.kind) ? (raw.kind as CreationKind) : "rich";
   const title = cleanCreationTitle(raw.title), state = isRecord(raw.state) ? raw.state : EMPTY_RECORD;
   const toolId = typeof raw.toolId === "string" ? raw.toolId : undefined;
@@ -191,11 +191,16 @@ function scrubSnapshot(value: unknown): unknown | undefined {
   try { const json = JSON.stringify(value); return json !== undefined && !containsSecretLeak(json) ? (JSON.parse(json) as unknown) : undefined; } catch { return undefined; }
 }
 
-export function saveCreation(input: SaveCreationInput): { readonly item: SavedCreation; readonly updated: boolean } {
+export function saveCreation(input: SaveCreationInput): { readonly item: SavedCreation; readonly updated: boolean; readonly refused?: boolean } {
   syncSavedCreationsFromStorage();
   const now = Date.now(), title = cleanCreationTitle(input.title);
   const sanitized = sanitizeOpenUiLiterals(input.code).code;
   const safeCode = containsSecretLeak(sanitized) ? "" : sanitized;
+  if (!safeCode.trim()) {
+    const existing = input.id ? snapshot.find((entry) => entry.id === input.id) : undefined;
+    const item = existing ?? Object.freeze({ v: 1 as const, id: input.id ?? "", kind: input.kind, ...(input.toolId ? { toolId: input.toolId } : {}), title, ink: input.ink ?? defaultInk(input.kind), code: "", state: EMPTY_RECORD, preview: { kind: input.kind, lines: [] }, createdAt: now, updatedAt: now });
+    return { item, updated: false, refused: true };
+  }
   const safeState = scrubState(input.state), safeSnapshot = scrubSnapshot(input.toolStateSnapshot);
   const preview = input.preview ?? buildCreationPreview({ kind: input.kind, ...(input.toolId ? { toolId: input.toolId } : {}), title, code: safeCode, state: safeState, ...(safeSnapshot !== undefined ? { toolStateSnapshot: safeSnapshot } : {}) });
   const base = { v: 1 as const, kind: input.kind, ...(input.toolId ? { toolId: input.toolId } : {}), title, ink: input.ink ?? defaultInk(input.kind), code: safeCode, state: safeState, ...(safeSnapshot !== undefined ? { toolStateSnapshot: safeSnapshot } : {}), preview, updatedAt: now };
@@ -224,14 +229,17 @@ export function saveCreation(input: SaveCreationInput): { readonly item: SavedCr
 
 export function restoreCreation(item: SavedCreation): SavedCreation {
   syncSavedCreationsFromStorage();
-  if (snapshot.some((entry) => entry.id === item.id)) return item;
+  if (!item.code.trim() || snapshot.some((entry) => entry.id === item.id)) return item;
   commit([Object.freeze({ ...item }), ...snapshot].sort((a, b) => b.updatedAt - a.updatedAt));
   return item;
 }
 
 function syncRenamedNotebookState(prev: SavedCreation, nextTitle: string): Readonly<Record<string, unknown>> {
-  const raw = prev.state.$notebook;
-  if (prev.kind !== "notebook" || typeof raw !== "string" || !raw.trim().startsWith("{")) return prev.state;
+  const key = prev.kind === "notebook"
+    ? Object.keys(prev.state).find((k) => /^\$?notebook\w*$/i.test(k) && typeof prev.state[k] === "string" && (prev.state[k] as string).trim().startsWith("{"))
+    : undefined;
+  if (!key) return prev.state;
+  const raw = prev.state[key] as string;
   try {
     const parsed = JSON.parse(raw) as { activeIdx?: number; pages?: Array<{ title?: string }> };
     if (!Array.isArray(parsed.pages) || parsed.pages.length === 0) return prev.state;
@@ -239,7 +247,7 @@ function syncRenamedNotebookState(prev: SavedCreation, nextTitle: string): Reado
     const page = parsed.pages[idx];
     if (!page || (parsed.pages.length > 1 && page.title?.trim() !== prev.title)) return prev.state;
     page.title = nextTitle;
-    return Object.freeze({ ...prev.state, $notebook: JSON.stringify(parsed) });
+    return Object.freeze({ ...prev.state, [key]: JSON.stringify(parsed) });
   } catch { return prev.state; }
 }
 

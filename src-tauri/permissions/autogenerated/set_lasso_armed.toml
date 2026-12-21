@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-lasso-armed"
+description = "Enables the set_lasso_armed command without any pre-configured scope."
+commands.allow = ["set_lasso_armed"]
+
+[[permission]]
+identifier = "deny-set-lasso-armed"
+description = "Denies the set_lasso_armed command without any pre-configured scope."
+commands.deny = ["set_lasso_armed"]

@@ -8,7 +8,7 @@ import type { WinBox } from "./linkTypes";
 import { providerOf, type LinkFiles, type LinkProvider } from "./linkProviders";
 import type { Repere, ReperesReply } from "./repereProtocol";
 import {
-  formatBlocksForPrompt, hashSnapshot, markSignature, mergeStreamingMarks,
+  canvasHostMark, formatBlocksForPrompt, hashSnapshot, markSignature, mergeStreamingMarks,
   readProviderDrawExcerpt, realWindowExcerptOf, recordRealWindowExcerpt, verdictFallbackMark,
 } from "./reperesCaptureHelpers";
 import { anchorRatioOf, anchorRatioXOf } from "./reperesScroll";
@@ -17,7 +17,7 @@ import { collectBlocks } from "./windowBlocks";
 import { isPrivateLinkPath, neutralizeInlineDelimiters, normalizePlace, redactSecretsCount } from "./windowPrivacy";
 import { linkWindowById, type LinkWindow } from "./windowTargets";
 
-export { formatBlocksForPrompt, hashSnapshot, markSignature, mergeStreamingMarks, verdictFallbackMark };
+export { canvasHostMark, formatBlocksForPrompt, hashSnapshot, markSignature, mergeStreamingMarks, verdictFallbackMark };
 
 export type MarkStatus = "open" | "done";
 export interface LiveMark extends Repere {
@@ -122,7 +122,8 @@ export async function captureWindowSnapshot(windowId: string, title: string, lan
       masked += red.count;
       let text = neutralizeInlineDelimiters(red.text).trim();
       if (text.length > 200) text = `${text.slice(0, 199)}…`;
-      if (!text || total + text.length > 7000) continue;
+      if (!text) continue;
+      if (total + text.length > 7000) break;
       total += text.length;
       const role = b.role?.trim() || undefined;
       blocks.push({

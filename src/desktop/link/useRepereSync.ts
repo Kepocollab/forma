@@ -5,7 +5,7 @@ import { useEffect, useRef, type RefObject } from "react";
 import { subscribeTraitOutfit } from "@/components/companion/trait/accessories/traitOutfitStore";
 import { AVATAR_ZOOM_EVENT, bubbleScaleForZoom, readZoom } from "@/components/companion/trait/avatarZoom";
 import { headClearanceExtra } from "@/components/companion/trait/traitBounds";
-import { arrowOffset, cardPlace, clipBoxToScreen, dockPlace, markKind, markLayout, type Box, type MarkLayout } from "./repereGeometry";
+import { arrowOffset, CARD_CANVAS_W, CARD_W, cardPlace, clipBoxToScreen, dockPlace, inferDockSide, markKind, markLayout, type Box, type DockSide, type MarkLayout } from "./repereGeometry";
 import { deoverlapPins, normalizeWheelDeltaY, readVisibleTraitBox, smoothAlpha, WHEEL_IDLE_RESET_MS } from "./repereSyncMath";
 import { matchLiveBlocksBatch } from "./reperesScroll";
 import type { LiveMark } from "./useReperes";
@@ -39,8 +39,8 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
   useEffect(() => {
     if (!enabled) return undefined;
     let raf = 0, last = 0, stopped = false, scrollBias: "up" | "down" = "up";
-    let wheelDy = 0, wheelTimer: number | null = null, winH = 0, moving = false, transitionUntil = 0;
-    let lastScrollY: string | null = null, lastList: readonly LiveMark[] | null = null, zoom = readZoom();
+    let wheelDy = 0, wheelTimer: number | null = null, winH = 0, moving = false, transitionUntil = 0, dkMoving = false;
+    let lastScrollY: string | null = null, lastList: readonly LiveMark[] | null = null, zoom = readZoom(), lastDockSide: DockSide | undefined = undefined;
     let boundRoot: Element | null = null, boundLayer: Element | null = null, boundSlot: Element | null = null, boundTb: Element | null = null, boundWrap: Element | null = null, watchedCard: Element | null = null;
     const at = { x: 0, y: 0, ready: false }, dkAt = { x: 0, y: 0, ready: false };
     const mq = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
@@ -67,7 +67,7 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
       for (const el of refs.marks.current ?? []) setVisible(el, false);
       for (const el of refs.pins.current ?? []) setVisible(el, false);
       setVisible(refs.card.current, false); setVisible(refs.dock.current, false); setVisible(refs.scan.current, false);
-      at.ready = false; dkAt.ready = false; last = 0;
+      at.ready = false; dkAt.ready = false; dkMoving = false; lastDockSide = undefined; last = 0;
     };
 
     const schedule = () => { if (!stopped && !raf) raf = requestAnimationFrame(frame); };
@@ -94,7 +94,7 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
       const slot = document.querySelector<HTMLElement>(ORB_SEL);
       const tbEl = slot?.querySelector<HTMLElement>(".trait-body") ?? null;
       const wrapEl = slot?.closest<HTMLElement>('[style*="translate3d"]') ?? slot?.parentElement?.parentElement ?? null;
-      const changed = rootEl !== boundRoot || slot !== boundSlot || tbEl !== boundTb || wrapEl !== boundWrap;
+      const changed = rootEl !== boundRoot || slot !== boundSlot || tbEl !== boundTb || wrapEl !== boundWrap || cardEl !== watchedCard;
       if (rootEl !== boundRoot) {
         if (boundRoot) { boundRoot.removeEventListener("scroll", onScroll, { capture: true }); boundRoot.removeEventListener("wheel", onWheel as EventListener); boundRoot.removeEventListener("transitionstart", onTransition); ro?.unobserve(boundRoot); }
         boundRoot = rootEl; lastScrollY = null; resetWheel();
@@ -113,6 +113,7 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
         if (boundSlot) mo.observe(boundSlot, { attributes: true });
         if (boundTb) mo.observe(boundTb, { attributes: true, attributeFilter: ["style"] });
         if (boundWrap) mo.observe(boundWrap, { attributes: true, attributeFilter: ["style"] });
+        if (watchedCard) mo.observe(watchedCard, { attributes: true, attributeFilter: ["data-has-canvas"] });
       }
     };
 
@@ -146,7 +147,7 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
         ? matchLiveBlocksBatch(liveBlocks, list.map((m) => (m && m.anchor !== "win" && m.anchorText ? { anchorText: m.anchorText, hintX: m.anchorRatioX, hintY: m.anchorRatioY, stale: m.stale } : null)), rawW, wheelDy)
         : null;
       const layouts: (MarkLayout | null)[] = [];
-      let anchor: Box = { x: W.x, y: W.y + 22, w: W.w, h: 44 };
+      let anchor: Box = { x: W.x, y: W.y + contentHead, w: W.w, h: 44 };
       for (let i = 0; i < list.length; i++) {
         const m = list[i];
         if (!m) { layouts.push(null); continue; }
@@ -186,23 +187,25 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
           }
         }
         layouts.push(layout);
-        if (i === s) anchor = layout.kind === "win" || !layout.pin ? { x: W.x, y: W.y + 22, w: W.w, h: 44 } : layout.mark ?? { x: layout.pin.x, y: layout.pin.y, w: 22, h: 22 };
+        if (i === s) anchor = layout.kind === "win" || !layout.pin ? { x: W.x, y: W.y + contentHead, w: W.w, h: 44 } : layout.mark ?? { x: layout.pin.x, y: layout.pin.y, w: 22, h: 22 };
       }
 
       const placedPins = deoverlapPins(layouts, W, contentHead);
       const liveTrait = readVisibleTraitBox(zoom), drawing = document.documentElement.dataset.formaNotebookDrawing === "true";
       const traitBox = liveTrait ?? (drawing ? lastTraitRef.current : null), dockScale = bubbleScaleForZoom(zoom);
       if (liveTrait) lastTraitRef.current = liveTrait; else if (!drawing) lastTraitRef.current = null;
-      const dock = dockPlace(W, screen, traitBox, dockScale, headClearanceExtra(traitBox ? traitBox.h / 2 : 28 * zoom));
+      const dock = dockPlace(W, screen, traitBox, dockScale, headClearanceExtra(traitBox ? traitBox.h / 2 : 28 * zoom), contentHead, lastDockSide);
+      lastDockSide = inferDockSide(dock, traitBox);
       const activePins = placedPins.filter((p): p is { x: number; y: number } => p !== null);
       const activeMarks = layouts.flatMap((l, i) => (l?.mark && !list[i]?.stale && l.mark.w > 0 && l.mark.h > 0 ? [l.mark] : []));
-      const place = card ? cardPlace(W, anchor, cardH, dock, screen, activePins, { trait: traitBox, dockScale, headOffset: contentHead, marks: activeMarks }) : null;
+      const cardWidth = card?.dataset.hasCanvas === "true" ? CARD_CANVAS_W : CARD_W;
+      const place = card ? cardPlace(W, anchor, cardH, dock, screen, activePins, { trait: traitBox, dockScale, headOffset: contentHead, marks: activeMarks, cardWidth }) : null;
       const kc = 1 - Math.pow(1 - 0.2, dt / 16.7);
+      if (!dkAt.ready || Math.abs(dock.x - dkAt.x) >= 1.0 || Math.abs(dock.y - dkAt.y) >= 1.0) dkMoving = true;
       const dkFar = Math.abs(dock.x - dkAt.x) > 520 || Math.abs(dock.y - dkAt.y) > 520;
-      if (!dkAt.ready || dkFar || reduced) { dkAt.x = dock.x; dkAt.y = dock.y; dkAt.ready = true; } else { dkAt.x += (dock.x - dkAt.x) * kc; dkAt.y += (dock.y - dkAt.y) * kc; }
-      const dockSettling = Math.abs(dock.x - dkAt.x) > 0.35 || Math.abs(dock.y - dkAt.y) > 0.35;
-      if (!dockSettling) { dkAt.x = dock.x; dkAt.y = dock.y; }
-      let settling = dockSettling;
+      if (!dkAt.ready || dkFar || reduced) { dkAt.x = dock.x; dkAt.y = dock.y; dkAt.ready = true; dkMoving = false; }
+      else if (dkMoving) { dkAt.x += (dock.x - dkAt.x) * kc; dkAt.y += (dock.y - dkAt.y) * kc; if (Math.abs(dock.x - dkAt.x) <= 0.35 && Math.abs(dock.y - dkAt.y) <= 0.35) { dkAt.x = dock.x; dkAt.y = dock.y; dkMoving = false; } }
+      let settling = dkMoving;
       if (card && place) {
         const far = Math.abs(place.x - at.x) > 500 || Math.abs(place.y - at.y) > 500;
         if (!at.ready || far || reduced || card.dataset.side !== place.side) { at.x = place.x; at.y = place.y; at.ready = true; } else { at.x += (place.x - at.x) * kc; at.y += (place.y - at.y) * kc; }
@@ -233,7 +236,7 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
       const dk = refs.dock.current;
       if (dk) { setZIndex(dk, zDock); put(dk, dkAt.x - L.left, dkAt.y - L.top); setDim(dk, "w", dock.w); setVisible(dk, true); }
       const sc = refs.scan.current;
-      if (sc) { setZIndex(sc, zMark); put(sc, W.x - L.left, W.y + 36 - L.top); setDim(sc, "w", W.w); setVar(sc, "--rp-h", `${Math.max(0, W.h - 46)}px`); setVisible(sc, true); }
+      if (sc) { setZIndex(sc, zMark); put(sc, W.x - L.left, W.y + contentHead - L.top); setDim(sc, "w", W.w); setVar(sc, "--rp-h", `${Math.max(0, W.h - contentHead - 10)}px`); setVisible(sc, true); }
       if (card && place) {
         setZIndex(card, zCard); put(card, at.x - L.left, at.y - L.top); setDim(card, "w", place.w); setData(card, "side", place.side);
         if (place.arrow === null) { setVar(card, "--rp-arrow", ""); setData(card, "arrow", ""); }
@@ -244,13 +247,11 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
       if (settling || draggingWin || moving) schedule();
     };
 
-    const onResize = () => schedule(), onPointerDown = () => schedule();
-    const onMove = (e: PointerEvent) => { if (e.buttons !== 0) schedule(); };
+    const onResize = () => schedule();
     const onZoom = (e: Event) => { const d = (e as CustomEvent<number>).detail; zoom = typeof d === "number" && Number.isFinite(d) && d > 0 ? d : readZoom(); schedule(); };
     const onReduced = (e: MediaQueryListEvent) => { reduced = e.matches; schedule(); };
-    window.addEventListener("resize", onResize); window.addEventListener("pointermove", onMove, { passive: true });
     const offOutfit = subscribeTraitOutfit(schedule);
-    window.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true }); window.addEventListener(AVATAR_ZOOM_EVENT, onZoom); window.addEventListener("forma:draw-handoff-done", schedule);
+    window.addEventListener("resize", onResize); window.addEventListener(AVATAR_ZOOM_EVENT, onZoom); window.addEventListener("forma:draw-handoff-done", schedule);
     mq?.addEventListener?.("change", onReduced);
     const wake = () => { syncObservers(linkWindowById(windowId)?.el ?? null, refs.layer.current, refs.card.current); schedule(); };
     scheduleRef.current = wake;
@@ -259,8 +260,7 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
       stopped = true; cancelAnimationFrame(raf); clearWheelTimer(); scheduleRef.current = () => {}; offOutfit(); ro?.disconnect(); mo.disconnect();
       if (boundRoot) { boundRoot.removeEventListener("scroll", onScroll, { capture: true }); boundRoot.removeEventListener("wheel", onWheel as EventListener); boundRoot.removeEventListener("transitionstart", onTransition); }
       if (boundWrap) { boundWrap.removeEventListener("transitionstart", onTransition); boundWrap.removeEventListener("transitionend", onTransition); }
-      window.removeEventListener("resize", onResize); window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerdown", onPointerDown, { capture: true }); window.removeEventListener(AVATAR_ZOOM_EVENT, onZoom); window.removeEventListener("forma:draw-handoff-done", schedule);
+      window.removeEventListener("resize", onResize); window.removeEventListener(AVATAR_ZOOM_EVENT, onZoom); window.removeEventListener("forma:draw-handoff-done", schedule);
       mq?.removeEventListener?.("change", onReduced);
     };
   }, [windowId, refs, enabled]);

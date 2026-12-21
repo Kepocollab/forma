@@ -46,7 +46,7 @@ export const HAND_ACCESSORIES: readonly AccessoryDef[] = [
       { d: "M118 42 l3 -3", cls: "trait-amber", w: 2.4 },
       { d: "M95.1 63.5 a4.4 4.4 0 1 0 8.8 0 a4.4 4.4 0 1 0 -8.8 0", cls: "trait-ink", w: 2.5 },
     ],
-    extras: `<path class="trait-ink" d="M109 43 v2 M109 61 v2 M99 53 h2 M117 53 h2" stroke-width="1.8" /><path class="trait-amber da-watch-hand" d="M109 53 l0 -8.5" stroke-width="2.4" /><circle class="trait-amber-fill" cx="109" cy="53" r="1.8" />`,
+    extras: `<path class="trait-ink" d="M109 43 v2 M109 61 v2 M99 53 h2 M117 53 h2" stroke-width="1.8" /><g transform="translate(109 53)"><path class="trait-amber da-watch-hand" d="M0 0 v-8.5" stroke-width="2.4" /></g><circle class="trait-amber-fill" cx="109" cy="53" r="1.8" />`,
   },
   {
     id: "tool-compass", cat: "hand", nameFr: "boussole de carte", nameEn: "pocket compass",
@@ -61,7 +61,7 @@ export const HAND_ACCESSORIES: readonly AccessoryDef[] = [
       { d: "M106 39 a3 3 0 1 1 6 0", cls: "trait-ink", w: 2.2 },
       { d: "M95.1 64.5 a4.4 4.4 0 1 0 8.8 0 a4.4 4.4 0 1 0 -8.8 0", cls: "trait-ink", w: 2.5 },
     ],
-    extras: `<g class="compass-needle" style="transform-origin:109px 54px"><path class="trait-sienna" d="M109 54 l0 -9" stroke-width="2.8" /><path class="trait-ink" d="M109 54 l0 7" stroke-width="2.2" /><circle class="trait-fill trait-ink" cx="109" cy="54" r="2" stroke-width="1.8" /></g>`,
+    extras: `<g transform="translate(109 54)"><g class="compass-needle" style="transform-origin:0 0"><path class="trait-sienna" d="M0 0 v-9" stroke-width="2.8" /><path class="trait-ink" d="M0 0 v7" stroke-width="2.2" /><circle class="trait-fill trait-ink" cx="0" cy="0" r="2" stroke-width="1.8" /></g></g>`,
   },
   {
     id: "tool-magnifier", cat: "hand", nameFr: "loupe à main", nameEn: "magnifying glass",
@@ -99,15 +99,13 @@ export const HAND_ACCESSORIES: readonly AccessoryDef[] = [
     ink: "var(--ink-sienna)", wrapClass: "acc-group", lookAt: { dx: 0.7, dy: -0.2 },
     settleFace: { eyes: "happy", mouth: "grin", brows: "none" },
     fills: [
-      { tag: "path", attrs: { d: "M104 30 l22 7.5 l-22 7.5 z" }, style: "fill:var(--ink-sienna);opacity:0.22" },
       { tag: "circle", attrs: { cx: 104, cy: 61, r: 4.8 }, style: "fill:var(--surface)" },
     ],
     strokes: [
       { d: "M104 71 v-42", cls: "trait-ink", w: 2.8 },
-      { d: "M104 30 l22 7.5 l-22 7.5", cls: "trait-sienna", w: 2.7 },
       { d: "M99.2 61 a4.8 4.8 0 1 0 9.6 0 a4.8 4.8 0 1 0 -9.6 0", cls: "trait-ink", w: 2.5 },
     ],
-    extras: `<path class="trait-sienna da-flag-wave" d="M104 30 l22 7.5 l-22 7.5 z" fill="var(--ink-sienna)" fill-opacity="0.18" stroke="none" />`,
+    extras: `<g class="da-flag-wave"><path d="M104 30 l22 7.5 l-22 7.5 z" fill="var(--ink-sienna)" fill-opacity="0.22" stroke="none" /><path class="trait-sienna" d="M104 30 l22 7.5 l-22 7.5" stroke-width="2.7" /></g>`,
   },
   {
     id: "tool-lamp", cat: "hand", nameFr: "petite lampe d’atelier", nameEn: "studio flashlight",

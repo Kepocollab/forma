@@ -74,10 +74,12 @@ describe("OS detection & RealDesktopButton", () => {
     const popup = readFileSync(new URL("./RealDesktopPopup.tsx", import.meta.url), "utf8");
     const btn = readFileSync(new URL("./DesktopModeButton.tsx", import.meta.url), "utf8");
     expect(popup).toContain("TRAIT Desktop (Mac &amp; Windows)");
-    expect(popup).toContain("https://github.com/Kepocollab/forma");
-    expect(popup).toContain("https://github.com/Kepocollab/forma/releases");
-    expect(popup).toMatch(/<a\s+href=\{RELEASES_URL\}[^>]*className="rd-primary forma-press forma-focus-glow"[^>]*data-testid="real-desktop-releases-link"/);
-    expect(popup).toMatch(/<a\s+href=\{REPO_URL\}[^>]*className="rd-text-link forma-focus-glow"[^>]*data-testid="real-desktop-repo-link"/);
+    expect(popup).toContain("https://github.com/Kepocollab/forma#try-it-on-a-real-desktop-trait-desktop");
+    expect(popup).toMatch(/<a\s+href=\{DESKTOP_GUIDE_URL\}[^>]*className="rd-primary forma-press forma-focus-glow"[^>]*data-testid="real-desktop-guide-link"/);
+    expect(popup).not.toContain('data-testid="real-desktop-repo-link"');
+    expect(popup.indexOf('className="rd-accordion"')).toBeLessThan(popup.indexOf('data-testid="real-desktop-trust-note"'));
+    expect(popup).not.toContain("forma/releases");
+    expect(popup).not.toContain("v1.0.2");
     expect((popup.match(/className="rd-primary/g) ?? []).length).toBe(1);
     expect(popup).toContain('data-testid="real-desktop-dev-toggle"');
     expect(popup).toContain("useState(false)");

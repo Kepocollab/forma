@@ -28,12 +28,13 @@ describe("link zone: what swells is what links", () => {
     expect(dropLinks(true, 20, false)).toBe(false);
   });
 
-  it("latches the shown hover window for the rest of the gesture", () => {
+  it("tracks the current candidate continuously without locking onto an abandoned window", () => {
     expect(latchWindow(null, "a", null)).toBe("a");
-    expect(latchWindow("a", "b", null)).toBe("a");
-    expect(latchWindow("a", null, null)).toBe("a");
-    expect(latchWindow("a", null, "a")).toBeNull();
+    expect(latchWindow("a", "b", null)).toBe("b");
+    expect(latchWindow("a", null, null)).toBeNull();
+    expect(latchWindow("a", "a", "a")).toBeNull();
     expect(latchWindow(null, "a", "a")).toBeNull();
+    expect(latchWindow("a", "b", "a")).toBe("b");
   });
 
   it("lands a latched drop at the pointer x kept on the window", () => {

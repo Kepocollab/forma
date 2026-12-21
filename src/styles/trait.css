@@ -1,4 +1,4 @@
-/* Trait d’atelier: Forma’s hand-drawn companion. GPU-composited layers (no SVG boil filters).
+/* Trait d’atelier: TRAIT’s hand-drawn companion. GPU-composited layers (no SVG boil filters).
    Body motion is written by the rig (transform only); faces and props switch through data attributes. */
 
 .trait-slot {
@@ -47,7 +47,7 @@
   scale: 1 .08; transition: scale 95ms cubic-bezier(.4, 0, .2, 1);
 }
 .trait-stage.f-wink[data-eyes="neutral"] .e-r {
-  scale: 1.08 .14; translate: 0 1.2px;
+  scale: 1.08 .14; translate: 0 9%;
   transition: scale 190ms var(--trait-ease), translate 190ms var(--trait-ease);
 }
 .trait-stage[data-eyes="spiral"] .e-spiral { animation: trait-spin .8s linear infinite; }
@@ -59,15 +59,16 @@
 .trait-stage[data-mouth="tongue"] .m-tongue, .trait-stage[data-mouth="wavy"] .m-wavy, .trait-stage[data-mouth="smirk"] .m-smirk { stroke-dashoffset: 0; opacity: 1; }
 
 /* Brows */
-.trait-stage .b { stroke-width: 3; opacity: 0; translate: 0 2px; transition: opacity 240ms var(--trait-ease), translate 240ms var(--trait-ease); }
+.trait-stage .b { stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; translate: 0 40%; transition: opacity 240ms var(--trait-ease), translate 240ms var(--trait-ease); }
 .trait-stage[data-brows="raise"] .b-raise, .trait-stage[data-brows="focus"] .b-focus, .trait-stage[data-brows="worried"] .b-worried { opacity: 1; translate: 0 0; }
 
 /* Thinking: the outline keeps being redrawn by a slow amber nib; thoughts rise softly. */
 .trait-ring { stroke-width: 3.2; stroke-dasharray: 100 0; transition: stroke-dasharray .45s var(--trait-ease); }
-.trait-nib { opacity: 0; transform-box: view-box; transform-origin: 50px 50px; transition: opacity .35s var(--trait-ease); }
-.s-think .trait-ring { stroke-dasharray: 78 22; animation: trait-ring 2.8s linear infinite; }
-.s-think .trait-nib { opacity: 1; animation: trait-nib 2.8s linear infinite; }
-.p-dot { opacity: 0; scale: .2; transform-box: fill-box; transform-origin: center; }
+.trait-nib { opacity: 0; transition: opacity .35s var(--trait-ease); }
+.s-think .trait-ring { stroke-dasharray: 78 22; }
+.s-think .trait-ring-layer { animation: trait-ring 2.8s linear infinite; will-change: transform; }
+.s-think .trait-nib { opacity: 1; animation: trait-nib 2.8s linear infinite; will-change: transform; }
+.p-dot { opacity: 0; transform: scale(.2); transform-box: fill-box; transform-origin: center; }
 .s-think .p-dot { animation: trait-dot 2.6s cubic-bezier(.33, 0, .2, 1) infinite; }
 .s-think .p-dot:nth-child(2) { animation-delay: .32s; }
 .s-think .p-dot:nth-child(3) { animation-delay: .64s; }
@@ -79,7 +80,7 @@
 .p-check, .p-sparks path, .p-scribble path, .p-comp path, .p-burst path, .p-dust path { stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
 .p-check { stroke-width: 4.4; }
 .p-sparks path, .p-dust path, .p-comp path, .p-burst path, .p-scribble path { stroke-width: 3; }
-.p-comp, .p-burst { transform-origin: 50px 50px; }
+.p-comp, .p-burst { transform-box: view-box; transform-origin: 50% 50%; }
 .f-done .p-check { animation: trait-draw-flash 1.7s var(--trait-ease) both; }
 .f-done .p-sparks path { animation: trait-draw-flash 1s var(--trait-ease) .2s both; }
 .f-done .p-sparks path:nth-child(2) { animation-delay: .28s; }
@@ -97,30 +98,30 @@
 .s-sweat .p-sweat { opacity: 1; }
 .p-star { opacity: 0; }
 /* Snapping hand (burn on send): rises, pinches, snaps thumb-up. No wave. */
-.t-hand { opacity: 0; transform-box: fill-box; transform-origin: 30% 90%; scale: .5; rotate: 18deg; translate: 0 8px;
-  transition: opacity .18s, scale .32s var(--trait-spring), rotate .32s var(--trait-spring), translate .32s var(--trait-spring); }
+.t-hand { opacity: 0; transform-box: fill-box; transform-origin: 30% 90%; transform: translate(0, 28%) rotate(18deg) scale(.5);
+  transition: opacity .18s, transform .32s var(--trait-spring); }
 .t-hand path { stroke-width: 2.8; }
 .t-hand .t-hand-palm { fill: var(--surface); }
 .t-hand-b, .f-snap .t-hand-a { opacity: 0; }
 .f-snap .t-hand-b { opacity: 1; }
-.s-hand .t-hand { opacity: 1; scale: 1; rotate: 0deg; translate: 0 0; }
-.s-hand.f-snap .t-hand { rotate: -16deg; scale: 1.06; transition-duration: .16s; }
+.s-hand .t-hand { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+.s-hand.f-snap .t-hand { transform: translate(0, 0) rotate(-16deg) scale(1.06); transition-duration: .16s; }
 .p-arcs { opacity: 0; }
 .p-arcs path { stroke-width: 2.6; }
 .trait-ground { stroke-width: 2.6; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .45s var(--trait-ease); }
 .s-ground .trait-ground { stroke-dashoffset: 0; }
 
-@keyframes trait-spin { to { rotate: 360deg; } }
-@keyframes trait-ring { to { stroke-dashoffset: -100; } }
-@keyframes trait-nib { from { rotate: 280.8deg; } to { rotate: 640.8deg; } }
-@keyframes trait-scrib { from { rotate: 122deg; } to { rotate: 150deg; } }
+@keyframes trait-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes trait-ring { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes trait-nib { from { transform: rotate(280.8deg); } to { transform: rotate(640.8deg); } }
+@keyframes trait-scrib { from { transform: rotate(122deg); } to { transform: rotate(150deg); } }
 @keyframes trait-dot {
-  0% { opacity: 0; scale: .2; translate: 0 4px; } 18% { opacity: 1; scale: 1; translate: 0 0; }
-  72% { opacity: 1; scale: 1; translate: 0 -2px; } 100% { opacity: 0; scale: .7; translate: 0 -6px; }
+  0% { opacity: 0; transform: translate(0, 60%) scale(.2); } 18% { opacity: 1; transform: translate(0, 0) scale(1); }
+  72% { opacity: 1; transform: translate(0, -30%) scale(1); } 100% { opacity: 0; transform: translate(0, -90%) scale(.7); }
 }
 @keyframes trait-draw-flash { 0% { stroke-dashoffset: 1; opacity: 1; } 38% { stroke-dashoffset: 0; } 72% { opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
-@keyframes trait-comp { from { scale: 1.28; } to { scale: .9; } }
-@keyframes trait-burst { from { scale: .82; } to { scale: 1.34; } }
+@keyframes trait-comp { from { transform: scale(1.28); } to { transform: scale(.9); } }
+@keyframes trait-burst { from { transform: scale(.82); } to { transform: scale(1.34); } }
 @keyframes trait-sweat { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(1px, 2.5px, 0); } }
 
 /* Dock: perched beside the command capsule, on its top edge when the row is too narrow. */
@@ -138,5 +139,5 @@
 @media (prefers-reduced-motion: reduce) {
   .trait-stage *, .trait-stage { animation: none !important; transition: none !important; }
   .s-think .trait-ring { stroke-dasharray: 78 22; }
-  .s-think .p-dot { opacity: 1; scale: 1; }
+  .s-think .p-dot { opacity: 1; transform: scale(1); }
 }

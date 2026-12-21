@@ -38,14 +38,22 @@ describe("lassoOfflineOpenUi: Single Lasso structural hierarchy (A-G)", () => {
     expect(code).not.toContain(', 517.5)');
   });
 
-  it("B. extracts structured tabular rows (>= 3 cols incl. currencies) into DataTable without duplicate titles", () => {
-    const r = makeRegion("r1", ["Model | Latency | Accuracy", "Alpha | 42 ms | 94%", "Beta | 61 ms | 91%"], "Benchmarks");
+  it("B. extracts structured tabular rows (>= 3 cols incl. currencies) into DataTable and 2-row benchmarks into AxisCompare", () => {
+    const r = makeRegion("r1", ["Service | Region | Owner", "API | EU-West | Alice", "Worker | US-East | Bob"], "Services");
     const code = extractLassoLocalOpenUi([r], "en");
     assertValidOpenUi(code);
     expect(code).toContain("DataTable(");
     expect(code).toContain('DataTable("Table"');
     expect(code).toContain("TableRow(");
-    expect(code).toContain('"Alpha"');
+    expect(code).toContain('"API"');
+
+    // 2-row numeric benchmarks route to a live 1×2 AxisCompare diptych instead of a static table.
+    const bench2 = makeRegion("r1", ["Model | Latency | Accuracy", "Alpha | 42 ms | 94%", "Beta | 61 ms | 91%"], "Benchmarks");
+    const bench2Code = extractLassoLocalOpenUi([bench2], "en");
+    assertValidOpenUi(bench2Code);
+    expect(bench2Code).toContain("AxisCompare(");
+    expect(bench2Code).toContain('"Alpha"');
+    expect(bench2Code).toContain('"Beta"');
 
     // Multi-column CSV with currencies stays a DataTable instead of mangling labels in BudgetSplit.
     const csv = makeRegion("r1", ["Poste, Prévu, Réel", "Hébergement, 120 €, 118 €", "Support, 49 €, 45 €"], "Budget CSV");
@@ -56,7 +64,7 @@ describe("lassoOfflineOpenUi: Single Lasso structural hierarchy (A-G)", () => {
     expect(csvCode).not.toContain("BudgetSplit(");
   });
 
-  it("C. routes dates, countdowns, departures, and short durations to real time instruments", () => {
+  it("C. routes multi-date schedules to TimelineBoard and never duplicates desktop tools (CountdownBlock/LeaveWhen/KitchenTimer)", () => {
     const timeline = extractLassoLocalOpenUi(
       [makeRegion("r1", ["2026-09-01 Kickoff", "2026-10-15 Beta", "2026-11-30 Release"], "Roadmap")],
       "en",
@@ -65,21 +73,18 @@ describe("lassoOfflineOpenUi: Single Lasso structural hierarchy (A-G)", () => {
     expect(timeline).toContain("TimelineBoard(");
     expect(timeline).toContain("TimelineItem(");
 
-    const countdown = extractLassoLocalOpenUi([makeRegion("r1", ["Lancement: 2027-03-15"], "Jalons")], "fr");
-    assertValidOpenUi(countdown);
-    expect(countdown).toContain("CountdownBlock(");
-    expect(countdown).toContain("2027-03-15");
+    const singleDate = extractLassoLocalOpenUi([makeRegion("r1", ["Lancement: 2027-03-15"], "Jalons")], "fr");
+    assertValidOpenUi(singleDate);
+    expect(singleDate).not.toContain("CountdownBlock(");
+    expect(singleDate).toContain("2027-03-15");
 
     const leave = extractLassoLocalOpenUi([makeRegion("r1", ["Train gare 09:30 trajet à pied"], "Départ")], "fr");
     assertValidOpenUi(leave);
-    expect(leave).toContain("LeaveWhen(");
-    expect(leave).toContain('"09:30"');
-    expect(leave).toContain('"walk"');
+    expect(leave).not.toContain("LeaveWhen(");
 
     const timer = extractLassoLocalOpenUi([makeRegion("r1", ["Infusion thé vert 8 min"], "Thé")], "fr");
     assertValidOpenUi(timer);
-    expect(timer).toContain("KitchenTimer(");
-    expect(timer).toContain(", 8,");
+    expect(timer).not.toContain("KitchenTimer(");
   });
 
   it("D. splits a single monetary amount + percentage rate into BudgetSplit", () => {
@@ -100,18 +105,24 @@ describe("lassoOfflineOpenUi: Single Lasso structural hierarchy (A-G)", () => {
     expect(checklist).toContain("ChecklistBoard(");
     expect(checklist).toContain("CheckItem(");
 
-    const notebook = extractLassoLocalOpenUi(
+    const proseFallback = extractLassoLocalOpenUi(
       [makeRegion("r1", ["Synthèse éditoriale sur la lisibilité des surfaces rapides et sans encombrement visuel."], "Note")],
       "fr",
     );
-    assertValidOpenUi(notebook);
-    expect(notebook).toContain("root = Surface([nb])");
-    expect(notebook).toContain("NotebookBoard(");
-    expect(notebook).not.toContain("SurfaceHeader(");
+    assertValidOpenUi(proseFallback);
+    expect(proseFallback).toContain("OutilFallback(");
+    expect(proseFallback).not.toContain("NotebookBoard(");
 
     const fallback = extractLassoLocalOpenUi([makeRegion("r1", [])], "en");
     assertValidOpenUi(fallback);
     expect(fallback).toContain("OutilFallback(");
+
+    const singleCell = extractLassoLocalOpenUi([makeRegion("r1", ["480"], "Budget_Q4.csv")], "en");
+    assertValidOpenUi(singleCell);
+    expect(singleCell).toContain("SurfaceHeader(");
+    expect(singleCell).toContain("MetricStrip(");
+    expect(singleCell).toContain('MetricTile("Value", "480")');
+    expect(singleCell).not.toContain("OutilFallback(");
   });
 });
 
@@ -243,10 +254,10 @@ describe("lassoOfflineOpenUi R043 & R044 hardening", () => {
 
     const singleDate = extractLassoLocalOpenUi([makeRegion("r1", ["Launch: May 15, 2026"], "Deadline")], "en");
     assertValidOpenUi(singleDate);
-    expect(singleDate).toContain("CountdownBlock("); expect(singleDate).toContain("2026-05-15");
+    expect(singleDate).not.toContain("CountdownBlock("); expect(singleDate).toContain("2026-05-15"); expect(singleDate).not.toContain("6078");
   });
 
-  it("routes semicolon code & comma bullets to ChecklistBoard and comma prose to autonomous NotebookBoard", () => {
+  it("routes semicolon code & comma bullets to ChecklistBoard and comma prose to honest fallback (never NotebookBoard)", () => {
     const snippet = extractLassoLocalOpenUi([makeRegion("r1", ["const x = 1;", "const y = 2;", "return x + y;"], "Snippet")], "en");
     assertValidOpenUi(snippet);
     expect(snippet).toContain("ChecklistBoard("); expect(snippet).not.toContain("DataTable("); expect(snippet).not.toContain("Col 2");
@@ -261,7 +272,7 @@ describe("lassoOfflineOpenUi R043 & R044 hardening", () => {
       "Pour finir proprement, nous vérifions les contrastes et la fluidité sur chaque écran.",
     ], "Notes")], "fr");
     assertValidOpenUi(prose);
-    expect(prose).toContain("root = Surface([nb])"); expect(prose).toContain("NotebookBoard(");
+    expect(prose).toContain("OutilFallback("); expect(prose).not.toContain("NotebookBoard(");
     expect(prose).not.toContain("DataTable("); expect(prose).not.toContain("ChecklistBoard(");
   });
 

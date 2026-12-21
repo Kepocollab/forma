@@ -2,12 +2,17 @@
  * Single source of truth for Trait's asymmetric visual safe envelope (body + headwear + hand tools
  * + Web Desktop 48px Taskbar) and 240 Hz wall-bounce / drag-clamping physics. Pure & DOM-safe.
  */
+import { isNativeOverlay } from "@/desktop/native/shellEnv";
 import { getTraitOutfit } from "./accessories/traitOutfitStore";
 import { clamp } from "./traitPhysics";
+
+export { isNativeOverlay };
 
 export const DESKTOP_TASKBAR_H = 48;
 export const MAX_THROW_SPEED = 2200;
 export const WALL_BOUNCE = 0.36;
+/** `.trait-svg` extends `1.395 * s = 2.79 * r` from center on every side; native overlay clamps to keep it unclipped. */
+export const TRAIT_SVG_HALF_RATIO = 2.79;
 
 export interface TraitOutfitExtent {
   readonly head?: string | null;
@@ -47,12 +52,12 @@ export interface WallAxisResult {
 }
 
 export function isNativeShell(): boolean {
-  return typeof document !== "undefined" && document.documentElement.dataset.shell === "native";
+  return isNativeOverlay();
 }
 
 /** Resolves bottom chrome clearance for a Trait drag stage (`48px` on Web Desktop, `0` on Home & Native). */
 export function resolveStageBottomChrome(stageEl: HTMLElement | null): number {
-  if (stageEl?.dataset.nativeBounds === "true" || isNativeShell()) return 0;
+  if (stageEl?.dataset.nativeBounds === "true" || isNativeOverlay()) return 0;
   if (stageEl?.classList.contains("wd-desktop-companion-bounds")) return DESKTOP_TASKBAR_H;
   if (!stageEl && typeof document !== "undefined" && document.querySelector(".wd-taskbar") !== null) {
     return DESKTOP_TASKBAR_H;
@@ -60,10 +65,13 @@ export function resolveStageBottomChrome(stageEl: HTMLElement | null): number {
   return 0;
 }
 
-/** True when the simulated Web Desktop taskbar (`48px`) is mounted outside the native shell. */
+/** Returns measured simulated Web Desktop taskbar height (`48px` fallback) outside the native overlay. */
 export function detectWebTaskbarBottom(): number {
-  if (isNativeShell() || typeof document === "undefined") return 0;
-  return document.querySelector(".wd-taskbar") !== null ? DESKTOP_TASKBAR_H : 0;
+  if (isNativeOverlay() || typeof document === "undefined") return 0;
+  const bar = document.querySelector<HTMLElement>(".wd-taskbar");
+  if (!bar) return 0;
+  const h = Math.round(bar.getBoundingClientRect?.().height ?? 0);
+  return h >= 24 ? h : DESKTOP_TASKBAR_H;
 }
 
 /**
@@ -74,17 +82,32 @@ export function computeTraitSafeMargins(
   radius: number,
   outfit?: TraitOutfitExtent | null,
   bottomChrome = 0,
+  fullFrame = isNativeShell(),
 ): TraitSafeMargins {
   const r = Math.max(16, Number.isFinite(radius) ? radius : 28);
   const o = outfit === undefined ? getTraitOutfit() : outfit;
   const hasHead = Boolean(o?.head);
   const hasHand = Boolean(o?.hand);
   const pad = 10;
-  const top = Math.ceil(r * (hasHead ? 2.02 : 1.18)) + pad;
-  const left = Math.ceil(r * (hasHead ? 1.24 : 1.18)) + pad;
-  const right = Math.ceil(r * (hasHand ? 2.12 : hasHead ? 1.38 : 1.18)) + pad;
-  const bottom = Math.ceil(r * 1.18) + pad + Math.max(0, Number.isFinite(bottomChrome) ? bottomChrome : 0);
+  const frameFloor = fullFrame ? Math.ceil(r * TRAIT_SVG_HALF_RATIO) + 2 : 0;
+  const top = Math.max(Math.ceil(r * (hasHead ? 2.02 : 1.18)) + pad, frameFloor);
+  const left = Math.max(Math.ceil(r * (hasHead ? 1.24 : 1.18)) + pad, frameFloor);
+  const right = Math.max(Math.ceil(r * (hasHand ? 2.12 : hasHead ? 1.38 : 1.18)) + pad, frameFloor);
+  const bottom = Math.max(Math.ceil(r * 1.18) + pad, frameFloor) + Math.max(0, Number.isFinite(bottomChrome) ? bottomChrome : 0);
   return { top, left, right, bottom, side: Math.max(left, right), radius: r };
+}
+
+/**
+ * Silhouette-only margins for a perched Trait: keeps head, hat, hand tools, and feet inside
+ * the viewport without adding the empty transparent `.trait-svg` ring (`frameFloor`), so
+ * top-flush macOS windows never push Trait 107..153 px down into browser/editor tabs.
+ */
+export function computePerchMargins(
+  radius: number,
+  outfit?: TraitOutfitExtent | null,
+  bottomChrome = 0,
+): TraitSafeMargins {
+  return computeTraitSafeMargins(radius, outfit, bottomChrome, false);
 }
 
 /** Extra clearance above Trait's base box top (`cy - r`) required when headwear is equipped. */

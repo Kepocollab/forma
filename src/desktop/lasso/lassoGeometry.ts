@@ -157,18 +157,23 @@ function edgeAnchor(from: LassoRect, toward: Point2D): Point2D {
 
 /** Smooth cubic Bézier ink wire connecting two circled regions, bounded strictly within the viewport. */
 export function doubleLassoWirePath(rectA: LassoRect, rectB: LassoRect, viewportW: number, viewportH?: number): string {
-  const p0 = edgeAnchor(rectA, { x: rectB.x + rectB.w / 2, y: rectB.y + rectB.h / 2 });
-  const p3 = edgeAnchor(rectB, { x: rectA.x + rectA.w / 2, y: rectA.y + rectA.h / 2 });
+  const cxA = rectA.x + rectA.w / 2, cyA = rectA.y + rectA.h / 2;
+  const cxB = rectB.x + rectB.w / 2, cyB = rectB.y + rectB.h / 2;
+  const gapX = Math.max(rectB.x - (rectA.x + rectA.w), rectA.x - (rectB.x + rectB.w));
+  const sameRow = Math.abs(cyA - cyB) < Math.max(rectA.h, rectB.h) * 0.65 && gapX > 24;
+  const p0 = sameRow ? { x: cxA, y: rectA.y } : edgeAnchor(rectA, { x: cxB, y: cyB });
+  const p3 = sameRow ? { x: cxB, y: rectB.y } : edgeAnchor(rectB, { x: cxA, y: cyA });
   const dx = p3.x - p0.x, dy = p3.y - p0.y, dist = Math.hypot(dx, dy);
-  const bow = Math.min(54, Math.max(18, dist * 0.16));
-  const nx = dist > 1 ? -dy / dist : 0, ny = dist > 1 ? dx / dist : -1;
-  const sign = ny <= 0 ? 1 : -1;
+  const bow = sameRow ? Math.min(48, Math.max(24, dist * 0.12)) : Math.min(54, Math.max(18, dist * 0.16));
+  const nx = sameRow ? 0 : (dist > 1 ? -dy / dist : 0);
+  const ny = sameRow ? -1 : (dist > 1 ? dx / dist : -1);
+  const sign = sameRow ? 1 : (ny <= 0 ? 1 : -1);
 
   const minX = Math.min(WIRE_EDGE_PAD, viewportW / 2);
   const maxX = Math.max(minX, viewportW - WIRE_EDGE_PAD);
   const cx = (x: number) => round1(clamp(x, minX, maxX));
   const cy = (y: number) =>
-    viewportH !== undefined ? round1(clamp(y, WIRE_EDGE_PAD, Math.max(WIRE_EDGE_PAD, viewportH - WIRE_EDGE_PAD))) : round1(y);
+    viewportH !== undefined ? round1(clamp(y, WIRE_EDGE_PAD, Math.max(WIRE_EDGE_PAD, viewportH - WIRE_EDGE_PAD))) : round1(Math.max(WIRE_EDGE_PAD, y));
 
   const s0 = { x: cx(p0.x), y: cy(p0.y) }, s3 = { x: cx(p3.x), y: cy(p3.y) };
   const c1 = { x: cx(s0.x + dx * 0.33 + nx * bow * sign), y: cy(s0.y + dy * 0.33 + ny * bow * sign) };
@@ -257,9 +262,12 @@ export function computeLassoSurfacePlacement(
     xAnchors(fullW).map((x) => ({ x, y: Math.round(targetRect.y - SURFACE_GAP - h), w: fullW, h })));
   cands.push({ rect: { x: clampX(sR - fullW, fullW), y: safe.y, w: fullW, h: fullH }, side: "right", priority: 4, shrunk: false });
 
+  const MIN_COMFORTABLE_SIDE_W = 360;
   let winner = cands[0]!, winnerScore = Number.POSITIVE_INFINITY;
   for (const c of cands) {
-    const score = totalOverlap(c.rect, obstacles) * 10_000 + (c.shrunk ? 10 : 0) + c.priority;
+    const isSide = c.side === "left" || c.side === "right";
+    const narrowSidePenalty = isSide && c.rect.w < Math.min(MIN_COMFORTABLE_SIDE_W, fullW) ? 25 : 0;
+    const score = totalOverlap(c.rect, obstacles) * 10_000 + narrowSidePenalty + (c.shrunk ? 10 : 0) + c.priority;
     if (score < winnerScore) { winner = c; winnerScore = score; }
   }
   return { ...winner.rect, side: winner.side, occluded: totalOverlap(winner.rect, obstacles) > 0 };

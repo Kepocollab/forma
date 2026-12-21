@@ -188,10 +188,25 @@ describe("useLassoSession — offline, Double Lasso, rehydrateKey, retryActive, 
     const ctrlOff = createLassoSessionController({ lang: "fr", isNative: false, hasLiveKey: false });
     captureDomMock.mockResolvedValueOnce(makeRegion("r1", ["Design: 300 €"], false)).mockResolvedValueOnce(makeRegion("r2", ["Cloud: 200 €"], false));
     await ctrlOff.arm(); ctrlOff.setCrossMode(true); await ctrlOff.handleStrokeComplete(LOOP_R1);
-    expect(ctrlOff.getSnapshot()).toMatchObject({ armed: true, crossMode: true, phase: "ready" });
+    expect(ctrlOff.getSnapshot()).toMatchObject({ armed: true, crossMode: true, phase: "armed", activeEntry: null });
+    expect(ctrlOff.getSnapshot().regions).toHaveLength(1);
     await ctrlOff.handleStrokeComplete(LOOP_R2);
     expect(ctrlOff.getSnapshot()).toMatchObject({ armed: false, crossMode: false, phase: "ready" });
     expect(ctrlOff.getSnapshot().regions).toHaveLength(2);
+    expect(ctrlOff.getSnapshot().activeEntry?.code).toContain("BudgetSplit(");
+
+    const ctrlCross = createLassoSessionController({ lang: "fr", isNative: false, hasLiveKey: true });
+    captureDomMock.mockResolvedValueOnce(makeRegion("r1", ["Design: 300 €"], true)).mockResolvedValueOnce(makeRegion("r2", ["Cloud: 200 €"], true)).mockResolvedValueOnce(makeRegion("r1", ["Design: 300 €"], false));
+    streamOpenUiMock.mockResolvedValueOnce({ code: SURFACE_1, title: "Budget Q1", scenarioId: "live", metrics: {} });
+    await ctrlCross.arm({ cross: true }); await ctrlCross.handleStrokeComplete(LOOP_R1);
+    expect(streamOpenUiMock).not.toHaveBeenCalled();
+    expect(ctrlCross.getSnapshot()).toMatchObject({ armed: true, crossMode: true, phase: "armed", activeEntry: null });
+    expect(JSON.stringify(ctrlCross.getSnapshot().regions)).not.toContain("data:image/");
+    await ctrlCross.handleStrokeComplete(LOOP_R2);
+    expect(streamOpenUiMock).toHaveBeenCalledTimes(1); expect(ctrlCross.getSnapshot().regions).toHaveLength(2);
+    expect(JSON.stringify(ctrlCross.getSnapshot().entries)).not.toContain("data:image/");
+    ctrlCross.dismissResult(); await ctrlCross.arm({ cross: true }); await ctrlCross.handleStrokeComplete(LOOP_R1);
+    ctrlCross.disarm(); expect(ctrlCross.getSnapshot()).toMatchObject({ armed: false, crossMode: false, phase: "idle", regions: [] });
 
     const ctrl = createLassoSessionController({ lang: "fr", isNative: false, hasLiveKey: true });
     captureDomMock.mockResolvedValueOnce(makeRegion("r1", ["Design: 300 €"], false));
@@ -253,9 +268,12 @@ describe("useLassoSession — offline, Double Lasso, rehydrateKey, retryActive, 
     await ctrl.handleStrokeComplete(LOOP_R1); await ctrl.handleStrokeComplete(LOOP_R1);
     ctrl.setLiveState({ $s0: 75 });
     let resolveRefine!: (v: { patchCode: string; mergedCode: string }) => void;
-    streamPatchMock.mockImplementationOnce(() => new Promise((r) => { resolveRefine = r; }));
+    let sendChunk: ((c: string) => void) | undefined;
+    streamPatchMock.mockImplementationOnce((o: { onChunk?: (c: string) => void }) => new Promise((r) => { sendChunk = o.onChunk; resolveRefine = r; }));
     const refP = ctrl.handleRefine("Maj");
     await vi.waitFor(() => expect(ctrl.getSnapshot().phase).toBe("streaming"));
+    sendChunk?.('head = SurfaceHeader("Part'); expect(ctrl.getSnapshot().streamingCode).toBe("");
+    sendChunk?.(PATCH_REFINE); expect(ctrl.getSnapshot().streamingCode).toContain("root = Surface([head, split])");
     ctrl.setLiveState({ $s0: 99 }); resolveRefine({ patchCode: PATCH_REFINE, mergedCode: "" }); await refP;
 
     const hangPatch = () => {
@@ -268,16 +286,12 @@ describe("useLassoSession — offline, Double Lasso, rehydrateKey, retryActive, 
     const getArmSig = hangPatch(), p1 = ctrl.handleRefine("A");
     await vi.waitFor(() => expect(getArmSig()).toBeDefined());
     await ctrl.arm(); await p1; expect(getArmSig().aborted).toBe(true); expect(ctrl.getSnapshot().streamingCode).toBe("");
-
     const getUndoSig = hangPatch(), p2 = ctrl.handleRefine("B");
     await vi.waitFor(() => expect(getUndoSig()).toBeDefined());
     ctrl.setCrossMode(true); ctrl.handleUndo(); await p2;
-    expect(getUndoSig().aborted).toBe(true);
-    expect(ctrl.getSnapshot()).toMatchObject({ armed: false, crossMode: false, streamingCode: "", liveState: { $s0: 75 } });
-
+    expect(getUndoSig().aborted).toBe(true); expect(ctrl.getSnapshot()).toMatchObject({ armed: false, crossMode: false, streamingCode: "", liveState: { $s0: 75 } });
     const getRemSig = hangPatch(), activeId = ctrl.getSnapshot().activeEntry!.id, p3 = ctrl.handleRefine("C");
     await vi.waitFor(() => expect(getRemSig()).toBeDefined());
-    ctrl.removeEntry(activeId); await p3;
-    expect(getRemSig().aborted).toBe(true); expect(ctrl.getSnapshot()).toMatchObject({ phase: "error", streamingCode: "" });
+    ctrl.removeEntry(activeId); await p3; expect(getRemSig().aborted).toBe(true); expect(ctrl.getSnapshot()).toMatchObject({ phase: "error", streamingCode: "" });
   });
 });

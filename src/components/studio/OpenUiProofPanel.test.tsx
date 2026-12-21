@@ -37,9 +37,9 @@ describe("OpenUiProofPanel & live OpenUI introspection", () => {
       expect(snap.libraryId).toBe(formaLibrary.id);
       expect(snap.root).toBe(formaLibrary.root);
       expect(snap.componentCount).toBe(Object.keys(formaLibrary.components).length);
-      expect(snap.componentCount).toBe(61);
+      expect(snap.componentCount).toBe(76);
       expect(snap.groupCount).toBe(formaLibrary.componentGroups?.length ?? 0);
-      expect(snap.groupCount).toBe(15);
+      expect(snap.groupCount).toBe(16);
       expect(snap.actionNames).toEqual(expect.arrayContaining(["CopySummary", "PatchSurface"]));
       expect(snap.isLiveSurface).toBe(false);
       expect(snap.parserErrors).toBe(0);
@@ -51,8 +51,8 @@ describe("OpenUiProofPanel & live OpenUI introspection", () => {
     const stripTags = (html: string): string => html.replace(/<[^>]+>/g, "");
     const idleHtml = renderToStaticMarkup(<OpenUiProofPanel lang="en" />);
     expect(idleHtml).toContain("OpenUI Lang 1.0");
-    expect(stripTags(idleHtml)).toContain("61 components");
-    expect(stripTags(idleHtml)).toContain("15 groups");
+    expect(stripTags(idleHtml)).toContain("76 components");
+    expect(stripTags(idleHtml)).toContain("16 groups");
     expect(idleHtml).toContain("0 errors");
     expect(idleHtml).not.toContain('data-testid="openui-proof-inspect"');
     expect(idleHtml).not.toContain("●");
@@ -79,7 +79,7 @@ describe("OpenUiProofPanel & live OpenUI introspection", () => {
 
     clearActiveOpenUiCode(testKeyA);
     const afterClear = renderToStaticMarkup(<OpenUiProofPanel lang="fr" />);
-    expect(stripTags(afterClear)).toContain("61 composants");
+    expect(stripTags(afterClear)).toContain("76 composants");
     expect(afterClear).toContain("0 erreur");
     expect(afterClear).not.toContain("Sprint check");
   });

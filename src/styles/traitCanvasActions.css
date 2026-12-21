@@ -1,0 +1,182 @@
+/* TRAIT Canvas — Actionable 1-click Copy/Reset controls, X-Ray Excerpt emphasis,
+   AxisCompare winning edge, and ScatterPlot 120 Hz watchmaker reticle & axis ticks. */
+
+/* ---- Discrete 1-click Copy Icon Button & Shared Positive Morph Feedback ---- */
+.tc-icon-copy-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-tactile), border-color 140ms var(--ease-tactile), color 140ms var(--ease-tactile), transform 120ms var(--ease-tactile);
+}
+.tc-icon-copy-btn:active:not(:disabled) { transform: scale(0.93); }
+.tc-icon-copy-btn:focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge); }
+.tc-icon-copy-btn[data-copied="true"],
+.tc-pill-btn[data-copied="true"] {
+  background: var(--positive-soft);
+  color: var(--positive);
+  border-color: color-mix(in srgb, var(--positive) 38%, transparent);
+}
+
+/* ---- GlossCard Right-Aligned Copy ---- */
+.tc-gloss-row { align-items: center; }
+.tc-gloss-copy { margin-inline-start: auto; }
+
+/* ---- LiveFormula Result Row, Calm Delta Pill & Conditional Reset ---- */
+.tc-formula-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  flex: none;
+}
+.tc-formula-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tc-formula-delta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--tc-ink) 28%, transparent);
+  background: color-mix(in srgb, var(--tc-ink) 10%, var(--surface));
+  color: var(--tc-ink-text);
+  font: 600 12px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tc-formula-delta[data-sign="neg"] {
+  border-color: color-mix(in srgb, var(--ink-coral) 32%, transparent);
+  background: color-mix(in srgb, var(--ink-coral) 10%, var(--surface));
+  color: color-mix(in srgb, var(--ink-coral) 76%, var(--fg));
+}
+:root.dark .tc-formula-delta[data-sign="neg"],
+[data-theme="dark"] .tc-formula-delta[data-sign="neg"] {
+  color: var(--ink-coral);
+}
+.tc-formula-reset {
+  animation: tc-action-in 180ms var(--ease-morph) backwards;
+}
+.tc-formula-reset[data-closing="true"] {
+  pointer-events: none;
+  animation: tc-action-out 170ms var(--ease-tactile) forwards;
+}
+
+/* ---- AxisCompare Crisp Winning Column & Verdict Copy ---- */
+.tc-diptych-col[data-win="true"] {
+  background: color-mix(in srgb, var(--tc-ink) 10%, var(--surface));
+  box-shadow: inset 0 2px 0 var(--tc-ink);
+}
+:root.dark .tc-diptych-col[data-win="true"],
+[data-theme="dark"] .tc-diptych-col[data-win="true"] {
+  background: color-mix(in srgb, var(--tc-ink) 14%, var(--surface));
+}
+.tc-verdict {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.tc-verdict-txt { min-width: 0; flex: 1 1 auto; }
+
+/* ---- AnnotatedExcerpt Refined Bottom Highlight, Animated Left Bar & X-Ray Dim ---- */
+.tc-span[data-hot="true"] {
+  outline: none;
+  border-bottom-width: 2.5px;
+}
+.tc-span[data-tone="good"][data-hot="true"] { background: color-mix(in srgb, var(--ink-teal) 24%, transparent); }
+.tc-span[data-tone="warn"][data-hot="true"] { background: color-mix(in srgb, var(--ink-coral) 24%, transparent); }
+.tc-span[data-tone="key"][data-hot="true"] { background: color-mix(in srgb, var(--ink-steel) 24%, transparent); }
+.tc-span[data-tone="term"][data-hot="true"] { background: color-mix(in srgb, var(--ink-amber) 23%, transparent); }
+
+.tc-excerpt-note {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+  padding-inline-start: 6px;
+  transition: opacity 160ms var(--ease-tactile);
+}
+.tc-excerpt-note:first-child { border-top: 0; }
+.tc-excerpt-note .tc-callout { border-top: 0; flex: 1 1 auto; min-width: 0; }
+.tc-excerpt-note::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2.5px;
+  border-radius: 999px;
+  background: var(--note-ink, var(--tc-ink));
+  transform: scaleY(0);
+  transform-origin: center;
+  transition: transform 190ms var(--ease-morph);
+}
+.tc-excerpt-note[data-hot="true"]::before { transform: scaleY(1); }
+.tc-excerpt-notes[data-has-active="true"] .tc-excerpt-note:not([data-hot="true"]) { opacity: 0.56; }
+.tc-excerpt-note-copy { margin-top: 5px; }
+
+/* ---- ScatterPlot Watchmaker Axis Ticks, Crosshair Reticle & Roving Pills ---- */
+.tc-sc-tick {
+  fill: var(--fg-muted);
+  font: 500 12px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.tc-sc-reticle-x,
+.tc-sc-reticle-y {
+  stroke: var(--ink-steel);
+  stroke-width: 1.1;
+  stroke-dasharray: 3 3;
+  opacity: 0.5;
+  pointer-events: none;
+}
+.tc-sc-reticle-ring {
+  fill: none;
+  stroke: var(--ink-steel);
+  stroke-width: 1.5;
+  opacity: 0.72;
+  pointer-events: none;
+}
+.tc-pills.forma-roving-host { position: relative; }
+.tc-pills-roving { border-radius: 999px; background: var(--surface-hover); }
+.tc-pills.forma-roving-host .tc-pill-btn { position: relative; z-index: 1; }
+
+@keyframes tc-action-in { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
+@keyframes tc-action-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.92); } }
+
+@media (hover: hover) {
+  .tc-icon-copy-btn:not([data-copied="true"]):hover {
+    background: var(--surface-hover);
+    color: var(--fg);
+  }
+  .tc-excerpt-notes[data-has-active="true"] .tc-excerpt-note:hover { opacity: 1; }
+}
+
+@media (pointer: coarse) {
+  .tc-icon-copy-btn { width: 44px; height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-icon-copy-btn,
+  .tc-formula-reset,
+  .tc-excerpt-note,
+  .tc-excerpt-note::before,
+  .tc-pills-roving {
+    animation: none !important;
+    transition: none !important;
+  }
+  .tc-icon-copy-btn:active:not(:disabled) { transform: none !important; }
+  .tc-formula-reset[data-closing="true"] { opacity: 0; }
+}

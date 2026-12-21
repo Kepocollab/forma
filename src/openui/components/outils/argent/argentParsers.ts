@@ -14,34 +14,6 @@ const DEFAULT_ENVELOPES_FR = ["Courses:80:46", "Sorties:40:28", "Transport:25:4"
 const DEFAULT_ENVELOPES_EN = ["Groceries:80:46", "Dining:40:28", "Transit:25:4"];
 const DEFAULT_PEOPLE_FR = ["Toi", "Léa", "Sam"];
 const DEFAULT_PEOPLE_EN = ["You", "Lea", "Sam"];
-const DEFAULT_BILL_ITEMS_FR = [
-  "Pizza margherita:13:1,0,0",
-  "Linguine:16:0,1,0",
-  "Burrata:11:1,0,1",
-  "Vin, la bouteille:24:1,1,1",
-  "Tiramisu:7:0,0,1",
-];
-const DEFAULT_BILL_ITEMS_EN = [
-  "Margherita pizza:13:1,0,0",
-  "Linguine:16:0,1,0",
-  "Burrata:11:1,0,1",
-  "Bottle of wine:24:1,1,1",
-  "Tiramisu:7:0,0,1",
-];
-const DEFAULT_SUBS_FR = [
-  "Salle de sport:1:29.90",
-  "Streaming vidéo:4:13.49",
-  "Journal en ligne:9:9.99",
-  "Musique:18:11.99",
-  "Stockage en ligne:22:2.99",
-];
-const DEFAULT_SUBS_EN = [
-  "Gym membership:1:29.90",
-  "Video streaming:4:13.49",
-  "Daily news:9:9.99",
-  "Music plan:18:11.99",
-  "Cloud storage:22:2.99",
-];
 
 function cleanId(prefix: string, idx: number): string {
   return `${prefix}-${idx}`;
@@ -51,6 +23,8 @@ export function normalizeUnit(raw: string): UnitKind | null {
   const token = raw.trim().toLowerCase().replace(/\.$/, "");
   if (token === "g" || token === "gr") return "g";
   if (token === "kg") return "kg";
+  if (token === "oz" || token === "ounce" || token === "ounces" || token === "once" || token === "onces") return "oz";
+  if (token === "lb" || token === "lbs" || token === "pound" || token === "pounds" || token === "livre" || token === "livres") return "lb";
   if (token === "ml" || token === "milliliter" || token === "milliliters" || token === "millilitre" || token === "millilitres") return "ml";
   if (token === "cl") return "cl";
   if (token === "l" || token === "lt" || token === "liter" || token === "liters" || token === "litre" || token === "litres") return "L";
@@ -110,9 +84,8 @@ export function parseBillData(
     .filter(Boolean)
     .slice(0, 6);
   const effectivePeople = people.length > 0 ? people : (lang === "en" ? DEFAULT_PEOPLE_EN : DEFAULT_PEOPLE_FR);
-  const source = rawItems.length > 0 ? rawItems : lang === "en" ? DEFAULT_BILL_ITEMS_EN : DEFAULT_BILL_ITEMS_FR;
   const items: BillItemData[] = [];
-  source.forEach((line, idx) => {
+  rawItems.forEach((line, idx) => {
     const parts = line.split(/[:;|]/).map((p) => p.trim());
     let name = parts[0] ?? "", price = parseNum((parts[1] ?? "").replace(/[€$£]/g, "")), maskRaw = parts[2] ?? "";
     if (!name || !(price > 0)) {
@@ -156,10 +129,9 @@ export function parseBillPaste(text: string, peopleCount: number): BillItemData[
   return out;
 }
 
-export function parseSubs(raw: readonly string[], lang: Lang): SubEntry[] {
-  const source = raw.length > 0 ? raw : lang === "en" ? DEFAULT_SUBS_EN : DEFAULT_SUBS_FR;
+export function parseSubs(raw: readonly string[], _lang?: Lang): SubEntry[] {
   const out: SubEntry[] = [];
-  source.forEach((line, idx) => {
+  raw.forEach((line, idx) => {
     const parts = line.split(/[:;|]/).map((p) => p.trim());
     const name = parts[0];
     const day = parseNum(parts[1] ?? "");
@@ -250,7 +222,7 @@ export function parseScalePaste(text: string): Partial<ScaleItemData> | null {
       if (price > 0 && qty > 0 && unit) return { name: parts[0]?.slice(0, 22) || undefined, price, qty, unit };
     }
   }
-  const match = /^[$€£]?(\d+(?:[.,]\d{1,2})?)\s*[$€£]?\s*(?:pour|for|\/)?\s*(\d+(?:[.,]\d{1,3})?)\s*(kg|gr|g|ml|cl|lt|l|pièces?|pieces?|unit|u)\b/i.exec(trimmed);
+  const match = /^[$€£]?(\d+(?:[.,]\d{1,2})?)\s*[$€£]?\s*(?:pour|for|\/)?\s*(\d+(?:[.,]\d{1,3})?)\s*(kg|gr|g|oz|ounces?|lbs?|pounds?|ml|cl|lt|l|pièces?|pieces?|unit|u)\b/i.exec(trimmed);
   if (!match) return null;
   const price = parseNum(match[1] ?? "");
   const qty = parseNum(match[2] ?? "");
@@ -265,8 +237,6 @@ export function isDefaultArgentProps(toolId: string, propsSig: string): boolean 
   try {
     const p = JSON.parse(propsSig) as Record<string, unknown>;
     if (toolId === "enveloppes") return Array.isArray(p.envelopes) && p.envelopes.length === 0;
-    if (toolId === "abonnements") return Array.isArray(p.subs) && p.subs.length === 0;
-    if (toolId === "addition") return (p.place === "" || p.place === "Addition" || p.place === "Bill" || p.place === "Chez Paulette") && Array.isArray(p.people) && p.people.length === 0 && Array.isArray(p.items) && p.items.length === 0 && p.tip === 0;
     if (toolId === "tirelire") return (p.goal === "Objectif" || p.goal === "Goal") && p.target === 500 && p.saved === 0 && p.weekly === 25;
     if (toolId === "kilo") return (p.itemA === "Produit A:1:1:kg" || p.itemA === "Item A:1:1:kg") && (p.itemB === "Produit B:1:1:kg" || p.itemB === "Item B:1:1:kg");
   } catch { /* ignore non-JSON signature */ }

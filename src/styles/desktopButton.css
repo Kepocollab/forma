@@ -255,8 +255,16 @@ a.rd-primary { text-decoration: none; }
   .dm-real-trigger { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dm-trigger, .dm-pane, .dm-apple-icon, .dm-preview-icon, .rd-primary, .rd-accordion, .rd-secondary, .rd-copy, .rd-spin-icon { transition: none; transform: none; }
-  .rd-icon-morph, .rd-morph, .rd-status-note, .rd-open-local, .rd-primary[data-launching="true"]::after, .rd-secondary[data-probing="true"] .rd-spin-icon { animation: none; filter: none; }
+  .dm-trigger, .dm-pane, .dm-apple-icon, .dm-preview-icon, .rd-primary, .rd-accordion, .rd-secondary, .rd-copy, .rd-spin-icon, .rd-dev-chev {
+    transition: none !important;
+  }
+  .dm-trigger:enabled:hover, .dm-trigger:enabled:active,
+  .dm-trigger:enabled:hover .dm-pane, .dm-trigger:enabled:hover .dm-apple-icon, .dm-trigger:enabled:hover .dm-preview-icon,
+  .rd-primary:active, .rd-secondary:active, .rd-secondary:hover .rd-spin-icon, .rd-copy:active {
+    transform: none !important;
+  }
+  .rd-icon-morph, .rd-morph, .rd-status-note, .rd-open-local, .rd-primary[data-launching="true"]::after, .rd-secondary[data-probing="true"] .rd-spin-icon {
+    animation: none !important; filter: none;
+  }
   .rd-status-note[data-closing="true"], .rd-open-local[data-closing="true"] { opacity: 0; }
-  .rd-dev-chev { transition: none; }
 }

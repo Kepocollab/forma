@@ -99,10 +99,14 @@ export function verdictFallbackMark(verdict: Verdict, el: Element | null, seq: n
   return { anchor: "win", form: "reponse", tone: verdict.tone, title: verdict.label, body: "", el, status: "open", uid: `${seq}-0` };
 }
 
+export function canvasHostMark(title: string, el: Element | null, seq: number): LiveMark {
+  return { anchor: "win", form: "reponse", tone: "info", title, body: "", el, status: "open", uid: `${seq}-0` };
+}
+
 export function markSignature(r: ReperesReply): string {
   const v = r.verdict ? `${r.verdict.tone}:${r.verdict.label}` : "";
   const ms = r.marks.map((m) => `${m.anchor}|${m.form}|${m.tone}|${m.title}|${m.body}|${m.big ?? ""}|${m.action?.kind ?? ""}:${m.action?.label ?? ""}|${(m.facts ?? []).map(([a, b]) => `${a}=${b}`).join(",")}`).join(";");
-  return `${v}#${ms}`;
+  return `${v}#${ms}#${r.canvasCode ?? ""}`;
 }
 
 export function mergeStreamingMarks(prev: readonly LiveMark[], next: LiveMark[]): LiveMark[] {

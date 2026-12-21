@@ -254,6 +254,7 @@ describe("Selection Copy, Paste parsers & last-state persistence", () => {
     const restored = readToolFallback<typeof snapshot>("eau", sig);
     expect(restored).toEqual(snapshot);
     expect(hydrateWaterState("", [], restored).drinks).toEqual(snapshot.drinks);
+    expect(hydrateWaterState("", [], null).drinks).toEqual([]);
     expect(readToolFallback("eau", JSON.stringify({ goalMl: 2500, initDrinks: [] }))).toBeNull();
   });
 

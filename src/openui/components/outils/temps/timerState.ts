@@ -1,4 +1,4 @@
-/* Hydration, shared RecipeCard timer merging, dial math, and DOM painting for KitchenTimer. */
+/* Hydration, exact-second parsing, shared RecipeCard timer merging, dial math & DOM painting for KitchenTimer. */
 import { loadLastToolState, type SharedTimerItem } from "../cadre/outilBudgetStore";
 import { clamp, mmss, prefersReduced } from "../cadre/outilKit";
 import { angleToMin, parseToolJson, timerRemainingSec, wedgePath, type TempsLang, type TimerEntry, type TimerPersistedState } from "./tempsLogic";
@@ -11,6 +11,62 @@ export const DIAL_KEY_DELTAS: Record<string, number> = {
   PageUp: 5,
   PageDown: -5,
 };
+
+/** Resolves exact timer seconds (1..3600) from fractional `minutes` (e.g. `1.5` -> 90s) and/or optional `seconds`. */
+export function resolveTimerSeconds(minutes: number, seconds?: number): number {
+  const hasMin = typeof minutes === "number" && Number.isFinite(minutes) && minutes >= 0;
+  const hasSec = typeof seconds === "number" && Number.isFinite(seconds) && seconds > 0;
+  if (hasSec) {
+    const minSec = hasMin ? Math.round(minutes * 60) : 0;
+    const rawSec = Math.round(seconds);
+    const total = minSec > 0 && Math.abs(minSec - rawSec) <= 1 ? rawSec : minSec + rawSec;
+    return clamp(total, 1, 3600);
+  }
+  if (hasMin && minutes > 0) return clamp(Math.round(minutes * 60), 1, 3600);
+  return 11 * 60;
+}
+
+export function formatTimerSeedKey(cleanTitle: string, totalSec: number, lang: TempsLang): string {
+  const durPart = totalSec % 60 === 0 ? String(totalSec / 60) : `${totalSec}s`;
+  return `${cleanTitle || "_"}|${durPart}|${lang}`;
+}
+
+function buildParsedTimer(label: string | undefined, totalSec: number): { label?: string; minutes: number; seconds?: number } | null {
+  if (!Number.isFinite(totalSec) || totalSec < 1 || totalSec > 3600) return null;
+  const rounded = Math.round(totalSec);
+  const whole = rounded % 60 === 0;
+  const out: { label?: string; minutes: number; seconds?: number } = whole
+    ? { minutes: rounded / 60 }
+    : { minutes: Math.round((rounded / 60) * 1000) / 1000, seconds: rounded };
+  if (label) out.label = label.slice(0, 16);
+  return out;
+}
+
+/** Parses timer paste payloads: `"15"`, `"Pâtes 12 min"`, `"1m30"`, `"Tea 1:30"`, `"90s"`, `"1.5 min"`. */
+export function parseTimerPaste(text: string): { label?: string; minutes: number; seconds?: number } | null {
+  const clean = text.trim();
+  if (!clean) return null;
+  const msRe = /^(?:([^\d:]{1,24}?)\s*[:\-–]?\s*)?(?:(\d{1,2})\s*(?:min|m)\s*(\d{1,2})\s*(?:sec|s)?|(\d{1,2})\s*:\s*([0-5]\d)|(\d{1,4})\s*(?:sec|s)|(\d{1,2}[.,]\d{1,2})\s*(?:min|m))$/i;
+  const ms = msRe.exec(clean);
+  if (ms) {
+    const label = ms[1]?.trim() || undefined;
+    if (ms[2] !== undefined && ms[3] !== undefined) return buildParsedTimer(label, Number(ms[2]) * 60 + Number(ms[3]));
+    if (ms[4] !== undefined && ms[5] !== undefined) return buildParsedTimer(label, Number(ms[4]) * 60 + Number(ms[5]));
+    if (ms[6] !== undefined) return buildParsedTimer(label, Number(ms[6]));
+    if (ms[7] !== undefined) return buildParsedTimer(label, Number(ms[7].replace(",", ".")) * 60);
+  }
+  const bare = /^(\d{1,2})\s*(?:min|m)?$/i.exec(clean);
+  if (bare) {
+    const minutes = Number(bare[1]);
+    return minutes >= 1 && minutes <= 60 ? { minutes } : null;
+  }
+  const labeled = /^([^\d:]{1,24}?)\s*[:\-–]?\s*(\d{1,2})\s*(?:min|m)?$/i.exec(clean);
+  if (!labeled) return null;
+  const label = labeled[1]?.trim();
+  const minutes = Number(labeled[2]);
+  if (!label || !Number.isFinite(minutes) || minutes < 1 || minutes > 60) return null;
+  return { label: label.slice(0, 16), minutes };
+}
 
 function appendTimerCapped(list: TimerEntry[], activeId: string, entry: TimerEntry): TimerEntry[] {
   const next = list.slice();
@@ -54,12 +110,13 @@ export function buildInitialTimerState(
   minutes: number,
   lang: TempsLang,
   shared: readonly SharedTimerItem[],
+  seconds?: number,
 ): TimerPersistedState {
   const rawTitle = title.trim();
   const isGeneric = /^(?:minuteur|timer|chrono|chronom[eè]tre)$/i.test(rawTitle);
   const cleanTitle = isGeneric ? "" : rawTitle;
-  const cleanMin = clamp(Math.round(Number.isFinite(minutes) ? minutes : 11), 1, 60);
-  const seedKey = `${cleanTitle || "_"}|${cleanMin}|${lang}`;
+  const totalSec = resolveTimerSeconds(minutes, seconds);
+  const seedKey = formatTimerSeedKey(cleanTitle, totalSec, lang);
   const fromField = parseToolJson<TimerPersistedState>(rawState);
   const fromDisk = loadLastToolState<TimerPersistedState>("minuteur");
   let base: TimerPersistedState;
@@ -70,10 +127,30 @@ export function buildInitialTimerState(
     const primary = fromDisk.timers.find((t) => t.id === fromDisk.activeId) ?? fromDisk.timers[0]!;
     base = { ...fromDisk, activeId: primary.id, timers: [primary] };
   } else {
-    const primary: TimerEntry = { id: "t-1", label: cleanTitle, total: cleanMin * 60, left: cleanMin * 60, startedAt: null, done: false };
+    const primary: TimerEntry = { id: "t-1", label: cleanTitle, total: totalSec, left: totalSec, startedAt: null, done: false };
     base = { seedKey, activeId: primary.id, timers: [primary], dismissedShared: [] };
   }
   return mergeSharedTimersIntoModel(base, shared) ?? base;
+}
+
+export function buildKitchenTimerInitial(
+  rawState: string | undefined,
+  title: string,
+  minutes: number,
+  lang: TempsLang,
+  shared: readonly SharedTimerItem[],
+  allowDefaultRestore: boolean,
+  seconds?: number,
+): TimerPersistedState {
+  const fromField = parseToolJson<TimerPersistedState>(rawState);
+  if (fromField && Array.isArray(fromField.timers) && fromField.timers.length > 0) return mergeSharedTimersIntoModel(fromField, shared) ?? fromField;
+  const cleanTitle = title.trim() || (lang === "fr" ? "Pâtes" : "Pasta");
+  const totalSec = resolveTimerSeconds(minutes, seconds);
+  if (allowDefaultRestore && (cleanTitle === "Minuteur" || cleanTitle === "Timer") && totalSec === 600) {
+    const fromDisk = loadLastToolState<TimerPersistedState>("minuteur");
+    if (fromDisk && Array.isArray(fromDisk.timers) && fromDisk.timers.length > 0) return mergeSharedTimersIntoModel(fromDisk, shared) ?? fromDisk;
+  }
+  return buildInitialTimerState(rawState, title, minutes, lang, shared, seconds);
 }
 
 export function computeAddedTimerList(
@@ -82,14 +159,15 @@ export function computeAddedTimerList(
   min: number,
   run: boolean,
   fr: boolean,
+  seconds?: number,
 ): { entry: TimerEntry; timers: TimerEntry[] } {
-  const cleanMin = clamp(Math.round(min), 1, 60);
+  const totalSec = resolveTimerSeconds(min, seconds);
   const id = `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
   const entry: TimerEntry = {
     id,
     label: label.trim().slice(0, 16) || (fr ? "Minuteur" : "Timer"),
-    total: cleanMin * 60,
-    left: cleanMin * 60,
+    total: totalSec,
+    left: totalSec,
     startedAt: run ? Date.now() : null,
     done: false,
   };
@@ -117,8 +195,9 @@ export function paintTimerDom(cur: TimerPersistedState, refs: TimerDomRefs, fr: 
   if (refs.time) refs.time.textContent = act.done ? (fr ? "Prêt" : "Done") : mmss(rem);
   if (refs.dial) {
     const mins = Math.max(1, Math.ceil(rem / 60));
+    const roundedSec = Math.ceil(rem);
     refs.dial.setAttribute("aria-valuenow", String(mins));
-    refs.dial.setAttribute("aria-valuetext", act.done ? (fr ? "terminé" : "done") : `${mins} min`);
+    refs.dial.setAttribute("aria-valuetext", act.done ? (fr ? "terminé" : "done") : roundedSec % 60 === 0 ? `${mins} min` : mmss(rem));
   }
   cur.timers.forEach((t) => {
     if (t.id === act.id) return;

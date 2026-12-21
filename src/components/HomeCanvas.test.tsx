@@ -37,22 +37,25 @@ describe("The companion home is one quiet stage for the person's real work", () 
     expect(html).toContain("fm-companion-center");
     expect(html).toContain('data-testid="forma-companion-orb"');
     expect(html).toContain('data-testid="forma-home-hero"');
-    expect(html).toContain("Ask once, get a live micro-app you can click and keep — not a wall of chat text.");
+    expect(html).toContain("Ask, circle, or link — get a live micro-app you can click and keep, not a wall of chat text.");
     expect(html).toContain('data-testid="forma-home-input"');
     expect(html).toContain('data-persistent="true"');
     expect(html).toContain('data-testid="forma-starter-chips"');
-    expect(html).toContain("Split a $78.10 dinner between 4 friends with editable names");
-    expect(html).toContain("Daily focus &amp; habit dashboard for this week");
-    expect(html).toContain("Plan my 3 priorities for tomorrow with time blocks");
+    expect(html).toContain("Try Trace");
+    expect(html).toContain("Link Trait");
+    expect(html).toContain("Write me a notebook");
     expect(html).not.toMatch(/Outils prêts|home-dial-chip|open-blank-tools|Voir un exemple/);
   });
 
-  it("keeps the French home clean with localized hero and zero template clutter", () => {
+  it("keeps the French home clean with localized hero and 3 quick starter chips", () => {
     const html = home({ lang: "fr" });
     expect(html).not.toMatch(/Outils prêts|Créer sans écrire|Sur cet appareil|Hors ligne/);
     expect(html).toContain('data-testid="forma-companion-orb"');
     expect(html).toContain('data-testid="forma-home-hero"');
     expect(html).toContain('data-testid="forma-home-input"');
+    expect(html).toContain("Tester Tracé");
+    expect(html).toContain("Lier Trait");
+    expect(html).toContain("Écris-moi un carnet");
   });
 
   it("draws the person's real workspaces as the living field behind the orb", () => {

@@ -47,7 +47,6 @@ vi.mock("./windowBlocks", async (importOriginal) => ({
   reveal: () => {},
 }));
 
-import { onTraitMeme } from "@/components/companion/memes/memeTrigger";
 import { consumeOfflinePromptHint } from "../desktopOverlayPlacement";
 import { READ_REAL_WINDOW_TIMEOUT_MS } from "./reperesCapture";
 import { LINK_DRAW_EVENT, LINK_PLACE_CHANGE_EVENT, useReperes, type LinkDrawDetail } from "./useReperes";
@@ -273,21 +272,21 @@ describe("useReperes resilience", () => {
     expect(app.render().state.status).toBe("idle");
   });
 
-  it("intercepts Trait meme prompts (mega swarm / moge moi) directly in .rp-dock without calling askLinkAgent", async () => {
-    const triggered: string[] = [];
-    const off = onTraitMeme((req) => { triggered.push(req.kind); return true; });
-    try {
-      linkWindowByIdMock.mockReturnValue(REAL_WIN);
-      const app = mount("real-42", "Notes");
-      expect(await app.render().ask("mega swarm")).toBe(true);
-      expect(await app.render().ask("moge moi")).toBe(true);
-      expect(await app.render().ask("mogue moi")).toBe(true);
-      expect(triggered).toEqual(["swarm", "mog", "mog"]);
-      expect(readRealWindowMock).not.toHaveBeenCalled();
-      expect(askLinkAgentMock).not.toHaveBeenCalled();
-      expect(app.render().state.status).toBe("idle");
-    } finally {
-      off();
-    }
+  it("synthesizes a host win mark immediately during streaming when <<<CANVAS arrives without MARK lines", async () => {
+    linkWindowByIdMock.mockReturnValue(REAL_WIN);
+    readRealWindowMock.mockResolvedValue({ trusted: true, reason: "ok", blocks: [REAL_BLOCK] });
+    let resolveAgent: (v: string) => void = () => {}, emitChunk: (t: string) => void = () => {};
+    askLinkAgentMock.mockImplementation((_q: string, _h: unknown, _ctx: unknown, _lang: string, onChunk: (t: string) => void) => {
+      emitChunk = onChunk; return new Promise<string>((r) => { resolveAgent = r; });
+    });
+    const app = mount("real-42", "Notes"), pending = app.render().ask("Traduis");
+    await vi.advanceTimersByTimeAsync(0);
+    const partial = '<<<CANVAS\nroot = Surface([tr])\ntr = TranslateCard("Bonjour", "EN → FR")\n>>>\n';
+    emitChunk(partial);
+    const mid = app.render().state;
+    expect(mid).toMatchObject({ status: "thinking", marks: [{ anchor: "win" }] });
+    expect(mid.canvasCode).toContain("TranslateCard(");
+    resolveAgent(partial); await pending;
+    expect(app.render().state).toMatchObject({ status: "ready", marks: [{ anchor: "win" }] });
   });
 });

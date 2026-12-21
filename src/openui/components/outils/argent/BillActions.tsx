@@ -79,8 +79,15 @@ export function BillAddItemRow({ fr, readOnly, onAddItem }: BillAddItemRowProps)
 }
 
 export function BillUtilityFooter({
-  fr, readOnly, onCopy, onReset,
-}: { readonly fr: boolean; readonly readOnly: boolean; readonly onCopy: () => void; readonly onReset: () => void }) {
+  fr, readOnly, advancesOpen = false, onToggleAdvances, onCopy, onReset,
+}: {
+  readonly fr: boolean;
+  readonly readOnly: boolean;
+  readonly advancesOpen?: boolean;
+  readonly onToggleAdvances?: () => void;
+  readonly onCopy: () => void;
+  readonly onReset: () => void;
+}) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef(0);
 
@@ -95,6 +102,17 @@ export function BillUtilityFooter({
 
   return (
     <div className="outil-util-foot" data-no-drag="">
+      {!readOnly && onToggleAdvances ? (
+        <button
+          type="button"
+          className="outil-util-btn"
+          data-testid="bill-toggle-advances"
+          aria-pressed={advancesOpen}
+          onClick={onToggleAdvances}
+        >
+          {fr ? "Avances" : "Advances"}
+        </button>
+      ) : null}
       <button
         type="button"
         className="outil-util-btn"

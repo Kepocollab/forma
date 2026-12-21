@@ -2,7 +2,10 @@
 import { useEffect, useRef, type JSX } from "react";
 import { ArrowRight, Check, ChevronLeft, ChevronRight, LayoutGrid, Lock, MessageCircle, PenLine, Undo2, X } from "lucide-react";
 import { usePanelPresence } from "@/components/studio/Popup";
+import { isEditableEventTarget } from "@/desktop/lasso/lassoEvents";
 import { LiquidTime } from "@/openui/components/outils/temps/LiquidTime";
+import { LinkCanvasSlot } from "./LinkCanvasSlot";
+import { MENU_MODAL_SEL } from "./linkPerch";
 import type { LiveMark } from "./useReperes";
 
 const LABEL = {
@@ -17,6 +20,7 @@ export interface MarkCardProps {
   index: number;
   count: number;
   streaming?: boolean;
+  canvasCode?: string;
   onStep: (d: number) => void;
   onAct: () => void;
   onUndo: () => void;
@@ -73,14 +77,38 @@ function ActionSlot({ done, kind, label, doneLabel, undoLabel, icon, onAct, onUn
   );
 }
 
-export function MarkCard({ lang, mark: m, index, count, streaming = false, onStep, onAct, onUndo, onClose }: MarkCardProps): JSX.Element {
+export function MarkCard({ lang, mark: m, index, count, streaming = false, canvasCode, onStep, onAct, onUndo, onClose }: MarkCardProps): JSX.Element {
   const t = LABEL[lang], done = m.status === "done";
   const tone = done ? "ok" : m.form === "prive" ? "point" : m.tone;
   const ActIcon = m.action?.kind === "fix" ? PenLine : m.action?.kind === "draw" ? LayoutGrid : m.action?.kind === "ask" ? MessageCircle : ArrowRight;
   const showBody = Boolean(m.body && m.body.trim().toLowerCase() !== m.title.trim().toLowerCase());
   const canAct = Boolean(m.action && (m.action.kind !== "fix" || (!streaming && m.patch)));
+  const prevIndexRef = useRef(index);
+  const dirRef = useRef<"next" | "prev" | undefined>(undefined);
+  if (count <= 1) dirRef.current = undefined;
+  if (index !== prevIndexRef.current) {
+    const prev = prevIndexRef.current;
+    if (count > 1 && prev === count - 1 && index === 0) dirRef.current = "next";
+    else if (count > 1 && prev === 0 && index === count - 1) dirRef.current = "prev";
+    else if (count > 1) dirRef.current = index > prev ? "next" : "prev";
+    prevIndexRef.current = index;
+  }
+  const stepRef = useRef(onStep);
+  stepRef.current = onStep;
+  useEffect(() => {
+    if (typeof window === "undefined" || count <= 1) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || isEditableEventTarget(e.target)) return;
+      if (typeof document !== "undefined" && document.querySelector(MENU_MODAL_SEL)) return;
+      if (typeof Element !== "undefined" && e.target instanceof Element && e.target.closest('[role="slider"], [role="spinbutton"], [role="listbox"], [role="combobox"], [role="menu"], [role="tablist"]')) return;
+      if (e.key === "ArrowLeft") { e.preventDefault(); stepRef.current(-1); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); stepRef.current(1); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [count]);
   return (
-    <div className="rp-body">
+    <div className="rp-body" data-has-canvas={canvasCode ? "true" : undefined}>
       <div className="rp-k" data-tone={tone}>
         <span>{t[m.form]}</span>
         {count > 1 ? <>
@@ -90,7 +118,7 @@ export function MarkCard({ lang, mark: m, index, count, streaming = false, onSte
         </> : null}
         <button type="button" className="rp-nav rp-close forma-close-x" data-testid="repere-close" aria-label={t.close} onClick={onClose}><X size={14} strokeWidth={2} /></button>
       </div>
-      <div className="rp-step" key={index}>
+      <div className="rp-step" key={index} data-dir={dirRef.current}>
         {m.big ? <div className="rp-big" data-tone={tone}>{m.big}</div> : null}
         <div className="rp-t">{m.title}</div>
         {m.form === "prive"
@@ -118,6 +146,7 @@ export function MarkCard({ lang, mark: m, index, count, streaming = false, onSte
         ) : null}
         <NoteSlot note={m.note} />
       </div>
+      {canvasCode ? <LinkCanvasSlot code={canvasCode} lang={lang} streaming={streaming} title={m.title} onExpand={onClose} /> : null}
     </div>
   );
 }

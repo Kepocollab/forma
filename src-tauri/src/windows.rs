@@ -9,12 +9,16 @@ use std::sync::atomic::Ordering;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
-pub(crate) use monitor::fit_to_work_area;
+pub(crate) use monitor::{
+    cache_geometry_on_main, fit_to_work_area, fit_to_work_area_sync, overlay_viewport, sync_work_area_if_changed,
+};
 
 #[cfg(target_os = "macos")]
 const BLOCKLIST: &[&str] = &[
-    "WindowManager", "Dock", "Control Center", "Spotlight", "Notification Center", "SystemUIServer", "Window Server",
-    "Wallpaper", "TextInputMenuAgent", "loginwindow", "CoreServicesUIAgent", "UniversalControl", "TextInputSwitcher", "AutoFill", "OSDUIHelper", "PAH_Extension", "screencaptureui",
+    "WindowManager", "Dock", "Control Center", "ControlCenter", "Spotlight", "Notification Center", "NotificationCenter",
+    "UserNotificationCenter", "SystemUIServer", "Window Server", "Wallpaper", "TextInputMenuAgent", "loginwindow",
+    "CoreServicesUIAgent", "UniversalControl", "TextInputSwitcher", "AutoFill", "OSDUIHelper", "PAH_Extension",
+    "screencaptureui", "corespotlightd", "CoreLocationAgent", "CursorUIViewService", "Open and Save Panel Service",
 ];
 
 #[cfg(target_os = "macos")]
@@ -50,6 +54,8 @@ pub fn ensure_overlay_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
         monitor::fit_to_work_area_on_main(&app_m, &win);
         #[cfg(target_os = "macos")]
         crate::overlay_macos::apply_overlay_style(&win);
+        #[cfg(target_os = "windows")]
+        if crate::env_flag("FORMA_NO_FOCUS") { crate::windows_win32::apply_no_activate_style(&win); }
         monitor::cache_geometry_on_main(&app_m, &win);
     });
     let _ = window.set_ignore_cursor_events(true);
@@ -68,6 +74,8 @@ pub fn show_overlay_surface(app: &AppHandle, window: &tauri::WebviewWindow) {
         #[cfg(not(target_os = "macos"))]
         {
             let _ = win.unminimize();
+            #[cfg(target_os = "windows")]
+            if !focus { crate::windows_win32::apply_no_activate_style(&win); }
             let _ = win.set_always_on_top(true);
             if let Err(err) = win.show() { eprintln!("[overlay] show failed: {err}"); }
             if focus { if let Err(err) = win.set_focus() { eprintln!("[overlay] focus failed: {err}"); } }
@@ -84,10 +92,13 @@ pub fn reassert_overlay_front(app: &AppHandle) {
     let _ = app.run_on_main_thread(move || {
         let Some(state) = app_m.try_state::<crate::OverlayState>() else { return; };
         if !state.visible.load(Ordering::SeqCst) || state.ret.busy() { return; }
+        monitor::fit_to_work_area_on_main(&app_m, &win);
         #[cfg(target_os = "macos")]
         crate::overlay_macos::show_overlay_front(&win, focus);
         #[cfg(not(target_os = "macos"))]
         {
+            #[cfg(target_os = "windows")]
+            if !focus { crate::windows_win32::apply_no_activate_style(&win); }
             let _ = win.set_always_on_top(true);
             if focus { let _ = win.set_focus(); }
         }
@@ -162,14 +173,17 @@ pub fn list(app: &AppHandle, linked_id: Option<i64>) -> Value {
             if w.pid == own_pid || BLOCKLIST.contains(&w.owner.as_str()) { return false; }
             let is_linked = linked_id == Some(w.number);
             if !w.on_screen { return false; }
-            let (left, top) = ((w.x - ox).max(0.0), (w.y - oy).max(0.0));
-            let (cw, ch) = ((w.x + w.w - ox).min(vw) - left, (w.y + w.h - oy).min(vh) - top);
+            let (raw_x, raw_y, raw_w, raw_h) = (w.x - ox, w.y - oy, w.w, w.h);
+            let (left, top) = (raw_x.max(0.0), raw_y.max(0.0));
+            let (cw, ch) = ((raw_x + raw_w).min(vw) - left, (raw_y + raw_h).min(vh) - top);
             let thin_chrome = w.name.is_empty() && ch < 160.0 && cw > ch * 4.0;
             if !is_linked && (cw < 120.0 || ch < 80.0 || (!keep_thin && (ch < 130.0 || thin_chrome))) { return false; }
             if is_linked && (cw < 40.0 || ch < 40.0) { return false; }
             windows.push(json!({
                 "id": format!("real-{}", w.number), "app": w.owner, "title": w.name, "pid": w.pid, "windowId": w.number,
-                "x": round1(left), "y": round1(top), "w": round1(cw), "h": round1(ch), "onScreen": w.on_screen,
+                "x": round1(left), "y": round1(top), "w": round1(cw), "h": round1(ch),
+                "rawX": round1(raw_x), "rawY": round1(raw_y), "rawW": round1(raw_w), "rawH": round1(raw_h),
+                "onScreen": w.on_screen,
             }));
             is_linked
         };
@@ -206,7 +220,8 @@ pub fn read(app: &AppHandle, pid: i64, window_id: i64) -> Value {
         if !cg.on_screen {
             return json!({ "trusted": crate::ax_read::trusted(), "reason": "window_offscreen", "blocks": [] });
         }
-        let res = crate::ax_read::read_window_titled(cg.pid as i32, (cg.x, cg.y, cg.w, cg.h), &cg.name);
+        let target_wid = u32::try_from(cg.number).ok().filter(|&n| n > 0);
+        let res = crate::ax_read::read_window_for_id(cg.pid as i32, target_wid, (cg.x, cg.y, cg.w, cg.h), &cg.name);
         let Some(v) = monitor::overlay_viewport(app) else {
             return json!({ "trusted": res.trusted, "reason": "overlay_missing", "blocks": [] });
         };
@@ -226,7 +241,10 @@ pub fn read(app: &AppHandle, pid: i64, window_id: i64) -> Value {
             }));
             if blocks.len() >= 60 { break; }
         }
-        json!({ "trusted": res.trusted, "reason": res.reason, "title": res.title, "app": cg.owner, "windowId": window_id, "blocks": blocks })
+        json!({
+            "trusted": res.trusted, "reason": res.reason, "title": res.title, "app": cg.owner,
+            "windowId": window_id, "secureHit": res.secure_hit, "blocks": blocks,
+        })
     }
     #[cfg(target_os = "windows")]
     {

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 pub const POLL_MS: u64 = 16;
 pub const BACKOFF_STEP_MS: u64 = 4;
-pub const BACKOFF_MAX_MS: u64 = 24;
+pub const BACKOFF_MAX_MS: u64 = 40;
 pub const IDLE_TICKS_BEFORE_BACKOFF: u32 = 8;
 pub const IDLE_MS: u64 = 120;
 
@@ -86,11 +86,11 @@ impl PollPacer {
         captured
     }
 
-    /// Keeps 60 Hz (`POLL_MS`) whenever hit regions are published so entering a small pin or
-    /// dock never waits behind backoff; gently backs off to `BACKOFF_MAX_MS` when empty.
-    pub fn next_delay(&mut self, active: bool, has_regions: bool) -> u64 {
+    /// Keeps 60 Hz (`POLL_MS`) while the cursor moves, hovers a hit region, drags, tracks a window,
+    /// or Lasso is armed; gently backs off to `BACKOFF_MAX_MS` (40 ms) when completely stationary.
+    pub fn next_delay(&mut self, active: bool, _has_regions: bool) -> u64 {
         self.was_visible = true;
-        if active || has_regions {
+        if active {
             self.idle_ticks = 0;
             self.current_ms = POLL_MS;
         } else {
@@ -110,19 +110,17 @@ mod tests {
     use std::time::Instant;
 
     #[test]
-    fn pacer_stays_fast_with_regions_and_caps_empty_backoff() {
+    fn pacer_backs_off_when_stationary_and_snaps_back_on_activity() {
         let mut p = PollPacer::default();
-        for _ in 0..24 {
+        for _ in 0..IDLE_TICKS_BEFORE_BACKOFF - 1 {
             assert_eq!(p.next_delay(false, true), POLL_MS);
         }
-        for _ in 0..IDLE_TICKS_BEFORE_BACKOFF - 1 {
-            assert_eq!(p.next_delay(false, false), POLL_MS);
-        }
-        assert!(p.next_delay(false, false) > POLL_MS);
-        for _ in 0..16 {
-            assert!(p.next_delay(false, false) <= BACKOFF_MAX_MS);
+        assert!(p.next_delay(false, true) > POLL_MS);
+        for _ in 0..24 {
+            assert!(p.next_delay(false, true) <= BACKOFF_MAX_MS);
         }
         assert_eq!(p.current_ms, BACKOFF_MAX_MS);
+        assert_eq!(p.next_delay(true, true), POLL_MS);
         assert_eq!(p.next_delay(true, false), POLL_MS);
         assert!(p.on_hidden() && !p.on_hidden());
     }

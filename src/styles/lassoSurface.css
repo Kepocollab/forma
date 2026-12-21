@@ -1,0 +1,232 @@
+/* TRAIT — Lasso Result Surface craft: streaming hairline & weave, editorial header wash,
+   drag/resize affordances, Double Lasso awaiting-cross dim, Light/Dark & WKWebView parity. */
+
+/* ---- TRAIT Canvas Calibrated Ink Hair-Bar Propagation ---- */
+.lasso-surface[data-canvas-ink="amber"] { --lasso-ink: var(--ink-amber); }
+.lasso-surface[data-canvas-ink="prussian"] { --lasso-ink: var(--ink-steel); }
+.lasso-surface[data-canvas-ink="terra"] { --lasso-ink: var(--ink-iris); }
+.lasso-surface[data-canvas-ink="forest"] { --lasso-ink: var(--ink-teal); }
+.lasso-surface[data-canvas-ink="verm"] { --lasso-ink: var(--ink-coral); }
+.lasso-surface[data-canvas-ink="ink"] { --lasso-ink: var(--fg); }
+
+/* ---- Subtle Ink Header Wash & Cross Tag ---- */
+.lasso-surface-head {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 5.5%, var(--surface)) 0%,
+    var(--surface) 100%
+  );
+}
+:root.dark .lasso-surface-head,
+[data-theme="dark"] .lasso-surface-head {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 10%, var(--surface)) 0%,
+    var(--surface) 100%
+  );
+}
+
+.lasso-drag-grip {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  margin-inline-start: -4px; color: var(--fg-muted); opacity: 0.56;
+  transition: opacity 160ms var(--ease-tactile), color 160ms var(--ease-tactile);
+}
+.lasso-surface[data-dragging="true"] .lasso-drag-grip { opacity: 1; color: var(--fg); }
+
+.lasso-surface-cross-tag {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  height: 20px; padding: 0 7px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--lasso-ink, var(--ink-amber)) 38%, transparent);
+  background: color-mix(in srgb, var(--lasso-ink, var(--ink-amber)) 9%, var(--surface));
+  color: color-mix(in srgb, var(--lasso-ink, var(--ink-amber)) 70%, var(--fg));
+  font-size: 12px; font-weight: 600; line-height: 1; letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+:root.dark .lasso-surface-cross-tag,
+[data-theme="dark"] .lasso-surface-cross-tag {
+  background: color-mix(in srgb, var(--lasso-ink, var(--ink-amber)) 16%, var(--surface));
+  color: var(--lasso-ink, var(--ink-amber));
+}
+
+/* ---- Streaming Luminous Hairline (GPU transform) & Block Crystallization ---- */
+.lasso-surface[data-streaming="true"]::after {
+  content: ""; position: absolute; left: 0; top: 0; z-index: 3;
+  width: 44%; height: 2.5px; pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--surface) 78%, var(--lasso-ink, var(--ink-steel))),
+    transparent
+  );
+  transform: translate3d(-110%, 0, 0);
+  animation: lasso-stream-glint 1.45s var(--ease-morph) infinite;
+}
+
+/* ---- Calm 3-Bar Warm Ink Weave Skeleton (isStreaming && !activeCode) ---- */
+.lasso-stream-weave {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 12px 4px 10px; pointer-events: none;
+}
+.lasso-stream-weave > * {
+  position: relative; display: block; height: 11px; border-radius: 999px; overflow: hidden;
+  background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 10%, var(--surface-alt));
+}
+:root.dark .lasso-stream-weave > *,
+[data-theme="dark"] .lasso-stream-weave > * {
+  background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 15%, var(--surface-alt));
+}
+.lasso-stream-weave > :nth-child(1) { width: 66%; height: 13px; }
+.lasso-stream-weave > :nth-child(2) { width: 92%; }
+.lasso-stream-weave > :nth-child(3) { width: 52%; }
+.lasso-stream-weave > *::after {
+  content: ""; position: absolute; inset: 0; width: 46%; border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 24%, var(--surface)),
+    transparent
+  );
+  transform: translate3d(-120%, 0, 0);
+  animation: lasso-weave-sweep 1.35s var(--ease-morph) infinite;
+}
+.lasso-stream-weave > :nth-child(2)::after { animation-delay: 140ms; }
+.lasso-stream-weave > :nth-child(3)::after { animation-delay: 280ms; }
+
+/* ---- Double Lasso Step 2: Dim Existing Surface While Tracing 2nd Region ---- */
+.lasso-surface-wrap[data-awaiting-cross="true"] { opacity: 0.22; pointer-events: none; }
+.lasso-surface-wrap[data-awaiting-cross="true"] :is(.lasso-surface, .lasso-rail),
+.lasso-surface[data-awaiting-cross="true"] { pointer-events: none; }
+
+/* ---- Desktop Corner Resize Handle (nwse-resize, 0px footer occlusion) ---- */
+.lasso-resize-handle {
+  position: absolute; right: 0; bottom: 0; z-index: 6;
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0;
+  border-bottom-right-radius: 20px; background: transparent; color: var(--fg-muted);
+  cursor: nwse-resize; touch-action: none; opacity: 0.54;
+  transition: opacity 160ms var(--ease-tactile), color 160ms var(--ease-tactile);
+}
+.lasso-resize-handle:empty::before {
+  content: ""; width: 10px; height: 10px; margin: 4px 0 0 4px; pointer-events: none;
+  background: linear-gradient(
+    -45deg,
+    transparent 22%, currentColor 22% 33%,
+    transparent 33% 56%, currentColor 56% 67%,
+    transparent 67%
+  );
+}
+.lasso-resize-handle:focus-visible {
+  outline: none; box-shadow: inset 0 0 0 1.5px var(--focus-ring-edge);
+}
+.lasso-surface[data-resizing="true"] {
+  user-select: none; -webkit-user-select: none;
+  border-color: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 52%, var(--line-strong));
+}
+.lasso-surface[data-resizing="true"] .lasso-resize-handle {
+  opacity: 1; color: var(--lasso-ink, var(--ink-steel));
+}
+.lasso-resize-ghost {
+  position: absolute; left: 0; top: 0; z-index: 8; pointer-events: none;
+  border-radius: 20px; transform-origin: 0 0; will-change: transform;
+  border: 1.5px solid color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 68%, var(--line-strong));
+  background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 5%, transparent);
+}
+
+/* ---- Surface Body Container-Aware KPI, Compact Niveau 0/1 Chrome & Title Dedupe ---- */
+.lasso-surface-body { container-type: inline-size; }
+.lasso-surface-body [data-metric-figure][data-numeric="true"] { white-space: nowrap; }
+.lasso-surface[data-compact-chrome="true"] .lasso-surface-head {
+  padding: 6px 10px 4px 12px;
+  border-bottom: 0;
+  background: transparent;
+}
+.lasso-surface[data-compact-chrome="true"] .lasso-surface-body { padding-top: 2px; }
+.lasso-surface-body[data-hide-canvas-title="true"] .tc-plate .tc-title,
+.lasso-surface-body[data-hide-canvas-title="true"] .tc-gloss-term { display: none; }
+.lasso-surface-body[data-hide-canvas-title="true"] .tc-gloss-row:not([data-has-meta="true"]):not(:has(.tc-gloss-copy)) { display: none; }
+.lasso-surface-body[data-hide-canvas-title="true"] .tc-head:not([data-has-source="true"]) { display: none; }
+.lasso-surface-body[data-hide-canvas-title="true"] .tc-head[data-has-source="true"] { padding-top: 4px; padding-bottom: 8px; }
+.lasso-surface-body[data-hide-canvas-title="true"] .tc-formula-hero .tc-meta { font-size: 13.5px; font-weight: 560; color: var(--fg); }
+
+@media (hover: hover) {
+  .lasso-surface-head:hover .lasso-drag-grip { opacity: 0.92; color: var(--fg); }
+  .lasso-resize-handle:hover { opacity: 1; color: var(--fg); }
+}
+
+@keyframes lasso-stream-glint {
+  from { transform: translate3d(-110%, 0, 0); }
+  to { transform: translate3d(260%, 0, 0); }
+}
+@keyframes lasso-weave-sweep {
+  from { transform: translate3d(-120%, 0, 0); }
+  to { transform: translate3d(240%, 0, 0); }
+}
+
+/* ---- Native WKWebView Parity (Zero Backdrop Blur, Crisp Opaque Surface) ---- */
+:root[data-shell="native"] .lasso-surface:not([data-compact-chrome="true"]) .lasso-surface-head {
+  background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 6%, var(--surface));
+}
+:root[data-shell="native"].dark .lasso-surface:not([data-compact-chrome="true"]) .lasso-surface-head,
+:root[data-shell="native"][data-theme="dark"] .lasso-surface:not([data-compact-chrome="true"]) .lasso-surface-head {
+  background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 10%, var(--surface));
+}
+:root[data-shell="native"] .lasso-surface-cross-tag {
+  background: color-mix(in srgb, var(--lasso-ink, var(--ink-amber)) 11%, var(--surface));
+}
+:root[data-shell="native"].dark .lasso-surface-cross-tag,
+:root[data-shell="native"][data-theme="dark"] .lasso-surface-cross-tag {
+  background: color-mix(in srgb, var(--lasso-ink, var(--ink-amber)) 16%, var(--surface));
+}
+
+/* ---- Hide Desktop Resize Handle on Mobile & Coarse Pointers ---- */
+@media (max-width: 639px), (pointer: coarse) {
+  .lasso-resize-handle { display: none; }
+}
+
+/* ---- Header Action Separator, Save Feedback & Focus-Only Refine Chips ---- */
+.lasso-actions-sep {
+  width: 1px; height: 14px; flex: none; margin: 0 2px;
+  background: var(--line-strong); pointer-events: none;
+}
+.lasso-icon-btn.lasso-save-btn[data-copied="true"],
+.lasso-icon-btn.lasso-save-btn[data-copied="true"]:hover {
+  background: var(--positive-soft); color: var(--positive);
+}
+.lasso-refine-col {
+  display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0;
+}
+.lasso-refine-chips-wrap {
+  display: grid; grid-template-rows: 0fr; opacity: 0; pointer-events: none;
+  transition: grid-template-rows 200ms var(--ease-tactile), opacity 180ms var(--ease-tactile);
+}
+.lasso-refine-chips-wrap[data-open="true"] {
+  grid-template-rows: 1fr; opacity: 1; pointer-events: auto;
+}
+.lasso-refine-chips-inner { overflow: hidden; min-height: 0; }
+.lasso-refine-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 6px; }
+.lasso-refine-chip {
+  display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px;
+  border-radius: 999px; border: 1px solid var(--line-strong);
+  background: var(--surface-alt); color: var(--fg-muted);
+  font: 520 12px/1.2 var(--font-sans); cursor: pointer;
+  transition: background-color 150ms var(--ease-tactile), color 150ms var(--ease-tactile), border-color 150ms var(--ease-tactile), transform 140ms var(--ease-tactile);
+}
+@media (hover: hover) {
+  .lasso-refine-chip:hover { background: var(--surface-hover); color: var(--fg); border-color: var(--control-edge); }
+}
+@media (pointer: coarse) {
+  .lasso-refine-chip { min-height: 44px; padding: 0 14px; }
+}
+
+/* ---- Reduced Motion Parity ---- */
+@media (prefers-reduced-motion: reduce) {
+  .lasso-surface[data-streaming="true"]::after,
+  .lasso-stream-weave > *::after,
+  .lasso-drag-grip,
+  .lasso-resize-handle,
+  .lasso-refine-chips-wrap,
+  .lasso-refine-chip {
+    animation: none !important; transition: none !important;
+  }
+  .lasso-surface[data-streaming="true"]::after { opacity: 0; }
+  .lasso-stream-weave > *::after { opacity: 0; }
+}

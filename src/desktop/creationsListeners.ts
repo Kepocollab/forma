@@ -35,6 +35,7 @@ export function useDesktopCreationsListeners(opts: DesktopCreationsListenerOptio
     const onSaved = (e: Event) => {
       const detail = (e as CustomEvent<{ item?: SavedCreation; updated?: boolean }>).detail;
       if (!detail?.item) return;
+      e.preventDefault();
       const fr = cbRef.current.fr;
       const updated = Boolean(detail.updated);
       cbRef.current.onToast({

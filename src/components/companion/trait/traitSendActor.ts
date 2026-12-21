@@ -57,6 +57,10 @@ export class TraitSendActor extends TraitActor {
   }
 
   override async release(): Promise<void> {
+    if (typeof document !== "undefined" && document.documentElement.dataset.linkActive === "true") {
+      this.releaseForLink();
+      return;
+    }
     const wasHeld = this.held();
     const pending = super.release();
     if (wasHeld && this.opts.tether === "stay") {
@@ -78,6 +82,7 @@ export class TraitSendActor extends TraitActor {
     for (const name of ["think", "work", "sweat"] as const) this.state(name, false);
     this.normRot();
     s.an.t = 1; s.rot.reset(); s.rot.t = 0; s.sx.t = 1; s.sy.t = 1; s.ox.t = 0;
+    s.px.vel *= 0.2; s.py.vel *= 0.2;
     s.px.tune(190, 22); s.py.tune(190, 22);
     s.px.t = x - this.slotX; s.py.t = y - lift - this.slotY;
     s.oy.tune(260, 17); s.oy.t = this.reduced ? 0 : -14; this.face("wide", "o"); this.wake();

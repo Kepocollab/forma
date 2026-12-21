@@ -78,7 +78,7 @@ html[data-forma-notebook-drawing="true"] :is(
 .trait-draw-actor .trait-slot { --s: var(--draw-size, calc(60px * var(--draw-zoom, 1))); position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
 :root.dark .trait-draw-actor .fm-companion-trait,
 [data-theme="dark"] .trait-draw-actor .fm-companion-trait { --fg: #181613; --surface: #FFFFFF; }
-.trait-draw-actor .f-stopped .trait-root-layer { transform: translateY(3px); transition: transform 280ms var(--ease-settle); }
+.trait-draw-actor .f-stopped .trait-root-layer { translate: 0 3px; transition: translate 280ms var(--ease-settle); }
 
 /* Enveloppe pure sans double fond ni barre chrome (l'objet .obj est la seule surface visible). */
 .outil-frame {

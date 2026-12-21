@@ -6,6 +6,7 @@ import { parseExpression, split, tokenize, type ASTNode } from "@openuidev/lang-
 import { mergeStatements } from "@openuidev/react-lang";
 import { captureNativeLassoRegion } from "@/desktop/native/lassoBridge";
 import { extractTitleFromOpenUi } from "@/engine/liveClient";
+import { extractVisibleToolTitle } from "@/engine/toolTitle";
 import { sanitizeOpenUiOutput, validateOpenUiProgram } from "@/engine/liveRepair";
 import { parseFormaProgram } from "@/engine/openuiParser";
 import { sanitizeOpenUiLiterals } from "@/engine/openuiSanitize";
@@ -14,7 +15,7 @@ import { captureLassoDomRegion } from "./lassoDomCapture";
 import { hasInteractiveOverlaySurfaceInRect } from "./lassoDomScope";
 import {
   classifyFallback, guardLassoSecretLeak, hasUsableLassoCapture, hasUsableLassoTuple,
-  invalidOpenUiFallback, secretBlockMessage, toNativeCaptureReason, unreadableCaptureFallback,
+  invalidOpenUiFallback, previewLassoPatchChunk, secretBlockMessage, toNativeCaptureReason, unreadableCaptureFallback,
 } from "./lassoFallbackState";
 import { computeLassoBounds, isValidLassoGesture } from "./lassoGeometry";
 import { dataUrlByteLength, sanitizeLassoBlocks } from "./lassoPrivacy";
@@ -24,7 +25,7 @@ import type {
 
 export {
   classifyFallback, guardLassoSecretLeak, hasUsableLassoCapture, hasUsableLassoTuple,
-  invalidOpenUiFallback, secretBlockMessage, unreadableCaptureFallback,
+  invalidOpenUiFallback, previewLassoPatchChunk, secretBlockMessage, unreadableCaptureFallback,
 };
 
 export const MAX_UNDO = 10;
@@ -248,4 +249,38 @@ export function parseSurfaceHeaderMeta(code: string): SurfaceHeaderMeta | null {
   } catch {
     return null;
   }
+}
+
+export interface CanvasSurfaceMeta {
+  readonly ink?: string;
+  readonly preferredW?: number;
+  readonly compactChrome?: boolean;
+  readonly hideInnerTitle?: boolean;
+  readonly canvasTitle?: string;
+}
+
+const RICH_CANVAS_RE = /\b(?:InkScene|ScatterPlot|StepFlow|AxisCompare|AnnotatedExcerpt|LiveFormula)\s*\(/;
+
+/** Infers calibrated ink, compact Niveau 0/1 chrome, title dedupe, and width for TRAIT Canvas surfaces. */
+export function detectCanvasSurfaceMeta(code: string): CanvasSurfaceMeta {
+  if (!code) return {};
+  const hasRich = RICH_CANVAS_RE.test(code), hasHead = /\bSurfaceHeader\s*\(/.test(code);
+  const canvasTitle = extractVisibleToolTitle(code) ?? undefined;
+  const withTitle = canvasTitle ? { canvasTitle } : {};
+  const hideInnerTitle = Boolean(canvasTitle);
+  if (/\bTranslateCard\s*\(/.test(code) && !hasRich && !hasHead && !/\bGlossCard\s*\(/.test(code)) {
+    return { ink: "prussian", preferredW: 340, compactChrome: true, ...withTitle };
+  }
+  if (/\bScatterPlot\s*\(/.test(code)) return { ink: "prussian", preferredW: 564, hideInnerTitle, ...withTitle };
+  if (/\bStepFlow\s*\(/.test(code)) return { ink: "terra", preferredW: 564, hideInnerTitle, ...withTitle };
+  if (/\bAxisCompare\s*\(/.test(code)) return { ink: "amber", preferredW: 516, hideInnerTitle, ...withTitle };
+  if (/\bAnnotatedExcerpt\s*\(/.test(code)) return { ink: "verm", preferredW: 512, hideInnerTitle, ...withTitle };
+  if (/\bLiveFormula\s*\(/.test(code)) return { ink: "forest", preferredW: 472, hideInnerTitle, ...withTitle };
+  const inkHit = /\bInkScene\s*\(\s*\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?\s*,\s*"(amber|prussian|terra|forest|verm|ink)"/.exec(code)
+    ?? /\bGlossCard\s*\([^\n]*,\s*"(amber|prussian|terra|forest|verm|ink)"\s*\)/.exec(code);
+  if (/\bInkScene\s*\(/.test(code)) return { ink: inkHit?.[1] ?? "amber", preferredW: 496, hideInnerTitle, ...withTitle };
+  if (/\bGlossCard\s*\(/.test(code) && !hasHead) {
+    return { ink: inkHit?.[1] ?? "ink", preferredW: 340, compactChrome: true, ...withTitle };
+  }
+  return {};
 }

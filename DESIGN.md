@@ -1,4 +1,4 @@
-# DESIGN.md — Forma Visual & Motion Identity
+# DESIGN.md — TRAIT (Forma) Visual & Motion Identity
 
 ## 1. Current Lock: Warm Watchmaker & Architect Atelier
 
@@ -39,7 +39,7 @@ Forma is a warm, calibrated instrument: **vellum paper by day, watchmaker bench 
 | `--line` / `--line-strong` | `rgba(24,22,19,.09)` / `.17` | Single contour hairlines |
 | `--control-edge` | `#6E665C` | 5.29:1 edge, 4.89:1 in tonal wells |
 | `--accent` / `--accent-fg` | `#181613` / `#FAF7F2` | High-contrast primary pair |
-| `--signal` / `--signal-ink` | `#1E5A78` / `#174963` | Prussian drafting ink, focus, active control |
+| `--signal` / `--signal-ink` | `#1E5A78` / `#174963` | Prussian drafting ink, active control (never focus ring) |
 | `--positive` | `#1D6B52` | Forest ink gains |
 | `--warning` | `#B45309` | Amber pencil cautions |
 | `--prism-warm` | `#B8333A` | Warm vermilion patch halo / divergence |
@@ -60,7 +60,7 @@ Forma is a warm, calibrated instrument: **vellum paper by day, watchmaker bench 
 | `--positive` / `--warning` / `--prism-warm` | `#57B894` / `#E9A84C` / `#E87478` | Botanical, lamp amber, warm vermilion |
 | `--violet` | `#A9A094` | Warm neutral (never purple) |
 
-Glass stays warm in both modes: `--glass-surface` `rgba(255,253,249,.86)` / `rgba(24,22,19,.84)`; `--glass-modal` `.97` / `.94`; `--glass-capsule` `rgba(255,252,247,.84)` / `rgba(28,25,21,.84)`; `--lattice-dot` warm graphite / warm ivory; focus glow `rgba(30,90,120,.24)` / `rgba(108,180,217,.30)`.
+Glass stays warm in both modes: `--glass-surface` `rgba(255,253,249,.86)` / `rgba(24,22,19,.84)`; `--glass-modal` `.97` / `.94`; `--glass-capsule` `rgba(255,252,247,.84)` / `rgba(28,25,21,.84)`; `--lattice-dot` warm graphite / warm ivory; focus uses neutral warm ink (`--focus-ring-edge` / `--focus-ring-glow` on controls, flat border `.forma-field-flat` with zero outer glow on text inputs/textareas).
 
 ---
 
@@ -113,6 +113,6 @@ All inks clear 4.5:1 as text and 3:1 as graphics on canvas, paper, wells and hov
 ## 9. Accessibility Contract
 
 - Body text `>= 4.5:1`; metadata `>= 6.2:1`; control edges and ink graphics `>= 3:1` on every surface in both themes.
-- Focus is a warm Prussian glow (`--focus-ring-glow`), never a boxy native outline.
+- Focus uses calm neutral warm ink (`--focus-ring-edge` / `--focus-ring-glow` on controls; flat border with zero glow on inputs), never blue or boxy native outlines.
 - 44px touch targets on coarse pointers; 12px type floor; `tabular-nums` on every number.
 - Theme boot: `index.html` paints `#FAF7F2` (light, default) or `#12110F` (dark) before React, so there is zero white/black flash; `localStorage["forma-theme"]` persists the choice.

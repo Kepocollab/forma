@@ -10,6 +10,7 @@ import {
   buildOutilCall, buildOutilProgram, buildPluginProgram, extractOutilArgs,
   type OutilCustomArgs, type OutilId, type OutilLang, type OutilMeta,
 } from "./outilsCatalog";
+import { mergeExtractedArgs } from "./outilsFollowUpMerge";
 import { isOutilMatchAllowed } from "./outilsIntentGuards";
 import { hasRenderableSurface } from "./transport";
 
@@ -44,14 +45,20 @@ const PLUGIN_RULES: ReadonlyArray<readonly [string, string, RegExp]> = [
 ];
 
 /** Offline-fallback refusal patterns (`mode: "offline"` only; never used in live mode). */
-const OUT_OF_SCOPE_RE = /\b(?:capitale (?:du|de|des|d')|capital of|qui a ecrit|who wrote|combien font|president (?:du|de|des|d')|write a poem|ecris un poeme|tell a joke|raconte une blague|fais un virement|wire money|transfer money|envoie un (?:mail|email|message)|send an? (?:email|message)|supprime mes fichiers|delete my files|eteins l'ordinateur)\b/;
+const OUT_OF_SCOPE_RE = /\b(?:capitale (?:du|de|des|d')|capital of|qui a ecrit|who wrote|combien font|president (?:du|de|des|d')|write a poem|ecris un poeme|tell a joke|raconte une blague|fais un virement|wire\s+(?:money|[$€£]?\d[\d.,]*)|transfer\s+(?:money|[$€£]?\d[\d.,]*)|envoie un (?:mail|email|message)|send an? (?:email|message)|supprime mes fichiers|delete my files|eteins l'ordinateur)\b/;
+const ZERO_PEOPLE_RE = /\b(?:among|between|for|entre|[aà]|pour|by)\s+0\s*(?:people|persons?|friends?|ways|personnes?|pers|amis?)\b|\b0\s+(?:people|persons?|friends?|ways|personnes?|amis?)\b/;
+const BILL_HINT_RE = /\b(?:split|bill|addition|note|divis\w*|partag\w*|tab|check|dinner|lunch)\b|[$€£]\s*\d|\d\s*[$€£]/;
+export const isZeroPeopleContradiction = (prompt: string): boolean => {
+  const clean = plain(prompt);
+  return ZERO_PEOPLE_RE.test(clean) && BILL_HINT_RE.test(clean);
+};
 const HANDOFF_RE = /\b(?:carnet|cahier|notebook|scratchpad|notepad|brain ?dump|notes de cours|page blanche|blank page|rent vs buy|louer ou acheter|spatialboard|floor ?plan|m[2²]|projectplan|gantt)\b/;
 const REOPEN_RE = /\b(?:rouvre|reouvre|reviens|reopen|restore|reafficher|revenir sur)\b/;
-const REFINE_RE = /\b(?:ajoute|rajoute|passe(?:\s+\S+){0,3}\s+a|mets|coupe|retire|enleve|change|modifie|add|remove|set|update|\+\s*\d+|\d+\s*(?:min|ml|cl|%|pers|personnes?|euros?|€)|(?:[01]?\d|2[0-3])\s*[:h]\s*[0-5]\d)\b/;
+const REFINE_RE = /\b(?:ajoute|rajoute|passe(?:\s+\S+){0,3}\s+a|mets|coupe|retire|enleve|change|modifie|add|remove|set|update|make|switch|keep|instead|actually|\+\s*\d+|\d+\s*(?:min|ml|cl|%|pers|personnes?|euros?|dollars?|pounds?|€|\$|£)|(?:[01]?\d|2[0-3])\s*[:h]\s*[0-5]\d)\b|[$€£]\s*\d/;
 
 /** Offline-fallback keyword patterns (`mode: "offline"` only; never used as a live-mode router). */
 const OUTIL_PATTERNS: ReadonlyArray<readonly [OutilId, RegExp]> = [
-  ["minuteur", /\b(?:minut(?:eur|uer|er)|pomodoro|t(?:i)?mer|chrono(?:metre)?|stopwatch|sablier|cuisson\s+\d+|sonnerie dans \d+|previens[- ]?moi dans \d+\s*min|brule(?:r|nt)?\s+dans\s+\d+\s*min|au four\b.*\d+\s*min|oeufs?\s+\d+\s*min|pates?\b[^.!?]{0,20}\d+\s*min)\b/],
+  ["minuteur", /\b(?:minut(?:eur|uer|er)|pomodoro|t(?:i)?m(?:er|r)|kitch(?:en|ne)\s+tim\w*|chrono(?:metre)?|stopwatch|sablier|cuisson\s+\d+|sonnerie dans \d+|previens[- ]?moi dans \d+\s*min|brule(?:r|nt)?\s+dans\s+\d+\s*min|au four\b.*\d+\s*min|oeufs?\s+\d+\s*min|pates?\b[^.!?]{0,20}\d+\s*min)\b/],
   ["routine", /\b(?:(?:routin(?:e)?|rutin(?:e)?)\s+(?:du\s+matin|matin(?:ale?)?|du\s+reveil|reveil|avant\s+de\s+partir|depart)|(?:morning|wake[- ]?up)\s+routin(?:e)?|(?:mon\s+|un\s+)?reveil(?:\s+(?:a\s+)?\d{1,2}\s*[:h](?:\s*[0-5]\d)?|\b[^.!?]{0,24}\b(?:matin|routine|depart|partir|douche|cafe|petit[- ]?dej))|heure de lever|wake up time|preparer (?:le matin|demain matin|demain entre \d{1,2}h)|douche\b.*\b(?:petit[- ]?dej|partir))\b/],
   ["partir", /\b(?:quand partir|heure de depart|leave when|when (?:to|should i) leave|partir pour|partir\s+a\s+kel\s+heur|decoll(?:e|er)\s+a\s+quelle\s+heure|pars\s+a\s+quelle\s+heure|depart\s+(?:pour|gare|train|aero(?:port)?|rdv|medecin)\b|trajet\b.*\b(?:rdv|rendez[- ]?vous|medecin|dentiste|gare|train)|train\s+a\s+\d{1,2}h|marge trajet)\b/],
   ["sommeil", /\b(?:sommeil|cycles? de sommeil|sleep cycles?|heure de coucher|quand (?:me )?coucher|quand dormir|me couche maintenant|aller au lit\b|bien dormir\b|me lever frais\b|bedtime|dodo|endormissement)\b/],
@@ -60,14 +67,14 @@ const OUTIL_PATTERNS: ReadonlyArray<readonly [OutilId, RegExp]> = [
   ["addition", /\b(?:addition|split l'addition|partager l'addition|partager la note|diviser la note|bill split|split (?:the|this) bill|split\b[^.!?]{0,28}\b(?:bill|dinner|lunch|check|tab|receipt|meal|brunch)\b|split\s+(?:a\s+)?[$€£]?\d|qui doit combien|ki\s+doi(?:t)?\s+cb|pourboire|note du resto|au resto\b.*\d+\s*(?:€|eur|euros?|e\b)|partage(?:r)?\s+\d+\s*(?:€|eur|euros?|e\b)\s+a\s+\d)/],
   ["abonnements", /\b(?:abonnements?|abos?|subscriptions?|prelevements?|resilier|mensualites|sub ?dial|paye(?:r)?\b[^.!?]{0,24}tous les mois|chaque mois\b[^.!?]{0,24}(?:netflix|spotify|salle|streaming)|(?:netflix|spotify)\b[^.!?]{0,24}(?:spotify|netflix|mois|cher))\b/],
   ["tirelire", /\b(?:tirelire|savings jar|epargner? pour|economiz(?:er|e)|economis(?:er|e)\s+(?:pour|pr|mon|ma|mes|un|une|\d)|mettre\b[^.!?]{0,16}de cote|objectif d'epargne|cagnotte)\b/],
-  ["kilo", /\b(?:(?:prix|pri)\s+(?:au|o)\s+(?:kilo|litre)|au kilo|au litre|compare(?:r)?\s+les\s+prix|unit price|balance prix|moins cher entre|lequel est moins cher|\d+\s*(?:g|kg|ml|cl|l)\b[^.!?]{0,24}\d+(?:[.,]\d+)?\s*(?:€|eur|euros?)[^.!?]{0,24}\d+\s*(?:g|kg|ml|cl|l))\b/],
+  ["kilo", /\b(?:(?:prix|pri)\s+(?:au|o)\s+(?:kilo|litre)|au kilo|au litre|compare(?:r)?\s+les\s+prix|unit price|balance prix|moins cher entre|lequel est moins cher|\d+\s*(?:g|kg|ml|cl|l|oz|lbs?)\b[^.!?]{0,24}(?:[$€£]\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s*(?:[$€£]|eur|euros?|usd|dollars?|gbp|pounds?))[^.!?]{0,24}\d+\s*(?:g|kg|ml|cl|l|oz|lbs?))\b/],
   ["courses", /(?<!(?:\d|[$€£]|eur|euros?|usd|dollars?|gbp)\s*)\b(?:liste de courses|liste d'achats|mes courses|faire les courses|courses(?!\s*[:\-]?\s*(?:[$€£]\s*\d|\d+\s*(?:[$€£]|eur|euros?)))|shopping list|grocer(?:y|ies)(?!\s*[:\-]?\s*(?:[$€£]\s*\d|\d+\s*(?:[$€£]|eur|euros?)))|supermarche|il me manque\b[^.!?]{0,30}(?:tomates?|lait|pain|oeufs?|beurre|avocats?|pates?)|n'oublie pas d'acheter)\b/],
   ["menu", /\b(?:menu(?:s)?\s+(?:(?:de\s+la|pour\s+(?:la|cette))\s+semaine|semaine|hebdo\w*|(?:des?|pour\s+les?)\s+(?:repas|diners?|dejeuners?)|du\s+(?:jour|soir|midi|week[- ]?end)|cuisine|repas|diner|dejeuner|familial\w*|vegetarien\w*|equilibre\w*|for\s+(?:the|this)\s+week)|(?:fais|fait|faire|cree(?:r)?|trace(?:r)?|dessine(?:r)?|prepare(?:r)?|genere(?:r)?|compose(?:r)?|planifie(?:r)?|propose(?:r)?|mets|mettre|sors|sortir)(?:[- ]?(?:moi|nous))?\s+(?:un|mon|notre|des|mes)\s+menus?|weekly\s+menu|meal\s+plan(?:ner|ning)?|(?:dinner|lunch|food)\s+menu|repas\s+(?:de\s+la\s+semaine|du\s+soir|de\s+midi)|planning\s+(?:des\s+)?repas|qu'est[- ]?ce\s+qu'on\s+mange|idees?\s+de\s+(?:diners?|repas|menus?))\b/],
   ["recette", /\b(?:recet(?:te|e)s?|recipes?|proportions? cuisine|adapter\s+pour\s+\d+\s+pers(?:onnes?)?|(?:faire des )?crepes?\b[^.!?]{0,20}\bpour\s+\d|cuisiner\b[^.!?]{0,24}pour\s+\d)\b/],
   ["corvees", /\b(?:corvee?s?|roue des corvees|chore wheel|chores|taches menageres|qui fait la vaisselle|qui sort les poubelles|qui passe l'aspirateur|tour de role menage|repartir le menage|(?:colloc|coloc)\b.*\bmenage|menage\b.*\b(?:colloc|coloc))\b/],
   ["prets", /\b(?:loan\s+tags?|prets?\s+(?:et|&|\/)\s+emprunts?|emprunts?\s+(?:et|&|\/)\s+prets?|prets?\s+(?:d'objets?|entre\s+amis|aux\s+amis)|(?:suivi|suivre|liste|gerer|gestion|etiquettes?|tracker)\s+(?:de\s+(?:mes\s+|nos\s+|les\s+)?|des\s+|d'|mes\s+|les\s+|nos\s+|un\s+)?(?:prets?|emprunts?)|(?:mes|nos)\s+(?:prets|emprunts)|objets?\s+pretes?|affaires?\s+pretees?|trucs?\s+pretes?|j'ai\s+prete|on\s+m'a\s+prete|prete(?:r|e|s)?\s+(?:un|une|mon|ma|mes|le|la|les|des)\b|m'a\s+emprunte|emprunte(?:r|e|s)?\s+(?:un|une|mon|ma|mes|le|la|les|des)\b|who\s+borrowed\b|(?:i\s+)?lent\s+(?:my|a|the)\b|borrowed\s+(?:my|a|the)\b|(?:lent|borrowed)\s+items?|laisse\b[^.!?]{0,24}\bchez\s+\w+|doit\s+me\s+rendre)\b/],
   ["pilulier", /\b(?:pill?ulier|pill ?box|medocs?|medicaments?|comprimes?|prises? de medicaments?|cachets?|gelules?|pilules?|traitement matin)\b/],
-  ["eau", /\b(?:hydratation|combien d'eau|boire de l'eau|verre d'eau|water glass|drink water|litres? d'eau|bouteilles? d'eau|presque rien bu|pas assez bu|pense a boire|combien j'ai bu)\b/],
+  ["eau", /\b(?:hydrat(?:ation|ion)|combien d'eau|boire de l'eau|verre d'eau|water\s+(?:glass|intake|tracker|goal|log)|drink water|litres? d'eau|bouteilles? d'eau|\d+(?:[.,]\d+)?\s*(?:l|liters?|litres?|ml)\s+(?:of\s+)?water|presque rien bu|pas assez bu|pense a boire|combien j'ai bu)\b/],
   ["habitudes", /\b(?:habitudes?|habit(?:s|\s+(?:grid|tracker|dashboard|log|board))|suivi d'habitudes|streaks?|casser ma serie|tous les jours\b[^.!?]{0,24}(?:serie|rythme|courir|lire|sport))\b/],
   ["arrosage", /\b(?:arros(?:age|aj|er)|plant\s+watering|water(?:ing)?\s+(?:my\s+|the\s+)?plants?|houseplants?|potted\s+plants?|indoor\s+plants?|my\s+plants|plant\s+(?:care|schedule)|monstera|basilic|cactus|pothos|ficus|orchidee|feuilles?\s+qui\s+tombent|terre\s+seche|(?:mes|les|nos|des|ces)\s+plantes\b|(?:ma|une|la|cette)\s+plante\b|plantes?\s+(?:d'interieur|vertes?|en\s+pot|du\s+salon|du\s+balcon))\b/],
   ["frigo", /\b(?:frigo|frigidaire|fridge|quoi cuisiner.*frigo|reste dans le frigo|anti[- ]?gaspi|peremption|periment?|bientot perime|date limite|bac a legumes)\b/],
@@ -97,11 +104,6 @@ function findOpenOutilsInCode(code?: string): OutilId[] {
   return ALL_OUTIL_IDS.filter((id) => code.includes(`${OUTIL_META[id].component}(`));
 }
 
-const strLit = (n?: ASTNode): string | undefined => (n?.k === "Str" ? n.v : undefined);
-const numLit = (n?: ASTNode): number | undefined => (n?.k === "Num" ? n.v : undefined);
-const arrStrLit = (n?: ASTNode): string[] | undefined => (n?.k === "Arr" ? n.els.flatMap((e) => (e.k === "Str" ? [e.v] : [])) : undefined);
-const arrNumLit = (n?: ASTNode): number[] | undefined => (n?.k === "Arr" ? n.els.flatMap((e) => (e.k === "Num" ? [e.v] : [])) : undefined);
-
 /** Updates an already-open Outil in place via `mergeStatements` without duplicating the component. */
 export function patchOpenOutilProgram(currentCode: string, toolId: OutilId, prompt: string, lang: OutilLang = "fr"): string {
   const meta = OUTIL_META[toolId];
@@ -130,31 +132,6 @@ export function patchOpenOutilProgram(currentCode: string, toolId: OutilId, prom
   return mergeStatements(base, `${patchCode}\nroot = Surface([${stmtId}])`, "root");
 }
 
-function mergeExtractedArgs(toolId: OutilId, prev: readonly ASTNode[], next: OutilCustomArgs, prompt: string): OutilCustomArgs {
-  const addMode = /\b(?:ajoute|rajoute|add)\b/i.test(prompt);
-  if (toolId === "minuteur") return { title: next.title ?? strLit(prev[0]), minutes: next.minutes ?? numLit(prev[1]) };
-  if (toolId === "routine") return { departure: next.departure ?? strLit(prev[0]), steps: next.steps ?? arrStrLit(prev[1]) };
-  if (toolId === "partir") return { event: next.event ?? strLit(prev[0]), at: next.at ?? strLit(prev[1]), mode: next.mode ?? strLit(prev[2]), margin: next.margin ?? numLit(prev[3]) };
-  if (toolId === "sommeil") return { wake: next.wake ?? strLit(prev[0]), mode: next.mode ?? strLit(prev[1]) };
-  if (toolId === "rebours") {
-    const old = arrStrLit(prev[0]) ?? [];
-    return { events: next.events ? Array.from(new Set([...old, ...next.events])) : old };
-  }
-  if (toolId === "addition") return { place: strLit(prev[0]), people: arrStrLit(prev[1]), items: next.items ?? arrStrLit(prev[2]), tip: next.tip ?? numLit(prev[3]) };
-  if (toolId === "tirelire") {
-    const prevSaved = numLit(prev[2]) ?? 0;
-    const extra = addMode ? /(\d{1,4})\s*(?:€|eur|euros?)?/i.exec(prompt)?.[1] : undefined;
-    return { goal: next.goal ?? strLit(prev[0]), target: addMode ? numLit(prev[1]) : (next.target ?? numLit(prev[1])), saved: extra ? prevSaved + Number(extra) : prevSaved, weekly: next.weekly ?? numLit(prev[3]) };
-  }
-  if (toolId === "courses") {
-    const old = arrStrLit(prev[1]) ?? [];
-    return { title: next.title ?? strLit(prev[0]), items: next.items ? (addMode ? Array.from(new Set([...old, ...next.items])) : next.items) : old };
-  }
-  if (toolId === "recette") return { title: next.title ?? strLit(prev[0]), servings: next.servings ?? numLit(prev[1]), ingredients: next.ingredients ?? arrStrLit(prev[2]), steps: next.steps ?? arrStrLit(prev[3]) };
-  if (toolId === "eau") return { goalMl: next.goalMl ?? numLit(prev[0]), drinks: next.drinks ? [...(arrNumLit(prev[1]) ?? []), ...next.drinks] : (arrNumLit(prev[1]) ?? []) };
-  return next;
-}
-
 /**
  * Offline-fallback deterministic router for the 20 Outils (`mode: "offline"`, default).
  * In `"live"` mode, bypasses all regex routing (returns `{ kind: "none" }`) except hard local `fileError`.
@@ -171,6 +148,11 @@ export function routeOutilPrompt(prompt: string, opts: RouteOutilOptions = {}): 
     return { kind: "tool", toolIds: [], code: buildFallbackProgram(title, note, lang), title, mode: "create", reply: note };
   }
   if (opts.mode === "live" || clean.length < 2) return { kind: "none" };
+  if (isZeroPeopleContradiction(prompt)) {
+    const question = fr ? "Combien de personnes partagent cette addition ?" : "How many people are splitting this bill?";
+    const choices = fr ? ["2 personnes", "3 personnes", "4 personnes", "5 personnes"] : ["Split 2 ways", "Split 3 ways", "Split 4 ways", "Split 5 ways"];
+    return { kind: "clarify", code: buildClarifyProgram(question, choices, lang), title: question, question, choices, reply: question };
+  }
   const connected = new Set((opts.connectedPlugins ?? []).map((p) => p.toLowerCase()));
   for (const [id, label, rx] of PLUGIN_RULES) {
     if (rx.test(clean) && !connected.has(id) && !connected.has(label.toLowerCase())) {

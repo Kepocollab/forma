@@ -21,9 +21,10 @@ export function resolveDesktopIconClick(
   dragged: boolean,
   now: number,
   state: IconClickState,
+  coarse = false,
 ): { readonly run: boolean; readonly select: boolean } {
   if (dragged) { state.lastTap = null; return { run: false, select: false }; }
-  if (item.singleClick) {
+  if (item.singleClick || coarse) {
     if (now - state.lastRunAt < 450) return { run: false, select: false };
     state.lastTap = null;
     state.lastRunAt = now;
@@ -56,6 +57,23 @@ function isReducedMotion(): boolean {
     && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+function isCoarsePointer(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function"
+    && window.matchMedia("(pointer: coarse)").matches;
+}
+
+function clampIconOffset(
+  originLeft: number, originTop: number, width: number, height: number, rawX: number, rawY: number,
+): { x: number; y: number } {
+  if (typeof window === "undefined") return { x: rawX, y: rawY };
+  const bottomInset = typeof document !== "undefined" && document.documentElement.dataset.shell === "native" ? 0 : 48;
+  const minLeft = 8, maxLeft = Math.max(minLeft, window.innerWidth - width - 8);
+  const minTop = 8, maxTop = Math.max(minTop, window.innerHeight - bottomInset - height - 8);
+  const clampedLeft = Math.max(minLeft, Math.min(maxLeft, originLeft + rawX));
+  const clampedTop = Math.max(minTop, Math.min(maxTop, originTop + rawY));
+  return { x: clampedLeft - originLeft, y: clampedTop - originTop };
+}
+
 function hitTest(selector: string, x: number, y: number): boolean {
   const rect = document.querySelector(selector)?.getBoundingClientRect();
   return Boolean(rect && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom);
@@ -71,6 +89,7 @@ function step(e: ReactKeyboardEvent<HTMLButtonElement>, delta: number) {
 
 export function DesktopIcons({ items, selected, label, onSelect, onDropFileToTrash, onDropFileToAvatar }: DesktopIconsProps) {
   const pointer = useRef(false);
+  const lastTouchRef = useRef(false);
   const draggedRef = useRef(false);
   const clickStateRef = useRef<IconClickState>({ lastTap: null, lastRunAt: 0 });
   const listRef = useRef<HTMLDivElement>(null);
@@ -138,12 +157,16 @@ export function DesktopIcons({ items, selected, label, onSelect, onDropFileToTra
     if (e.button !== 0) return;
     dragCleanupRef.current?.();
     pointer.current = true;
+    lastTouchRef.current = e.pointerType === "touch";
     draggedRef.current = false;
     const id = item.id;
     const btn = e.currentTarget;
     const startX = e.clientX, startY = e.clientY;
     const saved = offsets[id];
     const base = saved ?? { x: 0, y: 0 };
+    const initRect = btn.getBoundingClientRect();
+    const originLeft = initRect.left - base.x, originTop = initRect.top - base.y;
+    const iconW = initRect.width || 76, iconH = initRect.height || 82;
     const baseTransform = saved ? `translate3d(${base.x.toFixed(1)}px, ${base.y.toFixed(1)}px, 0)` : "";
     let moved = false;
     let curX = base.x, curY = base.y;
@@ -171,7 +194,8 @@ export function DesktopIcons({ items, selected, label, onSelect, onDropFileToTra
         btn.style.zIndex = "12";
         btn.setAttribute("data-dragging", "true");
       }
-      curX = base.x + dx; curY = base.y + dy;
+      const clamped = clampIconOffset(originLeft, originTop, iconW, iconH, base.x + dx, base.y + dy);
+      curX = clamped.x; curY = clamped.y;
       if (!raf) raf = window.requestAnimationFrame(applyTransform);
     };
     const finish = (ev: PointerEvent | null) => {
@@ -231,7 +255,9 @@ export function DesktopIcons({ items, selected, label, onSelect, onDropFileToTra
             onPointerCancel={() => { pointer.current = false; }}
             onClick={(e) => {
               pointer.current = false;
-              const decision = resolveDesktopIconClick(item, draggedRef.current, Date.now(), clickStateRef.current);
+              const coarse = lastTouchRef.current || isCoarsePointer();
+              lastTouchRef.current = false;
+              const decision = resolveDesktopIconClick(item, draggedRef.current, Date.now(), clickStateRef.current, coarse);
               draggedRef.current = false;
               if (decision.select) onSelect(item.id, e.ctrlKey || e.metaKey);
               if (decision.run) item.run(e.currentTarget.getBoundingClientRect());

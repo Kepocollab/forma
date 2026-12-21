@@ -81,6 +81,7 @@ async function streamBrowserProgram(
   options: LiveStreamOptions,
   attachments?: readonly LiveAttachmentPart[],
   mode?: "surface" | "patch",
+  patchMeta?: Pick<LivePatchOptions, "patchId" | "label" | "instruction" | "liveState">,
 ): Promise<StreamedProgram> {
   const startedAt = now();
   let announced: string | null = null;
@@ -91,6 +92,7 @@ async function streamBrowserProgram(
   };
   const result = await streamBrowserCompletion({
     config, prompt: options.prompt, currentCode: options.currentCode, signal: options.signal, approved: options.reviewedSelection, mode,
+    ...(patchMeta ?? {}),
     ...(attachments && attachments.length > 0 ? { attachments } : {}),
     ...(options.systemAddendum ? { systemAddendum: options.systemAddendum } : {}),
     onCode: (code, ttfcMs) => { announce(code); options.onChunk(code, countLines(code), "live-gateway", ttfcMs); },
@@ -276,7 +278,7 @@ async function streamLivePatchOnce(options: LivePatchOptions, patchPrompt: strin
       return tryProxyStream(toAdapter(nextAddendum), browserKey, patchBodyExtra(options, nextAttachments, nextAddendum));
     });
     if (proxied !== null) return proxied.code;
-    return (await streamBrowserProgram(browserKey, toAdapter(options.systemAddendum), options.attachments, "patch")).code;
+    return (await streamBrowserProgram(browserKey, toAdapter(options.systemAddendum), options.attachments, "patch", { patchId: options.patchId, label: options.label, instruction: options.instruction, liveState: options.liveState })).code;
   }
   return withProxyVisionFallback(options.attachments, async (nextAttachments, visionNote) => {
     const nextAddendum = appendVisionNote(options.systemAddendum, visionNote, MAX_PATCH_ADDENDUM_CHARS);

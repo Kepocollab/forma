@@ -110,13 +110,6 @@ export function hydratePillState(
 }
 
 /* ── 17 · Hydratation ── */
-const DEFAULT_DRINKS: readonly DrinkEntry[] = [
-  { t: 490, ml: 250 },
-  { t: 630, ml: 250 },
-  { t: 765, ml: 500 },
-  { t: 920, ml: 250 },
-];
-
 export function hydrateWaterState(
   rawState: unknown,
   initialDrinks: readonly number[],
@@ -138,7 +131,7 @@ export function hydrateWaterState(
         .map((ml, i) => ({ t: clamp(490 + i * 140, 480, 1310), ml: clamp(Math.round(ml), 25, 3000) })),
     };
   }
-  return { drinks: DEFAULT_DRINKS };
+  return { drinks: [] };
 }
 
 /* ── 18 · Habitudes ── */

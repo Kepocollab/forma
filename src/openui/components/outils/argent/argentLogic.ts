@@ -1,6 +1,8 @@
 /* Pure domain math & geometry for the 5 Argent tools (Prussian ink). */
-import { clamp, dayIdx, fmtDate, formatMoney, today, type CurrencyCode } from "../cadre/outilKit";
+import { clamp, dayIdx, fmtDate, today } from "../cadre/outilKit";
 export * from "./argentParsers";
+export * from "./unitScaleLogic";
+export * from "./billSettlement";
 
 export type Lang = "fr" | "en";
 export type EnvelopePeriod = "week" | "month";
@@ -31,6 +33,7 @@ export interface BillSplitState {
   readonly items: readonly BillItemData[];
   readonly tip: number;
   readonly payer: number;
+  readonly paid?: readonly number[];
 }
 
 export interface BillSplitResult {
@@ -55,30 +58,6 @@ export interface SavingsState {
   readonly saved: number;
   readonly weekly: number;
 }
-
-export const UNITS = ["g", "kg", "ml", "cl", "L", "pièce"] as const;
-export type UnitKind = (typeof UNITS)[number];
-
-export interface ScaleItemData {
-  readonly name: string;
-  readonly price: number;
-  readonly qty: number;
-  readonly unit: UnitKind;
-}
-
-export interface UnitPriceScaleState {
-  readonly a: ScaleItemData;
-  readonly b: ScaleItemData;
-}
-
-const UNIT_FACTORS: Record<UnitKind, readonly [string, number]> = {
-  g: ["kg", 1000],
-  kg: ["kg", 1],
-  ml: ["L", 1000],
-  cl: ["L", 100],
-  L: ["L", 1],
-  pièce: ["pièce", 1],
-};
 
 /** Remaining days in the ISO week (Monday=0 -> 7, Tuesday=1 -> 6, Sunday=6 -> 1). */
 export function daysLeft(idx: number = dayIdx()): number {
@@ -163,21 +142,19 @@ export function savingsEta(saved: number, target: number, weekly: number): numbe
   return Math.max(0, Math.ceil((target - saved) / pace));
 }
 
+/** Dynamic weekly slider ceiling (`max(100, ceil(target/4), ceil(weekly*2))` bounded to `max(100, target)`). */
+export function computeSavingsMaxWeekly(target: number, weekly: number): number {
+  const safeTarget = Math.max(10, Number.isFinite(target) ? target : 600);
+  const safeWeekly = Math.max(5, Number.isFinite(weekly) ? weekly : 25);
+  const upperBound = Math.max(100, Math.ceil(safeTarget / 5) * 5);
+  const desired = Math.max(100, Math.ceil(safeTarget / 4), Math.ceil(safeWeekly * 2));
+  return Math.min(upperBound, Math.ceil(desired / 5) * 5);
+}
+
 /** Vertical translateY inside the 150x200 SVG jar for fill level. */
 export function jarFillY(saved: number, target: number): number {
   const ratio = target > 0 ? clamp(saved / target, 0, 1) : 1;
   return 190 - ratio * 152;
-}
-
-/** Normalizes unit (`g`, `kg`, `ml`, `cl`, `L`, `pièce`) to `[baseUnit, divisor]`. */
-export function unitInfo(u: UnitKind): readonly [string, number] {
-  return UNIT_FACTORS[u] ?? UNIT_FACTORS["pièce"];
-}
-
-/** Computes normalized price per base unit (`€/kg`, `€/L`, `€/pièce`). */
-export function perUnit(price: number, q: number, u: UnitKind): { readonly v: number; readonly base: string } {
-  const [base, div] = unitInfo(u);
-  return { v: price / (q / div), base };
 }
 
 /** Angle (deg) for day `1..31` around the 31-tick subscription ring. */
@@ -187,108 +164,4 @@ export const dialAngle = (day: number): number => ((day - 1) * 360) / 31;
 export function dialPolar(deg: number, radius: number): readonly [number, number] {
   const rad = (deg * Math.PI) / 180;
   return [95 + Math.sin(rad) * radius, 95 - Math.cos(rad) * radius];
-}
-
-export interface ScaleVerdict {
-  readonly theta: number;
-  readonly winner: "a" | "b" | null;
-  readonly diffPct: number;
-  readonly text: string;
-}
-
-/** Computes beam tilt angle (`±12°`), winner, and localized verdict text. */
-export function computeScaleVerdict(
-  a: ScaleItemData,
-  b: ScaleItemData,
-  lang: Lang = "fr",
-): {
-  readonly pa: { readonly v: number; readonly base: string } | null;
-  readonly pb: { readonly v: number; readonly base: string } | null;
-  readonly verdict: ScaleVerdict;
-} {
-  const pa = a.price > 0 && a.qty > 0 ? perUnit(a.price, a.qty, a.unit) : null;
-  const pb = b.price > 0 && b.qty > 0 ? perUnit(b.price, b.qty, b.unit) : null;
-  const fr = lang === "fr";
-  if (!pa || !pb) {
-    return { pa, pb, verdict: { theta: 0, winner: null, diffPct: 0, text: fr ? "Complète les deux étiquettes." : "Fill in both tags." } };
-  }
-  if (pa.base !== pb.base) {
-    return {
-      pa,
-      pb,
-      verdict: {
-        theta: 0,
-        winner: null,
-        diffPct: 0,
-        text: fr
-          ? "Unités différentes : compare des g avec des kg, ou des ml/cl avec des L."
-          : "Incompatible units: compare g with kg, or ml with L.",
-      },
-    };
-  }
-  if (Math.abs(pa.v - pb.v) < 0.005) {
-    const byUnit = fr
-      ? `Même prix ${pa.base === "L" ? "au litre" : pa.base === "kg" ? "au kilo" : "au détail"}.`
-      : `Same price per ${pa.base === "L" ? "liter" : pa.base === "kg" ? "kg" : "unit"}.`;
-    return { pa, pb, verdict: { theta: 0, winner: null, diffPct: 0, text: byUnit } };
-  }
-  const aWin = pa.v < pb.v;
-  const diff = (Math.abs(pa.v - pb.v) / Math.max(pa.v, pb.v)) * 100;
-  const theta = (aWin ? -1 : 1) * clamp(diff * 0.6, 2.5, 12);
-  const diffPct = Math.round(diff);
-  const unitPhrase = fr
-    ? pa.base === "L" ? "au litre" : pa.base === "kg" ? "au kilo" : "à la pièce"
-    : pa.base === "L" ? "per liter" : pa.base === "kg" ? "per kg" : "each";
-  const text = fr
-    ? `${aWin ? "A" : "B"} est ${diffPct} % moins cher ${unitPhrase}.`
-    : `${aWin ? "A" : "B"} is ${diffPct}% cheaper ${unitPhrase}.`;
-  return { pa, pb, verdict: { theta, winner: aWin ? "a" : "b", diffPct, text } };
-}
-
-/** Formats concise unit-price label (`"4,98 €/kg"` FR / `"$4.98/kg"` EN). */
-export function formatPerUnit(val: { readonly v: number; readonly base: string } | null, currency: CurrencyCode = "EUR", lang: Lang = "fr"): string {
-  if (!val) return "—";
-  const unit = val.base === "pièce" && lang === "en" ? "unit" : val.base;
-  return `${formatMoney(val.v, currency, lang)}/${unit}`;
-}
-
-export interface BillSummaryInput {
-  readonly place: string;
-  readonly people: readonly string[];
-  readonly items: readonly BillItemData[];
-  readonly tip: number;
-  readonly payer: number;
-  readonly share: readonly number[];
-  readonly total: number;
-  readonly lang: Lang;
-  readonly currency?: CurrencyCode;
-}
-
-const SELF_EN_RE = /^(?:you|me)$/i;
-const SELF_FR_RE = /^(?:toi|moi|vous)$/i;
-
-/** Formats one settlement clause using "you"/"te" only when payer is the user. */
-export function formatOweClause(debtor: string, payerName: string, amount: string, lang: Lang): string {
-  const self = (lang === "fr" ? SELF_FR_RE : SELF_EN_RE).test(payerName.trim());
-  if (lang === "fr") return self ? `${debtor} te doit ${amount}` : `${debtor} doit ${amount} à ${payerName}`;
-  return self ? `${debtor} owes you ${amount}` : `${debtor} owes ${payerName} ${amount}`;
-}
-
-/** Formats a clean plain-text receipt summary for clipboard export. */
-export function formatBillSummary({ place, people, items, tip, payer, share, total, lang, currency }: BillSummaryInput): string {
-  const fr = lang === "fr";
-  const fmt = (n: number) => formatMoney(n, currency ?? (fr ? "EUR" : "USD"), lang);
-  const tipSuffix = tip > 0 ? ` (${fr ? "pourboire" : "tip"} ${tip}%)` : "";
-  const lines: string[] = [`${place} — ${fmt(total)}${tipSuffix}`];
-  for (const it of items) {
-    const who = people.filter((_, i) => it.who[i]).join(", ");
-    lines.push(`- ${it.name}: ${fmt(it.price)}${who ? ` (${who})` : ""}`);
-  }
-  const payerIdx = clamp(Math.trunc(payer), 0, Math.max(0, people.length - 1));
-  const payerName = people[payerIdx] ?? people[0] ?? "";
-  lines.push("");
-  people.forEach((p, i) => lines.push(`${p}: ${fmt(share[i] ?? 0)}${i === payerIdx ? (fr ? " (a payé)" : " (paid)") : ""}`));
-  const owes = people.map((p, i) => (i === payerIdx ? null : formatOweClause(p, payerName, fmt(share[i] ?? 0), lang))).filter(Boolean).join(" · ");
-  if (owes) lines.push(owes);
-  return lines.join("\n");
 }

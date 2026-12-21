@@ -27,21 +27,25 @@ export interface LassoTraitFlightController {
 }
 
 const RIGHT_PERCH_CLEAR_PX = 108;
+const ACTOR_HALF_PX = 36;
 interface FlightState {
   actor: DrawActor | null; stageEl: HTMLElement | null; rootEl: HTMLElement | null;
-  faceEl: HTMLElement | null; eyesEl: HTMLElement | null; nibEl: SVGElement | null;
+  faceEl: HTMLElement | null; eyesEl: HTMLElement | null; nibEl: HTMLElement | SVGElement | null;
   locked: boolean; stage: FlightStage; raf: number; lastT: number; timers: number[];
-  absorbing: boolean; pendingAfterAbsorb: (() => void) | null;
+  absorbing: boolean;
+  pendingStreamPhase: LassoTraitStreamPhase | null;
+  pendingPerch: { readonly rect: LassoRect; readonly avoidRect?: LassoRect | null } | null;
   x: number; y: number; tx: number; ty: number; tilt: number; ttilt: number; gx: number; gy: number;
-  radius: number; zoom: number; size: number; homeX: number; homeY: number;
+  radius: number; zoom: number; size: number; halfW: number; halfH: number; homeX: number; homeY: number;
   vpW: number; vpH: number; taskbarH: number; lastPtrX: number | null;
 }
 
 const makeInitialState = (): FlightState => ({
   actor: null, stageEl: null, rootEl: null, faceEl: null, eyesEl: null, nibEl: null,
-  locked: false, stage: "idle", raf: 0, lastT: 0, timers: [], absorbing: false, pendingAfterAbsorb: null,
+  locked: false, stage: "idle", raf: 0, lastT: 0, timers: [],
+  absorbing: false, pendingStreamPhase: null, pendingPerch: null,
   x: -200, y: -200, tx: -200, ty: -200, tilt: 0, ttilt: 0, gx: 0, gy: 0,
-  radius: 28, zoom: 1, size: 56, homeX: 120, homeY: 80, vpW: 1440, vpH: 900, taskbarH: 0, lastPtrX: null,
+  radius: 28, zoom: 1, size: 56, halfW: ACTOR_HALF_PX, halfH: ACTOR_HALF_PX, homeX: 120, homeY: 80, vpW: 1440, vpH: 900, taskbarH: 0, lastPtrX: null,
 });
 
 const readVp = (st: FlightState): void => {
@@ -66,7 +70,7 @@ function resolveParts(st: FlightState): HTMLElement | null {
   st.rootEl = st.stageEl?.querySelector<HTMLElement>(".trait-root-layer") ?? null;
   st.faceEl = st.stageEl?.querySelector<HTMLElement>(".trait-face-layer") ?? null;
   st.eyesEl = st.stageEl?.querySelector<HTMLElement>(".trait-eyes-layer") ?? null;
-  st.nibEl = st.stageEl?.querySelector<SVGElement>(".trait-nib") ?? null;
+  st.nibEl = st.stageEl?.querySelector<HTMLElement | SVGElement>(".trait-nib") ?? null;
   return st.stageEl;
 }
 
@@ -78,9 +82,9 @@ const clampTarget = (st: FlightState, rx: number, ry: number, minRight = 0): { x
 function writeTransform(st: FlightState): void {
   const wrap = st.actor?.wrap;
   if (!wrap) return;
-  wrap.style.transform = `translate3d(${(st.x - 36).toFixed(1)}px, ${(st.y - 36).toFixed(1)}px, 0) rotate(${st.tilt.toFixed(1)}deg)`;
+  wrap.style.transform = `translate3d(${(st.x - st.halfW).toFixed(1)}px, ${(st.y - st.halfH).toFixed(1)}px, 0)`;
   if (!resolveParts(st)) return;
-  if (st.rootEl?.style.transform) st.rootEl.style.transform = "";
+  if (st.rootEl) st.rootEl.style.transform = Math.abs(st.tilt) > 0.05 ? `rotate(${st.tilt.toFixed(1)}deg)` : "";
   const u = (st.radius * 2 * 2.79) / 240;
   const gx = clamp(st.gx, -0.85, 0.85), gy = clamp(st.gy, -0.85, 0.85);
   if (st.faceEl) st.faceEl.style.transform = `translate3d(${(gx * 2.6 * u).toFixed(2)}px, ${(gy * 2 * u).toFixed(2)}px, 0)`;
@@ -133,6 +137,7 @@ function acquireActor(st: FlightState, fallbackPt?: Pick<LassoPoint, "x" | "y">)
       st.homeX = d.x; st.homeY = d.y;
     }
     hydrateActorOutfit(actor.wrap); setDrawingActorLock("lasso", true); st.locked = true;
+    st.halfW = ACTOR_HALF_PX; st.halfH = ACTOR_HALF_PX;
     const start = clampTarget(st, st.homeX, st.homeY);
     st.x = st.tx = start.x; st.y = st.ty = start.y; st.tilt = st.ttilt = 0;
     actor.place(start.x, start.y, { instant: true, rot: 0, radius: st.radius, face: spot?.face });
@@ -161,14 +166,14 @@ export function useLassoTraitFlight(active: boolean): LassoTraitFlightController
     const get = () => stateRef.current!;
     const release = (instant?: boolean): void => {
       const st = get(); stopRaf(st); clearTimers(st); clearStage(st);
-      st.stage = "idle"; st.absorbing = false; st.pendingAfterAbsorb = null;
+      st.stage = "idle"; st.absorbing = false; st.pendingStreamPhase = null; st.pendingPerch = null;
       st.lastPtrX = null; st.gx = 0; st.gy = 0; st.tilt = 0; st.ttilt = 0;
       if (st.nibEl) st.nibEl.style.transform = "";
       st.actor?.hide(instant ?? prefersReduced());
       if (st.locked) { st.locked = false; setDrawingActorLock("lasso", false); }
     };
     const startFollow = (pt?: Pick<LassoPoint, "x" | "y">): void => {
-      const st = get(); clearTimers(st); st.absorbing = false; st.pendingAfterAbsorb = null;
+      const st = get(); clearTimers(st); st.absorbing = false; st.pendingStreamPhase = null; st.pendingPerch = null;
       if (!acquireActor(st, pt)) return;
       clearStage(st); st.stage = "follow"; resolveParts(st)?.classList.add("s-work");
       setFace(st, "neutral", "flat", "focus"); st.gx = -0.55; st.gy = 0.5; st.lastPtrX = pt ? pt.x : null;
@@ -181,8 +186,18 @@ export function useLassoTraitFlight(active: boolean): LassoTraitFlightController
       st.lastPtrX = pt.x; st.gx = -0.55; st.gy = 0.5;
       driveTo(st, pt.x + 22, pt.y - 22, clamp(dx * 0.8, -18, 18));
     };
+    const flushAfterAbsorb = (): void => {
+      const st = get();
+      const perch = st.pendingPerch; st.pendingPerch = null;
+      const stream = st.pendingStreamPhase; st.pendingStreamPhase = null;
+      if (!st.locked) return;
+      if (perch) {
+        if (stream === "think" || stream === "work") { applyPerch(perch.rect, perch.avoidRect, false); applyStream(stream); }
+        else { applyPerch(perch.rect, perch.avoidRect, true); if (stream === "done" || stream === "error") applyStream(stream); }
+      } else if (stream) applyStream(stream);
+    };
     const playAbsorb = (rect: LassoRect, onDone?: () => void): void => {
-      const st = get(); clearTimers(st); st.pendingAfterAbsorb = null;
+      const st = get(); clearTimers(st); st.pendingStreamPhase = null; st.pendingPerch = null;
       const cx = rect.x + rect.w * 0.5, cy = rect.y + rect.h * 0.5;
       if (!acquireActor(st, { x: cx, y: cy })) { st.absorbing = false; onDone?.(); return; }
       clearStage(st); st.stage = "absorb"; st.gx = 0; st.gy = 0; setFace(st, "wide", "bigo", "none"); driveTo(st, cx, cy, 0);
@@ -193,17 +208,12 @@ export function useLassoTraitFlight(active: boolean): LassoTraitFlightController
         const s = resolveParts(st); setFace(st, "happy", "smile", "none");
         st.rootEl?.classList.add("is-gulp"); s?.classList.add("f-spark");
         schedule(st, () => st.rootEl?.classList.remove("is-gulp"), 390);
-        schedule(st, () => {
-          s?.classList.remove("f-spark");
-          st.absorbing = false;
-          const next = st.pendingAfterAbsorb; st.pendingAfterAbsorb = null;
-          if (st.locked && next) next();
-        }, 430);
+        schedule(st, () => { s?.classList.remove("f-spark"); st.absorbing = false; flushAfterAbsorb(); }, 430);
         onDone?.();
       }, 160);
     };
     const playEmptyScribble = (): void => {
-      const st = get(); clearTimers(st); st.absorbing = false; st.pendingAfterAbsorb = null;
+      const st = get(); clearTimers(st); st.absorbing = false; st.pendingStreamPhase = null; st.pendingPerch = null;
       if (!acquireActor(st)) return;
       clearStage(st); st.stage = "empty"; st.gx = 0; st.gy = 0; setFace(st, "neutral", "hmm", "worried");
       if (prefersReduced()) { setFace(st, "neutral", "smile", "none"); driveTo(st, st.homeX, st.homeY, 0, RIGHT_PERCH_CLEAR_PX); release(true); return; }
@@ -237,11 +247,15 @@ export function useLassoTraitFlight(active: boolean): LassoTraitFlightController
     };
     const setStreamingPhase = (phase: LassoTraitStreamPhase): void => {
       const st = get();
-      if (phase === "idle") { st.absorbing = false; st.pendingAfterAbsorb = null; release(); return; }
-      if (st.absorbing) { st.pendingAfterAbsorb = () => applyStream(phase); return; }
+      if (phase === "idle") { st.absorbing = false; st.pendingStreamPhase = null; st.pendingPerch = null; release(); return; }
+      if (phase === "error" && st.absorbing) {
+        clearTimers(st); st.absorbing = false; st.pendingStreamPhase = null; st.pendingPerch = null;
+        applyStream("error"); return;
+      }
+      if (st.absorbing) { st.pendingStreamPhase = phase; return; }
       applyStream(phase);
     };
-    const applyPerch = (rect: LassoRect, avoidRect?: LassoRect | null): void => {
+    const applyPerch = (rect: LassoRect, avoidRect?: LassoRect | null, withWink = true): void => {
       const st = get(); clearTimers(st);
       if (!acquireActor(st, { x: rect.x + rect.w, y: rect.y })) return;
       clearStage(st); st.stage = "perch"; st.gx = 0; st.gy = 0;
@@ -251,12 +265,13 @@ export function useLassoTraitFlight(active: boolean): LassoTraitFlightController
         const out = computeOutsideCardSpot({ left: avoidRect.x, top: avoidRect.y, right: avoidRect.x + avoidRect.w, bottom: avoidRect.y + avoidRect.h }, home, { width: st.vpW, height: st.vpH });
         target = clampTarget(st, out.x, out.y, RIGHT_PERCH_CLEAR_PX);
       }
-      setFace(st, "happy", "smile", "none"); driveTo(st, target.x, target.y, 0, RIGHT_PERCH_CLEAR_PX); triggerWink(st);
+      setFace(st, "happy", "smile", "none"); driveTo(st, target.x, target.y, 0, RIGHT_PERCH_CLEAR_PX);
+      if (withWink) triggerWink(st);
     };
     const perchNearRect = (rect: LassoRect, avoidRect?: LassoRect | null): void => {
       const st = get();
-      if (st.absorbing) { st.pendingAfterAbsorb = () => applyPerch(rect, avoidRect); return; }
-      applyPerch(rect, avoidRect);
+      if (st.absorbing) { st.pendingPerch = { rect, avoidRect }; return; }
+      applyPerch(rect, avoidRect, true);
     };
     return { startFollow, updatePointer, playAbsorb, playEmptyScribble, setStreamingPhase, perchNearRect, release };
   }, []);

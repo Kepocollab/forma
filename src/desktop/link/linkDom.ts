@@ -109,10 +109,12 @@ export function placeLinkHint(hint: HTMLSpanElement | null, layer: Point | null,
   const visMax = Math.min(base.w, vw - base.x);
   const clampedLx = visMin <= visMax ? Math.min(visMax, Math.max(visMin, lx)) : (visMin + visMax) / 2;
   const right = clampedLx < base.w - 220;
-  const rawX = base.x - layer.x + (right ? clampedLx + 46 : clampedLx - 46);
-  const rawY = base.y - layer.y + 52;
-  const hx = right ? Math.max(12, Math.min(vw - 168, rawX)) : Math.max(168, Math.min(vw - 12, rawX));
-  const hy = Math.max(12, Math.min(vh - 46, rawY));
+  const screenX = base.x + (right ? clampedLx + 46 : clampedLx - 46);
+  const screenY = base.y + 52;
+  const clampedX = right ? Math.max(12, Math.min(vw - 168, screenX)) : Math.max(168, Math.min(vw - 12, screenX));
+  const clampedY = Math.max(12, Math.min(vh - 46, screenY));
+  const hx = clampedX - layer.x;
+  const hy = clampedY - layer.y;
   hint.style.translate = `${hx.toFixed(1)}px ${hy.toFixed(1)}px`;
   hint.dataset.side = right ? "right" : "left";
   hint.style.zIndex = String(z + 1);

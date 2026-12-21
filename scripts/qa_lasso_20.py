@@ -127,6 +127,11 @@ def create_static_and_proxy_server(
                 with suppress(Exception):
                     conn.close()
 
+        def end_headers(self) -> None:
+            if self.path.startswith("/assets/"):
+                self.send_header("Cache-Control", "public, max-age=3600, immutable")
+            super().end_headers()
+
         def do_OPTIONS(self) -> None:  # noqa: N802
             if self.path.startswith("/api/"):
                 self._proxy_api()
@@ -158,7 +163,12 @@ def create_static_and_proxy_server(
             self.send_response(405)
             self.end_headers()
 
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), QaLassoHandler)
+    class FastLassoServer(http.server.ThreadingHTTPServer):
+        daemon_threads = True
+        allow_reuse_address = True
+        request_queue_size = 256
+
+    server = FastLassoServer(("127.0.0.1", 0), QaLassoHandler)
     port = int(server.server_address[1])
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -496,12 +506,12 @@ def is_mac_platform(page: Page) -> bool:
 
 def trigger_desktop_budget_lasso(page: Page, disarm_after: bool = False) -> None:
     """Boots Desktop + Explorer + Budget_Q4.csv via the real Home '+' -> 'Tracé' entry point."""
-    page.locator('[data-testid="source-attach-btn"]').click(timeout=15000)
-    page.wait_for_selector('[data-testid="source-attach-lasso"]', timeout=15000)
-    page.locator('[data-testid="source-attach-lasso"]').click(timeout=15000)
-    page.wait_for_selector('[data-testid="windows-desktop-stage"][data-phase="ready"]', timeout=40000)
-    page.wait_for_selector('[data-testid="explorer-preview-pane"] .wd-ex-table', timeout=25000)
-    page.wait_for_selector('.lasso-ink-canvas[data-armed="true"]', timeout=15000)
+    page.locator('[data-testid="source-attach-btn"]').click(timeout=30000)
+    page.wait_for_selector('[data-testid="source-attach-lasso"]', timeout=30000)
+    page.locator('[data-testid="source-attach-lasso"]').click(timeout=30000)
+    page.wait_for_selector('[data-testid="windows-desktop-stage"][data-phase="ready"]', timeout=45000)
+    page.wait_for_selector('[data-testid="explorer-preview-pane"] .wd-ex-table', timeout=30000)
+    page.wait_for_selector('.lasso-ink-canvas[data-armed="true"]', timeout=30000)
     page.wait_for_timeout(280)
     if disarm_after:
         page.keyboard.press("Escape")

@@ -96,7 +96,7 @@ export function dispatchOpenUiCode(open = true): void {
 export function buildCanonicalProofCode(lang: "fr" | "en"): string {
   const componentCount = Object.keys(formaLibrary.components).length;
   const groupCount = formaLibrary.componentGroups?.length ?? 0;
-  const libraryId = formaLibrary.id ?? "forma-slow-burn";
+  const libraryId = formaLibrary.id ?? "trait-openui";
   const root = formaLibrary.root ?? "Surface";
   const fr = lang === "fr";
   return [
@@ -123,7 +123,7 @@ export function inspectOpenUiProof(lang: "fr" | "en", activeCode?: string): Open
   const groupCount = formaLibrary.componentGroups?.length ?? 0;
   const actionNames = Object.keys(formaLibrary.actions ?? {});
   return {
-    libraryId: formaLibrary.id ?? "forma-slow-burn",
+    libraryId: formaLibrary.id ?? "trait-openui",
     root: formaLibrary.root ?? "Surface",
     componentCount,
     groupCount,

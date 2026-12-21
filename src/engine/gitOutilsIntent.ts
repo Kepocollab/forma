@@ -74,15 +74,15 @@ const plain = (s: string): string => s.replace(/[’‘ʼ`´]/g, "'").normalize(
 
 /** Explicit tool names open immediately; ambiguous asks let Live AI decide first and fall back here offline. */
 const EXPLICIT_PATTERNS: ReadonlyArray<readonly [GitOutilId, RegExp]> = [
-  ["git-commit", /\b(?:boite a commit|gitcommitbox|preparer (?:un |mon )?commit|stage(?:r)? mes fichiers|git add|git commit)\b/],
+  ["git-commit", /\b(?:boite a commit|gitcommitbox|preparer (?:un |mon )?commit|stage(?:r)? mes fichiers|stage(?:\s+and)?\s+commit|commit\s+(?:my\s+)?(?:local\s+)?(?:git\s+)?changes|stage\s+(?:my\s+)?(?:local\s+)?(?:git\s+)?(?:files?|changes?)|git add|git commit)\b/],
   ["git-temps", /\b(?:machine a temps git|gittimemachine|remonter l'historique git|git revert|git reset)\b/],
   ["git-branches", /\b(?:plan d'aiguillage|gitbranchswitch|gerer mes branches|creer une branche|fusionner ma branche|git branch|git merge)\b/],
   ["git-pont", /\b(?:pont local|gitsyncbridge|git push|git pull|synchroniser avec github)\b/],
   ["git-conflit", /\b(?:arbitre de conflit|gitconflictarbiter|conflit (?:git|de merge|de fusion)|merge conflict)\b/],
-  ["gh-pr", /\b(?:guichet de pr|githubprgate|pull requests?|mes prs?\b|pr #\d+|ma pr\b)\b/],
+  ["gh-pr", /\b(?:guichet de pr|githubprgate|pull requests?|open\s+prs?|mes prs?\b|pr #\d+|ma pr\b)\b/],
   ["gh-diff", /\b(?:loupe avant|githubdifflens|git diff|voir le diff|diff visuel)\b/],
   ["gh-issues", /\b(?:porte-fiches issues|githubissuesboard|issues? github|tickets? github|mes bugs github)\b/],
-  ["gh-ci", /\b(?:banc d'essai ci|githubcibench|github actions|checks? ci|tests? ci|ci (?:checks?|tests?|runs?|status))\b/],
+  ["gh-ci", /\b(?:banc d'essai ci|githubcibench|github actions|checks? ci|tests? ci|ci (?:checks?|tests?|runs?|status|failures?|errors?))\b/],
   ["gh-depot", /\b(?:fiche de (?:mon |ce |le )?depot|githubreposhelf|(?:mon|mes|ce) (?:depots?|repos?|projets?) github|(?:this|my|the) (?:github )?(?:repo|repository)|github (?:repo|repository)|publier une release|nouvelle release)\b/],
 ];
 
@@ -132,12 +132,14 @@ export function routeGitOutilPrompt(prompt: string, lang: OutilLang = "fr"): Git
   const fr = lang !== "en";
   const repo = extractRepoHint(clean);
 
-  const explicitHits: GitOutilId[] = [];
+  const explicitMatches: Array<{ id: GitOutilId; idx: number }> = [];
   for (const [id, rx] of EXPLICIT_PATTERNS) {
-    if (rx.test(clean)) explicitHits.push(id);
+    const m = rx.exec(clean);
+    if (m) explicitMatches.push({ id, idx: m.index });
   }
-  if (explicitHits.length > 0) {
-    const ids = explicitHits.slice(0, 3);
+  if (explicitMatches.length > 0) {
+    explicitMatches.sort((a, b) => a.idx - b.idx);
+    const ids = explicitMatches.map((h) => h.id).slice(0, 3);
     const title = ids.map((id) => (fr ? GIT_OUTIL_META[id].titleFr : GIT_OUTIL_META[id].titleEn)).join(" · ");
     return {
       toolIds: ids,

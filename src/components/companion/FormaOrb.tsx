@@ -5,7 +5,6 @@ import { homeBase, type HomeMood, type TraitCue } from "./trait/traitCues";
 import { IntroStage } from "./intro/IntroStage";
 import { galleryCalm } from "./galleryMount";
 import { PhenixEgg } from "./phenix/PhenixEgg";
-import { TraitMemeHost } from "./memes/TraitMemeHost";
 
 export type CompanionMood = HomeMood;
 
@@ -83,7 +82,6 @@ export const FormaOrb = memo(function FormaOrb({ mood, open, lang, onClick, intr
         label={label} expanded={open} className="fm-companion-trait" testId="forma-companion-orb" onActivate={onClick} />
       {intro && <IntroStage onDone={handleIntroDone} />}
       {!intro && <PhenixEgg anchor={anchor} lang={lang} />}
-      {!intro && <TraitMemeHost anchor={anchor} scope="home" />}
     </span>
   );
 });

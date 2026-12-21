@@ -191,6 +191,7 @@ html[data-forma-cover-handoff="true"] .fm-companion-anchor { opacity: 0 !importa
 /* ── Responsive & reduced-motion parity ────────────────────────────────── */
 @media (max-width: 639px) {
   .forma-lq { --lq-h: 54px; }
+  .forma-lq-bar-wrap { scale: 1; }
   .forma-lq-bar { padding: 4px; }
   .forma-lq-bar .fc-attach-btn, .forma-lq-send { width: 44px; height: 44px; min-height: 44px; }
   .forma-lq-bar textarea.forma-lq-input[data-testid] { min-height: 44px; padding: 10px 2px; font-size: 16px; line-height: 24px; }

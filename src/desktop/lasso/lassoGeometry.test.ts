@@ -19,6 +19,7 @@ import {
   shiftRectIntoSafeBounds,
 } from "./lassoGeometry";
 import { LASSO_MIN_INTERSECTION, type LassoPoint, type LassoRect } from "./lassoTypes";
+import { clampLassoSize, filterLassoHeaderBadge } from "./useLassoSurfaceResize";
 
 const pt = (x: number, y: number, t = 0): LassoPoint => ({ x, y, t, w: 3 });
 
@@ -179,6 +180,35 @@ describe("lassoGeometry: SVG oval, Double Lasso wire & 0-px occlusion placement"
     expect(
       shiftRectIntoSafeBounds({ x: 200, y: 200, w: 800, h: 700 }, { vw: 680, vh: 600 }, { top: 62, bottom: 106, left: 12, right: 12 }),
     ).toEqual({ x: 12, y: 62 });
+  });
+
+  it("avoids cramped <360px side placements when bottom/top offers full width, while preserving 0px occlusion fallback", () => {
+    // 1280x800: target leaves 300px on right and 290px on left (<360px), but 320px below at full 496px width.
+    const tMidWide: LassoRect = { x: 320, y: 90, w: 640, h: 280 };
+    const pBottom = computeLassoSurfacePlacement(tMidWide, { w: 496, h: 460 }, { vw: 1280, vh: 800 }, { top: 62, bottom: 66, left: 16, right: 16 });
+    expect(pBottom.side).toBe("bottom");
+    expect(pBottom.w).toBe(496);
+    expect(pBottom.occluded).toBe(false);
+    expect(rectIntersectionArea(pBottom, tMidWide)).toBe(0);
+
+    // 1280x800: tall target leaves <200px top/bottom, but 280px on right -> must keep 0px occlusion narrow side fallback.
+    const tTallMid: LassoRect = { x: 320, y: 120, w: 640, h: 520 };
+    const pSideFallback = computeLassoSurfacePlacement(tTallMid, { w: 496, h: 460 }, { vw: 1280, vh: 800 }, { top: 62, bottom: 66, left: 16, right: 16 });
+    expect(pSideFallback.side).toBe("right");
+    expect(pSideFallback.w).toBeGreaterThanOrEqual(220);
+    expect(pSideFallback.w).toBeLessThan(360);
+    expect(pSideFallback.occluded).toBe(false);
+    expect(rectIntersectionArea(pSideFallback, tTallMid)).toBe(0);
+
+    // Resize bounds & noisy header badge suppression.
+    expect(clampLassoSize({ w: 200, h: 120 }, { vw: 1280, vh: 800 }, 62, 66, 40)).toEqual({ w: 360, h: 260 });
+    expect(clampLassoSize({ w: 980, h: 900 }, { vw: 1280, vh: 800 }, 62, 66, 40)).toEqual({ w: 760, h: 632 });
+    expect(filterLassoHeaderBadge("Preview")).toBe("");
+    expect(filterLassoHeaderBadge("Aperçu")).toBe("");
+    expect(filterLassoHeaderBadge("Table")).toBe("");
+    expect(filterLassoHeaderBadge("1 block")).toBe("");
+    expect(filterLassoHeaderBadge("2 options")).toBe("");
+    expect(filterLassoHeaderBadge("3 postes")).toBe("3 postes");
   });
 });
 

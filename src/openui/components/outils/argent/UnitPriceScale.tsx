@@ -30,7 +30,7 @@ function panTranslate(deg: number, side: "a" | "b"): string {
 export const UnitPriceScale = defineComponent({
   name: "UnitPriceScale",
   description:
-    'Unit-price balance comparing item A and item B across g, kg, ml, cl, L, pièce ("Pâtes, petit paquet:2.49:500:g").',
+    'Unit-price balance comparing item A and item B across g, kg, oz, lb, ml, cl, L, pièce ("Coffee:8.40:12:oz", "Coffee XL:13.50:1:lb").',
   props: z.object({
     itemA: z.string().default("Pâtes, petit paquet:2.49:500:g"),
     itemB: z.string().default("Pâtes, grand paquet:4.29:1:kg"),

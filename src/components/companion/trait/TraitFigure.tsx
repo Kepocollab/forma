@@ -18,32 +18,42 @@ function PencilFilter({ id }: { id: string }): JSX.Element {
 
 /**
  * The hand-drawn pencil companion split into GPU-composited HTML transform layers
- * (body, root, face, eyes, props). Static seed=1 pencil filter is rasterized once
- * by the browser onto tiny cached textures so spin, squash, and drag stay 120 Hz.
+ * (body, root, ring, nib, face, eyes, props). Local seed=1 pencil filters live strictly
+ * on the two static-geometry SVGs (.trait-root-svg and .trait-ring-svg) — zero cross-SVG
+ * url(#id) references and zero CPU filter invalidation on animated layers.
  */
 export function TraitFigure(props: { uid?: string }): JSX.Element {
   const autoId = useId().replace(/:/g, "");
   const uid = props.uid ?? autoId;
-  const fShared = `trait-pencil-${uid}`;
-  const filterUrl = `url(#${fShared})`;
+  const fRoot = `trait-pencil-root-${uid}`;
+  const fRing = `trait-pencil-ring-${uid}`;
   return (
     <span className="trait-stage" data-eyes="neutral" data-mouth="none" data-brows="none">
       <svg className="trait-svg trait-ground-svg" viewBox="-70 -70 240 240" aria-hidden="true" focusable="false">
-        <PencilFilter id={fShared} />
-        <path className="trait-ground trait-ink" filter={filterUrl} pathLength={1} d="M10 120 H90" />
+        <path className="trait-ground trait-ink" pathLength={1} d="M10 120 H90" />
       </svg>
       <span className="trait-layer trait-root-layer">
         <svg className="trait-svg trait-root-svg" viewBox="-70 -70 240 240" aria-hidden="true" focusable="false">
-          <g className="trait-root" filter={filterUrl}>
+          <PencilFilter id={fRoot} />
+          <g className="trait-root" filter={`url(#${fRoot})`}>
             <circle className="trait-hit" cx="50" cy="50" r="62" />
             <circle className="trait-fill" cx="50" cy="50" r="43" />
-            <circle className="trait-ring" cx="50" cy="50" r="43" pathLength={100} transform="rotate(-90 50 50)" />
-            <g className="trait-nib"><circle className="trait-amber-fill" cx="50" cy="7" r="3.3" /></g>
           </g>
         </svg>
+        <span className="trait-layer trait-ring-layer">
+          <svg className="trait-svg trait-ring-svg" viewBox="-70 -70 240 240" aria-hidden="true" focusable="false">
+            <PencilFilter id={fRing} />
+            <circle className="trait-ring" cx="50" cy="50" r="43" pathLength={100} transform="rotate(-90 50 50)" filter={`url(#${fRing})`} />
+          </svg>
+        </span>
+        <span className="trait-layer trait-nib">
+          <svg className="trait-svg trait-nib-svg" viewBox="-70 -70 240 240" aria-hidden="true" focusable="false">
+            <circle className="trait-amber-fill" cx="50" cy="7" r="3.3" />
+          </svg>
+        </span>
         <span className="trait-layer trait-face-layer">
           <svg className="trait-svg trait-face-svg" viewBox="-70 -70 240 240" aria-hidden="true" focusable="false">
-            <g className="trait-face" filter={filterUrl}>
+            <g className="trait-face">
               <path className="b b-raise trait-ink" d="M54 31 q6 -5 12 -1" />
               <path className="b b-focus trait-ink" d="M35 33 l9 2.2" /><path className="b b-focus trait-ink" d="M65 33 l-9 2.2" />
               <path className="b b-worried trait-ink" d="M34 35 l10 -4" /><path className="b b-worried trait-ink" d="M66 35 l-10 -4" />
@@ -61,25 +71,25 @@ export function TraitFigure(props: { uid?: string }): JSX.Element {
           </svg>
           <span className="trait-layer trait-eyes-layer">
             <svg className="trait-svg trait-eyes-svg" viewBox="-70 -70 240 240" aria-hidden="true" focusable="false">
-              <g className="trait-eyes" filter={filterUrl}>
+              <g className="trait-eyes">
                 <path className="e e-neutral trait-ink" d="M41 39 v13" /><path className="e e-neutral e-r trait-ink" d="M59 39 v13" />
                 <circle className="e e-wide trait-ink" cx="41" cy="45" r="4.6" /><circle className="e e-wide trait-ink" cx="59" cy="45" r="4.6" />
                 <path className="e e-happy trait-ink" d="M35 48 q6 -9 12 0" /><path className="e e-happy trait-ink" d="M53 48 q6 -9 12 0" />
                 <path className="e e-squeeze trait-ink" d="M36 40 l8 5 l-8 5" /><path className="e e-squeeze trait-ink" d="M64 40 l-8 5 l8 5" />
                 <path className="e e-spiral trait-ink" d={SPIRAL(41)} /><path className="e e-spiral trait-ink" d={SPIRAL(59)} />
               </g>
-              <g className="trait-slot-eyes" filter={filterUrl} />
+              <g className="trait-slot-eyes" />
             </svg>
           </span>
         </span>
         <span className="trait-layer trait-head-layer">
           <svg className="trait-svg trait-head-svg" viewBox="-70 -70 240 240" aria-hidden="true" focusable="false">
-            <g className="trait-slot-head" filter={filterUrl} />
+            <g className="trait-slot-head" />
           </svg>
         </span>
         <span className="trait-layer trait-hand-layer">
           <svg className="trait-svg trait-hand-svg" viewBox="-70 -70 240 240" aria-hidden="true" focusable="false">
-            <g className="trait-slot-hand" filter={filterUrl} />
+            <g className="trait-slot-hand" />
           </svg>
         </span>
         <span className="trait-layer trait-nib-overlay">
@@ -93,7 +103,7 @@ export function TraitFigure(props: { uid?: string }): JSX.Element {
       </span>
       <span className="trait-layer trait-props-layer">
         <svg className="trait-svg trait-props-svg" viewBox="-70 -70 240 240" aria-hidden="true" focusable="false">
-          <g className="trait-props" filter={filterUrl}>
+          <g className="trait-props">
             <g className="p-dots">
               <circle className="p-dot trait-amber-fill" cx="88" cy="20" r="2.6" />
               <circle className="p-dot trait-amber-fill" cx="97" cy="8" r="3.5" />

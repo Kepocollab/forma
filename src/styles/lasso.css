@@ -1,39 +1,25 @@
-/* Forma — "Tracé" (Ink Lasso): Warm Vellum / Warm Charcoal, 120 Hz GPU motion,
+/* TRAIT — "Tracé" (Ink Lasso): Warm Vellum / Warm Charcoal, 120 Hz GPU motion,
    WKWebView native parity, zero blue focus rings, zero input glow, reduced-motion parity. */
 
 :is(.lasso-ink-canvas, .lasso-anchored-svg, .lasso-bar, .lasso-surface-wrap) { --lasso-ink: var(--ink-steel); }
 :is(.lasso-ink-canvas, .lasso-anchored-svg, .lasso-bar, .lasso-surface-wrap)[data-cross="true"] { --lasso-ink: var(--ink-amber); }
 
-/* ---- Calligraphic Canvas 2D (z 190) & Anchored SVG Loops + Double Wire (z 145) ---- */
-.lasso-ink-canvas {
-  position: fixed; inset: 0; z-index: 190; width: 100%; height: 100%;
-  pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none;
-}
+/* ---- Calligraphic Canvas 2D (z 190) & Anchored SVG Loops + Double Wire + Pins (z 145) ---- */
+.lasso-ink-canvas { position: fixed; inset: 0; z-index: 190; width: 100%; height: 100%; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; }
 .lasso-ink-canvas[data-armed="true"] { pointer-events: auto; cursor: crosshair; }
-
-.lasso-anchored-svg {
-  position: fixed; inset: 0; z-index: 145; width: 100%; height: 100%;
-  pointer-events: none; overflow: visible; transition: opacity 190ms var(--ease-tactile);
-}
+.lasso-anchored-svg { position: fixed; inset: 0; z-index: 145; width: 100%; height: 100%; pointer-events: none; overflow: visible; transition: opacity 190ms var(--ease-tactile); }
 .lasso-anchored-svg[data-closing="true"] { opacity: 0; }
-
 .lasso-loop {
   fill: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 11%, transparent);
-  stroke: var(--lasso-ink, var(--ink-steel)); stroke-width: 2.3;
-  stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0;
-  transition: opacity 190ms var(--ease-tactile);
-  animation: lasso-loop-draw 260ms var(--ease-morph) backwards;
+  stroke: var(--lasso-ink, var(--ink-steel)); stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1; stroke-dashoffset: 0; animation: lasso-loop-draw 260ms var(--ease-morph) backwards;
 }
+.lasso-loop[data-hand="true"] { animation: none; stroke-dashoffset: 0; }
+.lasso-anchored-svg[data-busy="true"] .lasso-loop { animation: lasso-loop-pulse 1.5s ease-in-out infinite; }
 :root.dark .lasso-loop, [data-theme="dark"] .lasso-loop { fill: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 16%, transparent); }
-.lasso-loop[data-closing="true"], .lasso-anchored-svg[data-closing="true"] .lasso-loop { opacity: 0; }
-
-.lasso-wire {
-  fill: none; stroke: var(--lasso-ink, var(--ink-steel)); stroke-width: 2.2;
-  stroke-dasharray: 5 5; stroke-linecap: round;
-  transition: opacity 190ms var(--ease-tactile);
-  animation: lasso-fade-in 220ms var(--ease-morph) backwards;
-}
-.lasso-wire[data-closing="true"], .lasso-anchored-svg[data-closing="true"] .lasso-wire { opacity: 0; }
+.lasso-wire { fill: none; stroke: var(--lasso-ink, var(--ink-steel)); stroke-width: 2.2; stroke-dasharray: 5 5; stroke-linecap: round; animation: lasso-fade-in 220ms var(--ease-morph) backwards; }
+.lasso-loop-pin { fill: var(--lasso-ink, var(--ink-amber)); stroke: var(--surface); stroke-width: 2; animation: lasso-fade-in 200ms var(--ease-morph) backwards; }
+.lasso-loop-pin-text { fill: var(--accent-fg); font: 700 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; text-anchor: middle; dominant-baseline: central; pointer-events: none; animation: lasso-fade-in 200ms var(--ease-morph) backwards; }
 
 /* ---- Armed Capture Bar (z 195, zero TopBar occlusion) ---- */
 .lasso-bar {
@@ -54,28 +40,35 @@
   min-width: 0; font-size: 12.5px; font-weight: 560; line-height: 1.2; color: var(--fg);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.lasso-bar-chip {
+  display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; max-width: 170px;
+  height: 26px; padding: 0 9px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--lasso-ink, var(--ink-amber)) 38%, transparent);
+  background: color-mix(in srgb, var(--lasso-ink, var(--ink-amber)) 11%, var(--surface-alt));
+  color: var(--fg); font-size: 12px; font-weight: 560; line-height: 1;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  animation: lasso-chip-in 190ms var(--ease-morph) backwards;
+}
+:root.dark .lasso-bar-chip, [data-theme="dark"] .lasso-bar-chip { background: color-mix(in srgb, var(--lasso-ink, var(--ink-amber)) 18%, var(--surface-alt)); }
 .lasso-bar-toggle {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
   min-height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--control-edge);
-  background: var(--surface-alt); color: var(--fg); font-size: 12px; font-weight: 550; line-height: 1.2;
-  white-space: nowrap; cursor: pointer;
+  background: var(--surface-alt); color: var(--fg); font-size: 12px; font-weight: 550; line-height: 1.2; white-space: nowrap; cursor: pointer;
   transition: background-color 160ms var(--ease-tactile), border-color 160ms var(--ease-tactile), color 160ms var(--ease-tactile), transform 140ms var(--ease-tactile);
 }
-.lasso-bar-toggle[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 13%, transparent);
-  border-color: var(--lasso-ink, var(--ink-steel)); color: var(--fg); font-weight: 600;
-}
+.lasso-bar-toggle[aria-pressed="true"] { background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 13%, transparent); border-color: var(--lasso-ink, var(--ink-steel)); color: var(--fg); font-weight: 600; }
 :root.dark .lasso-bar-toggle[aria-pressed="true"], [data-theme="dark"] .lasso-bar-toggle[aria-pressed="true"] { background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 18%, transparent); }
 .lasso-bar-close {
-  display: inline-grid; place-items: center; width: 32px; height: 32px; flex: none; padding: 0;
-  border: 0; border-radius: 999px; background: transparent; color: var(--fg-muted); cursor: pointer;
+  display: inline-grid; place-items: center; width: 32px; height: 32px; flex: none; padding: 0; border: 0; border-radius: 999px;
+  background: transparent; color: var(--fg-muted); cursor: pointer;
   transition: background-color 150ms var(--ease-tactile), color 150ms var(--ease-tactile), transform 140ms var(--ease-tactile);
 }
 
-/* ---- OpenUI Result Surface (z 148, single contour + ink hair-bar) ---- */
+/* ---- OpenUI Result Surface Base Shell (z 148, single contour + ink hair-bar) ---- */
 .lasso-surface-wrap {
   position: fixed; inset: 0; z-index: 148; pointer-events: none;
   font-family: var(--font-sans); font-variant-numeric: tabular-nums; color: var(--fg);
+  transition: opacity 200ms var(--ease-tactile);
 }
 .lasso-surface-stack { display: flex; flex-direction: column; gap: 8px; max-width: calc(100vw - 24px); pointer-events: none; }
 .lasso-surface {
@@ -90,7 +83,7 @@
   content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2.5px;
   background: var(--lasso-ink, var(--ink-steel)); pointer-events: none; z-index: 2;
 }
-.lasso-surface[data-closing="true"], .lasso-surface-wrap[data-closing="true"] :is(.lasso-surface, .lasso-rail) {
+.lasso-surface[data-closing="true"], .lasso-surface-wrap[data-closing="true"] .lasso-surface {
   pointer-events: none; will-change: transform, opacity; animation: lasso-surface-out 210ms var(--ease-tactile) forwards;
 }
 .lasso-surface[data-dragging="true"] { user-select: none; -webkit-user-select: none; will-change: transform; }
@@ -100,7 +93,7 @@
   cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
 }
 .lasso-surface[data-dragging="true"] .lasso-surface-head, .lasso-surface-head:active { cursor: grabbing; }
-.lasso-surface-heading { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1 1 auto; }
+.lasso-surface-heading { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; }
 .lasso-surface-title {
   margin: 0; min-width: 0; flex: 0 1 auto;
   font: 640 16px/1.25 var(--font-sans); letter-spacing: -0.02em; color: var(--fg);
@@ -121,11 +114,10 @@
   transition: background-color 150ms var(--ease-tactile), color 150ms var(--ease-tactile), transform 140ms var(--ease-tactile);
 }
 .lasso-icon-btn:disabled { opacity: 0.4; cursor: default; }
-.lasso-icon-btn[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 13%, transparent); color: var(--fg);
-}
+.lasso-icon-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 13%, transparent); color: var(--fg); }
 :root.dark .lasso-icon-btn[aria-pressed="true"], [data-theme="dark"] .lasso-icon-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 18%, transparent); }
 .lasso-surface-body {
+  container-type: inline-size;
   min-height: 0; flex: 1 1 auto; overflow-y: auto; overflow-x: clip; overscroll-behavior: contain;
   padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px;
   font-variant-numeric: tabular-nums; scrollbar-width: thin;
@@ -139,7 +131,7 @@
 .lasso-surface-body .outil-status-card { box-shadow: none !important; }
 .lasso-surface-foot {
   display: flex; align-items: center; gap: 8px; flex: none;
-  padding: 10px 14px 12px; border-top: 1px solid var(--line); background: var(--surface);
+  padding: 10px 22px 12px 14px; border-top: 1px solid var(--line); background: var(--surface);
 }
 
 /* ---- Refine (.forma-field-flat: zero focus glow, zero blue) & Undo ---- */
@@ -154,7 +146,6 @@
 .lasso-refine-input:focus, .lasso-refine-input:focus-visible { border-color: var(--fg); outline: none; box-shadow: none; }
 .lasso-refine-input::placeholder { color: var(--fg-muted); opacity: 1; }
 .lasso-refine-form button[type="submit"] { border-radius: 999px; border: 1px solid var(--accent-edge); }
-
 .lasso-undo-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none;
   min-height: 34px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--control-edge);
@@ -168,7 +159,9 @@
 
 /* ---- Session Captures Rail ---- */
 .lasso-rail { max-width: 100%; pointer-events: auto; animation: lasso-rail-in 190ms var(--ease-morph) backwards; }
-.lasso-rail[data-closing="true"] { pointer-events: none; animation: lasso-rail-out 180ms var(--ease-tactile) forwards; }
+.lasso-rail[data-closing="true"], .lasso-surface-wrap[data-closing="true"] .lasso-rail {
+  pointer-events: none; will-change: transform, opacity; animation: lasso-rail-out 180ms var(--ease-tactile) forwards;
+}
 .lasso-surface > .lasso-rail { padding: 0 12px 10px; flex: none; }
 .lasso-rail-host { position: relative; max-width: 100%; }
 .lasso-rail-pill { z-index: 2; border-radius: 999px; background: color-mix(in srgb, var(--fg) 7%, transparent); }
@@ -176,43 +169,28 @@
 .lasso-rail-chip {
   position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; height: 30px; max-width: 100%;
   padding: 0 6px 0 10px; border-radius: 999px; border: 1px solid var(--control-edge);
-  background: var(--surface); color: var(--fg-muted);
-  font-size: 12px; font-weight: 540; line-height: 1.2; white-space: nowrap;
+  background: var(--surface); color: var(--fg-muted); font-size: 12px; font-weight: 540; line-height: 1.2; white-space: nowrap;
   transition: background-color 160ms var(--ease-tactile), border-color 160ms var(--ease-tactile), color 160ms var(--ease-tactile), transform 140ms var(--ease-tactile);
   animation: lasso-chip-in 190ms var(--ease-morph) backwards;
 }
 .lasso-rail-select { height: 100%; padding: 0 4px; border-radius: 999px; min-width: 0; font-size: 12px; line-height: 1.2; }
 .lasso-rail-remove { width: 24px; height: 24px; flex: none; transition: opacity 150ms var(--ease-tactile), transform 140ms var(--ease-tactile); }
-.lasso-rail-chip[data-active="true"] {
-  background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 14%, var(--surface));
-  border-color: var(--lasso-ink, var(--ink-steel)); color: var(--fg); font-weight: 600;
-}
-:root.dark .lasso-rail-chip[data-active="true"], [data-theme="dark"] .lasso-rail-chip[data-active="true"] {
-  background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 20%, var(--surface));
-}
+.lasso-rail-chip[data-active="true"] { background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 14%, var(--surface)); border-color: var(--lasso-ink, var(--ink-steel)); color: var(--fg); font-weight: 600; }
+:root.dark .lasso-rail-chip[data-active="true"], [data-theme="dark"] .lasso-rail-chip[data-active="true"] { background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 20%, var(--surface)); }
 .lasso-rail-chip[data-closing="true"] { pointer-events: none; animation: lasso-chip-out 180ms var(--ease-tactile) forwards; }
 
-/* ---- Tactile Press, Neutral Focus Rings (Zero Blue) & Pointer Hover ---- */
+/* ---- Tactile Press, Neutral Focus Rings (Zero Blue), Hover & Trait FX ---- */
 :is(.lasso-bar-toggle, .lasso-undo-btn):active:not(:disabled) { transform: scale(0.96); }
 :is(.lasso-bar-close, .lasso-icon-btn):active:not(:disabled) { transform: scale(0.92); }
 :is(.lasso-bar, .lasso-surface, .lasso-rail) button:focus:not(:focus-visible) { outline: none; box-shadow: none; }
-:is(.lasso-bar, .lasso-surface, .lasso-rail) button:focus-visible {
-  outline: none; box-shadow: 0 0 0 2px var(--control-edge), var(--focus-ring-glow);
-}
+:is(.lasso-bar, .lasso-surface, .lasso-rail) button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--control-edge), var(--focus-ring-glow); }
 @media (hover: hover) {
-  .lasso-bar-toggle:not(:disabled):not([aria-pressed="true"]):hover,
-  .lasso-undo-btn:not(:disabled):hover { background: var(--surface-hover); border-color: var(--control-edge); }
-  .lasso-bar-close:not(:disabled):hover,
-  .lasso-icon-btn:not(:disabled):not([aria-pressed="true"]):hover { color: var(--fg); }
-  .lasso-bar-close:not(:disabled):hover,
-  .lasso-surface-foot .lasso-icon-btn:not(:disabled):not([aria-pressed="true"]):hover { background: var(--surface-hover); }
+  .lasso-bar-toggle:not(:disabled):not([aria-pressed="true"]):hover, .lasso-undo-btn:not(:disabled):hover { background: var(--surface-hover); border-color: var(--control-edge); }
+  .lasso-bar-close:not(:disabled):hover, .lasso-icon-btn:not(:disabled):not([aria-pressed="true"]):not([data-copied="true"]):hover { color: var(--fg); }
+  .lasso-bar-close:not(:disabled):hover, .lasso-surface-foot .lasso-icon-btn:not(:disabled):not([aria-pressed="true"]):not([data-copied="true"]):hover { background: var(--surface-hover); }
   .lasso-refine-form button[type="submit"]:not(:disabled):hover { opacity: 0.9; }
-  .lasso-rail-chip:not([data-active="true"]):hover {
-    border-color: var(--lasso-ink, var(--ink-steel)); color: var(--fg);
-  }
+  .lasso-rail-chip:not([data-active="true"]):hover { border-color: var(--lasso-ink, var(--ink-steel)); color: var(--fg); }
 }
-
-/* ---- Trait Gulp, Sparks & Empty-Scribble Shake (GPU Transform Only) ---- */
 .trait-root-layer.is-gulp { animation: lasso-trait-gulp 380ms var(--ease-settle) both; }
 .trait-root-layer.is-hmm-shake { animation: lasso-trait-hmm-shake 380ms var(--ease-tactile) both; }
 .trait-stage.f-spark .p-sparks path { animation: trait-draw-flash 340ms var(--ease-out) both; }
@@ -220,6 +198,7 @@
 .trait-stage.f-spark .p-sparks path:nth-child(3) { animation-delay: 80ms; }
 
 @keyframes lasso-loop-draw { from { stroke-dashoffset: 1; opacity: 0.35; } to { stroke-dashoffset: 0; opacity: 1; } }
+@keyframes lasso-loop-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.54; } }
 @keyframes lasso-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes lasso-bar-in { from { opacity: 0; transform: translate3d(-50%, -10px, 0) scale(0.96); } to { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); } }
 @keyframes lasso-bar-out { from { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); } to { opacity: 0; transform: translate3d(-50%, -10px, 0) scale(0.96); } }
@@ -232,34 +211,25 @@
 @keyframes lasso-trait-gulp { 0% { transform: scale(1, 1); } 35% { transform: scale(1.18, 0.86); } 72% { transform: scale(0.92, 1.12); } 100% { transform: scale(1, 1); } }
 @keyframes lasso-trait-hmm-shake { 0%, 100% { transform: translate3d(0, 0, 0); } 20% { transform: translate3d(-5px, 0, 0); } 45% { transform: translate3d(5px, 0, 0); } 70% { transform: translate3d(-3px, 0, 0); } 88% { transform: translate3d(2px, 0, 0); } }
 
-/* ---- Native WKWebView Parity (Zero Backdrop Blur, 100% Opaque Active Rail) ---- */
-:root[data-shell="native"] :is(.lasso-bar, .lasso-surface, .lasso-rail-chip) {
-  -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: var(--surface);
-}
-:root[data-shell="native"] :is(.lasso-bar, .lasso-surface) {
-  border-color: color-mix(in srgb, var(--fg) 22%, transparent);
-}
-:root[data-shell="native"] .lasso-rail-chip[data-active="true"] {
-  background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 14%, var(--surface));
-  border-color: var(--lasso-ink, var(--ink-steel));
-}
-:root[data-shell="native"].dark .lasso-rail-chip[data-active="true"],
-:root[data-shell="native"][data-theme="dark"] .lasso-rail-chip[data-active="true"] {
-  background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 20%, var(--surface));
-  border-color: var(--lasso-ink, var(--ink-steel));
+/* ---- Native WKWebView Parity (Zero Backdrop Blur, Tight Work-Area Cap, Calm Wire) ---- */
+:root[data-shell="native"] :is(.lasso-bar, .lasso-surface, .lasso-rail-chip) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: var(--surface); }
+:root[data-shell="native"] :is(.lasso-bar, .lasso-surface) { border-color: color-mix(in srgb, var(--fg) 22%, transparent); }
+:root[data-shell="native"] .lasso-surface { max-height: min(640px, calc(100dvh - 104px)); }
+:root[data-shell="native"] .lasso-bar-chip { background: color-mix(in srgb, var(--lasso-ink, var(--ink-amber)) 12%, var(--surface)); }
+:root[data-shell="native"].dark .lasso-bar-chip, :root[data-shell="native"][data-theme="dark"] .lasso-bar-chip { background: color-mix(in srgb, var(--lasso-ink, var(--ink-amber)) 18%, var(--surface)); }
+:root[data-shell="native"] .lasso-rail-chip[data-active="true"] { background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 14%, var(--surface)); border-color: var(--lasso-ink, var(--ink-steel)); }
+:root[data-shell="native"].dark .lasso-rail-chip[data-active="true"], :root[data-shell="native"][data-theme="dark"] .lasso-rail-chip[data-active="true"] {
+  background: color-mix(in srgb, var(--lasso-ink, var(--ink-steel)) 20%, var(--surface)); border-color: var(--lasso-ink, var(--ink-steel));
 }
 
-/* ---- Mobile <= 639px (Bottom Sheet, >= 44px Targets, 0px Horizontal Overflow) ---- */
+/* ---- Mobile <= 639px & Coarse Pointers (>= 44px Targets, 0px Overflow) ---- */
 @media (max-width: 639px) {
   .lasso-bar { min-height: 44px; max-width: calc(100vw - 16px); gap: 4px; padding: 2px 4px 2px 10px; }
+  .lasso-bar-chip { max-width: 118px; }
   .lasso-bar-toggle { min-height: 44px; padding: 0 9px; }
   .lasso-bar-close, .lasso-icon-btn { width: 44px; height: 44px; }
-  .lasso-surface-stack {
-    position: fixed; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom));
-    width: auto; max-width: calc(100vw - 20px);
-  }
-  .lasso-surface-wrap[data-has-taskbar="true"] .lasso-surface-stack,
-  .lasso-surface-stack[data-has-taskbar="true"] { bottom: max(56px, calc(env(safe-area-inset-bottom) + 48px)); }
+  .lasso-surface-stack { position: fixed; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); width: auto; max-width: calc(100vw - 20px); }
+  .lasso-surface-wrap[data-has-taskbar="true"] .lasso-surface-stack, .lasso-surface-stack[data-has-taskbar="true"] { bottom: max(56px, calc(env(safe-area-inset-bottom) + 48px)); }
   .lasso-surface { width: auto; max-width: 100%; max-height: 58dvh; }
   .lasso-surface-head { padding: 10px 10px 10px 14px; }
   .lasso-surface-body { padding: 12px 14px 14px; }
@@ -279,11 +249,13 @@
 
 /* ---- Reduced Motion: Instant State Resolution ---- */
 @media (prefers-reduced-motion: reduce) {
-  .lasso-ink-canvas, .lasso-anchored-svg, .lasso-loop, .lasso-wire, .lasso-bar, .lasso-bar-toggle,
-  .lasso-bar-close, .lasso-bar-label, .lasso-surface-wrap, .lasso-surface-stack, .lasso-surface, .lasso-icon-btn,
-  .lasso-action-pill, .lasso-save-icon, .lasso-refine-input, .lasso-undo-btn, .lasso-rail, .lasso-rail-pill, .lasso-rail-chip, .lasso-rail-select,
-  .lasso-rail-remove, .trait-root-layer.is-gulp, .trait-root-layer.is-hmm-shake,
-  .trait-stage.f-spark .p-sparks path { transition: none !important; animation: none !important; }
+  .lasso-ink-canvas, .lasso-anchored-svg, .lasso-loop, .lasso-wire, .lasso-loop-pin, .lasso-loop-pin-text,
+  .lasso-bar, .lasso-bar-chip, .lasso-bar-toggle, .lasso-bar-close, .lasso-bar-label, .lasso-surface-wrap,
+  .lasso-surface-stack, .lasso-surface, .lasso-icon-btn, .lasso-action-pill, .lasso-save-icon, .lasso-refine-input,
+  .lasso-undo-btn, .lasso-rail, .lasso-rail-pill, .lasso-rail-chip, .lasso-rail-select, .lasso-rail-remove,
+  .trait-root-layer.is-gulp, .trait-root-layer.is-hmm-shake, .trait-stage.f-spark .p-sparks path {
+    transition: none !important; animation: none !important;
+  }
   .lasso-loop { stroke-dashoffset: 0; }
   :is(.lasso-bar, .lasso-surface, .lasso-undo-btn, .lasso-rail, .lasso-rail-chip)[data-closing="true"],
   .lasso-surface-wrap[data-closing="true"] :is(.lasso-surface, .lasso-rail) { opacity: 0; }

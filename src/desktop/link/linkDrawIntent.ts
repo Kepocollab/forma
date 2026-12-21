@@ -19,6 +19,7 @@ export interface LinkDrawDetail {
   readonly context: string;
   readonly mode?: DesktopOpenUiMode;
   readonly targetToolId?: DrawableToolId;
+  readonly prebuiltCode?: string;
 }
 
 export interface LinkDrawSnapshot {
@@ -65,6 +66,8 @@ const LINKED_SOURCE_REF_RE =
 
 const RICH_SURFACE_RE =
   /\b(?:table(?:au(?:x)?)?|matrice|matrix|compar(?:atifs?|aisons?|er)|gra(?:ph|f)(?:ique|e)?|chart|timeline|frise|planning|gantt|plan de projet|dashboard|tableau de bord|budget|widget|outil|interface|trace|fiche|scorecard|check(?:li|il)st|to[- ]?do(?: list)?|liste de(?:s)? taches?|task list)\b/;
+const CANVAS_SURFACE_RE =
+  /\b(?:schema|croquis|diagram(?:me)?|sketch|illustre(?:r)?|dessin|pareto|scatter(?:\s*plot)?|nuage de points|rayon\s*x|x[- ]?ray|calculat(?:eur|or)|simulat(?:eur|or)|formule interactive|flux d'erreur|error flow|diptyque|balance comparative)\b/;
 const RICH_PRIORITY_OVER_TOOL_RE =
   /\b(?:table(?:au(?:x)?)?|matrice|matrix|compar(?:atifs?|aisons?|er)|gra(?:ph|f)(?:ique|e)?|chart|timeline|frise|gantt|dashboard|tableau de bord|scorecard|check(?:li|il)st|to[- ]?do(?: list)?|liste de(?:s)? taches?|task list)\b/;
 const LINK_PAGE_ANCHOR_RE =
@@ -227,7 +230,12 @@ export function detectUnambiguousLinkDraw(
     }
   }
 
-  // 6. Explicit structured OpenUI visualization ("turn this into a table", "fais un chart", "trace moi un budget").
+  // 6. Priority TRAIT Canvas visual plate (diagrams, sketches, Pareto scatter, X-ray, error flows, live calculators).
+  if (hasDrawVerb && CANVAS_SURFACE_RE.test(clean)) {
+    return { brief: raw, context, mode: "canvas" };
+  }
+
+  // 7. Explicit structured OpenUI visualization ("turn this into a table", "fais un chart", "trace moi un budget").
   if (hasDrawVerb && RICH_SURFACE_RE.test(clean)) {
     return { brief: raw, context, mode: "rich" };
   }

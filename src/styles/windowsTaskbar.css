@@ -266,10 +266,11 @@
   }
   .wd-taskbar, .wd-tb-btn, .wd-tb-icon, .wd-tb-ind, .wd-tb-back svg, .wd-tb-back, .wd-start-search, .wd-start-tile, .wd-start-tile-icon,
   .wd-pane, .wd-tb-theme, .wd-tb-theme-ico, .wd-start-power { transition: none !important; }
+  .wd-tb-back:active, .wd-tb-theme:active, .wd-start-tile:active,
   .wd-tb-btn:hover .wd-tb-icon, .wd-tb-btn:active .wd-tb-icon,
   .wd-start-tile:hover .wd-start-tile-icon, .wd-start-tile:active .wd-start-tile-icon,
-  .wd-start-power:active { transform: none; }
-  .wd-tb-back:hover svg, .wd-tb-start:hover:not([data-active="true"]) .wd-pane { transform: none; }
+  .wd-start-power:active, .wd-tb-back:hover svg,
+  .wd-tb-start:hover:not([data-active="true"]) .wd-pane { transform: none !important; }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .wd-taskbar, .wd-start, .wd-menu { background: var(--wd-surface); }

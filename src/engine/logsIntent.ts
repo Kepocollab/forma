@@ -49,11 +49,14 @@ const SOURCE_WORDS: ReadonlyArray<readonly [LogSourceId, RegExp]> = [
   ["forma", /\b(?:forma|l'app|l'appli|l'application|the app|mes espaces|my spaces|generations?|espaces?)\b/],
 ];
 
+const GITHUB_BENCH_RE = /\b(?:github\s+actions|pull\s+requests?|open\s+prs?|pr\s*#\d+)\b/;
+
 /** Null when the words are not a log request; otherwise which sources and which level to open. */
 export function readLogRequest(prompt: string): LogRequest | null {
   const text = plain(prompt);
   if (!text || text.length > 160 || LOGIN.test(text) || DIARY.test(text)) return null;
   const strong = LOG_WORD.test(text);
+  if (!strong && GITHUB_BENCH_RE.test(text)) return null;
   const tech = TECH.test(text);
   const human = HUMAN.some((rx) => rx.test(text)) || isOpenQuestion(text, tech);
   const vague = (HISTORY.test(text) || ERRORS.test(text)) && tech;

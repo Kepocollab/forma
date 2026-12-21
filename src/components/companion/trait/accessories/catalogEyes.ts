@@ -73,9 +73,8 @@ export const EYE_ACCESSORIES: readonly AccessoryDef[] = [
     fills: [{ tag: "circle", attrs: { cx: 59, cy: 45.5, r: 9.2 }, style: "fill:var(--surface);opacity:0.25" }],
     strokes: [
       { d: "M49.8 45.5 a9.2 9.2 0 1 0 18.4 0 a9.2 9.2 0 1 0 -18.4 0", cls: "trait-amber", w: 2.6 },
-      { d: "M68.4 47 c5 7 7 18 4 30", cls: "trait-amber", w: 1.9 },
     ],
-    extras: `<g class="da-chain-sway"><circle class="trait-amber-fill" cx="72.4" cy="77.5" r="2.1" /></g><path class="trait-amber da-glint" d="M55.5 41 l3.5 -2.2" stroke-width="1.6" />`,
+    extras: `<g class="da-chain-sway"><path class="trait-amber" d="M68.4 47 c5 7 7 18 4 30" stroke-width="1.9" /><circle class="trait-amber-fill" cx="72.4" cy="77.5" r="2.1" /></g><path class="trait-amber da-glint" d="M55.5 41 l3.5 -2.2" stroke-width="1.6" />`,
   },
   {
     id: "sleep-mask", cat: "eyes", nameFr: "masque de repos", nameEn: "sleep mask",

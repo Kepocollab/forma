@@ -1,7 +1,8 @@
 //! Native real-desktop Lasso capture commands (`set_lasso_armed`, `capture_lasso_region`).
 //! RAM-only pipeline: zero temp files, strict `<= 1500 ms` timeout, `>= 20%` block overlap
 //! (plus wide-line Terminal rule), and mandatory image omission on private/secure regions.
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -211,24 +212,24 @@ pub fn finalize_capture(mut raw: RawCapture) -> LassoCaptureResult {
     empty_result(true, blocks, raw.window, false, raw.reason.or_else(|| Some("capture_unavailable".into())))
 }
 
-fn overlay_viewport(app: &AppHandle) -> Option<Viewport> {
-    let overlay = crate::overlay::overlay_window(app)?;
-    if let Some(v) = app.try_state::<OverlayState>().and_then(|s| s.hit.viewport()) { return Some(v); }
-    let (pos, size, scale) = (overlay.outer_position().ok()?, overlay.outer_size().ok()?, overlay.scale_factor().ok()?);
-    if !scale.is_finite() || scale <= 0.0 || size.width == 0 || size.height == 0 { return None; }
-    let v = Viewport { x: pos.x as f64, y: pos.y as f64, w: size.width as f64, h: size.height as f64, scale };
-    if let Some(state) = app.try_state::<OverlayState>() { state.hit.set_geometry(v.x, v.y, v.w, v.h, v.scale); }
-    Some(v)
-}
-
-fn capture_platform(app: &AppHandle, region: LassoRect, viewport: Viewport, deadline: Instant) -> RawCapture {
+fn capture_platform(app: &AppHandle, region: LassoRect, viewport: Viewport, deadline: Instant, cancel: &Arc<AtomicBool>) -> RawCapture {
     #[cfg(target_os = "macos")]
-    { let _ = app; crate::lasso_capture_mac::capture_region(region, viewport, deadline) }
+    {
+        let overlay_wid = crate::overlay_macos::cached_overlay_window_number().or_else(|| {
+            let (tx, rx) = std::sync::mpsc::sync_channel(1);
+            let app_m = app.clone();
+            if app.run_on_main_thread(move || {
+                let wid = crate::overlay::overlay_window(&app_m).and_then(|w| crate::overlay_macos::overlay_cg_window_number(&w));
+                let _ = tx.send(wid);
+            }).is_ok() { rx.recv_timeout(Duration::from_millis(80)).ok().flatten() } else { None }
+        });
+        crate::lasso_capture_mac::capture_region(region, viewport, overlay_wid, deadline, cancel)
+    }
     #[cfg(target_os = "windows")]
-    { crate::lasso_capture_win::capture_region(app, region, viewport, deadline) }
+    { crate::lasso_capture_win::capture_region(app, region, viewport, deadline, cancel) }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
-        let _ = (app, region, viewport, deadline);
+        let _ = (app, region, viewport, deadline, cancel);
         RawCapture { jpeg_bytes: None, width: 0, height: 0, blocks: Vec::new(), window: None, private_hit: false, screen_permission_denied: false, reason: Some("unsupported".into()) }
     }
 }
@@ -253,11 +254,14 @@ pub fn set_lasso_armed(app: AppHandle, armed: bool) -> Result<(), String> {
     let state = app.try_state::<OverlayState>().ok_or_else(|| "overlay state unavailable".to_string())?;
     let allow = armed && state.visible.load(Ordering::Relaxed) && !state.ret.busy();
     state.hit.set_lasso_armed(allow);
-    if allow {
-        if let Some(win) = crate::overlay::overlay_window(&app) {
+    if let Some(win) = crate::overlay::overlay_window(&app) {
+        if allow {
             if win.set_ignore_cursor_events(false).is_ok() { state.hit.ignoring.store(false, Ordering::Relaxed); }
+        } else if !state.hit.over_hit.load(Ordering::Relaxed) {
+            if win.set_ignore_cursor_events(true).is_ok() { state.hit.ignoring.store(true, Ordering::Relaxed); }
         }
     }
+    state.hit.wake();
     Ok(())
 }
 
@@ -265,19 +269,21 @@ pub fn set_lasso_armed(app: AppHandle, armed: bool) -> Result<(), String> {
 pub async fn capture_lasso_region(app: AppHandle, x: f64, y: f64, w: f64, h: f64) -> Value {
     let to_val = |res: LassoCaptureResult| serde_json::to_value(res).unwrap_or_else(|_| json!({ "ok": false, "reason": "serialize_error", "blocks": [], "privateHit": false }));
     let Some(raw_rect) = validate_region(x, y, w, h) else { return to_val(error_result("invalid_region")); };
-    let Some(viewport) = overlay_viewport(&app) else { return to_val(error_result("overlay_missing")); };
+    let Some(viewport) = crate::windows::overlay_viewport(&app) else { return to_val(error_result("overlay_missing")); };
     let Some(region) = clamp_to_viewport(raw_rect, viewport) else { return to_val(error_result("invalid_region")); };
     let Some(guard) = InFlightGuard::acquire() else { return to_val(error_result("capture_busy")); };
     let app_h = app.clone();
     let res = tauri::async_runtime::spawn_blocking(move || {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel_w = Arc::clone(&cancel);
         let (tx, rx) = std::sync::mpsc::sync_channel::<RawCapture>(1);
         std::thread::spawn(move || {
             let _guard = guard;
-            let _ = tx.send(capture_platform(&app_h, region, viewport, Instant::now() + Duration::from_millis(WORKER_BUDGET_MS)));
+            let _ = tx.send(capture_platform(&app_h, region, viewport, Instant::now() + Duration::from_millis(WORKER_BUDGET_MS), &cancel_w));
         });
         match rx.recv_timeout(Duration::from_millis(CAPTURE_TIMEOUT_MS)) {
             Ok(raw) => finalize_capture(raw),
-            Err(_) => error_result("capture_timeout"),
+            Err(_) => { cancel.store(true, Ordering::Relaxed); error_result("capture_timeout") }
         }
     }).await.unwrap_or_else(|_| error_result("join_error"));
     to_val(res)

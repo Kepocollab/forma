@@ -4,9 +4,9 @@
  */
 import { rectIntersectionArea } from "./lassoGeometry";
 import {
-  blockMatchesLasso, intersectRects, isHiddenStyle, isVisibleInScope, LASSO_CONTENT_SKIP_SELECTOR,
-  resolveCaptureRoot, selectForegroundScope, shouldTriggerPrivateHit, styleOf, toLassoRect,
-  visibleAreaOutsideOccluders,
+  blockMatchesLasso, collectPromotedTableRows, intersectRects, isHiddenStyle, isInsideElement,
+  isTargetingChromePageContent, isVisibleInScope, LASSO_CONTENT_SKIP_SELECTOR, resolveCaptureRoot,
+  selectForegroundScope, shouldTriggerPrivateHit, styleOf, toLassoRect, visibleAreaOutsideOccluders,
 } from "./lassoDomScope";
 import {
   encodeCanvasUnderLimit, isPrivateElement, isSensitiveWindowMeta, maskPrivateRectsOnCanvas,
@@ -111,28 +111,33 @@ function readOwnFieldText(el: Element): string {
 }
 
 function detectContextMeta(
-  scanRoot: Element, lassoRect: LassoRect, occluders: readonly LassoRect[], privatePaths: readonly string[],
+  metaRoot: Element, scanRoot: Element, previewPane: Element | null, lassoRect: LassoRect,
+  occluders: readonly LassoRect[], privatePaths: readonly string[],
 ): { meta: LassoWindowMeta; pathPrivate: boolean; sourceKind: LassoSourceKind } {
   const defaultApp = typeof document !== "undefined" && document.title ? document.title : "TRAIT";
   let app = defaultApp, title = "", place = "", pathPrivate = isSensitiveWindowMeta("", "", defaultApp, privatePaths), bestOverlap = 0;
-  const candidates = [...(scanRoot.matches(WINDOW_SELECTOR) ? [scanRoot] : []), ...Array.from(scanRoot.querySelectorAll(WINDOW_SELECTOR))];
+  const candidates = [...(metaRoot.matches(WINDOW_SELECTOR) ? [metaRoot] : []), ...Array.from(metaRoot.querySelectorAll(WINDOW_SELECTOR))];
   for (const win of candidates) {
-    if (!isVisibleInScope(win, scanRoot)) continue;
+    if (!isVisibleInScope(win, metaRoot)) continue;
     const inter = intersectRects(toLassoRect(win.getBoundingClientRect()), lassoRect);
     const ov = inter ? visibleAreaOutsideOccluders(inter, occluders) : 0;
     if (ov <= bestOverlap) continue;
     bestOverlap = ov;
-    const omnibox = win.querySelector(".wd-ch-omnibox input") as HTMLInputElement | null;
+    const excludeChromeBar = isTargetingChromePageContent(win, lassoRect, occluders);
+    const omnibox = excludeChromeBar ? null : (win.querySelector(".wd-ch-omnibox input") as HTMLInputElement | null);
     const candidatePath = win.getAttribute("data-file-path") || win.getAttribute("data-window-path")
       || win.querySelector(".wd-ex-addr")?.textContent?.trim() || (typeof omnibox?.value === "string" ? omnibox.value.trim() : "") || "";
     const activeTabTitle = Array.from(win.querySelectorAll(".wd-ch-tab"))
       .find((t) => t.getAttribute("data-active") === "true")
       ?.querySelector(".wd-ch-tab-title")?.textContent?.trim() ?? "";
-    const winTitle = win.getAttribute("data-doc-title") || activeTabTitle
+    const pvTitle = previewPane && scanRoot === previewPane && !isPrivateElement(previewPane)
+      ? (previewPane.querySelector(".wd-ex-pv-name")?.textContent?.trim() ?? "") : "";
+    const winTitle = pvTitle || win.getAttribute("data-doc-title") || activeTabTitle
       || win.querySelector(".wd-win-title, .ft-title, .ft-tab span, .wd-ch-tab-title")?.textContent?.trim()
       || win.getAttribute("data-link-title") || "";
+    const isChrome = Boolean(win.querySelector(".wd-ch, .wd-ch-viewport, .wd-ch-newtab-page, .wd-ch-blocked-card"));
     const winApp = win.getAttribute("data-app")?.trim()
-      || (win.classList.contains("ft-win") ? "Terminal" : win.classList.contains("wd-win") ? (winTitle || "Explorer") : defaultApp);
+      || (win.classList.contains("ft-win") ? "Terminal" : isChrome ? "Chrome" : win.classList.contains("wd-win") ? (winTitle || "Explorer") : defaultApp);
     title = winTitle; place = candidatePath; app = winApp;
     pathPrivate = isSensitiveWindowMeta(candidatePath, winTitle, winApp, privatePaths);
   }
@@ -143,7 +148,7 @@ function detectContextMeta(
 }
 
 function renderRamDomCrop(
-  scanRoot: Element, lassoRect: LassoRect, occluders: readonly LassoRect[], privateRects: readonly LassoRect[], omitImage: boolean,
+  scanRoot: Element, lassoRect: LassoRect, occludersFor: (el: Element) => readonly LassoRect[], privateRects: readonly LassoRect[], omitImage: boolean,
 ): LassoCropImage | undefined {
   if (omitImage || typeof document === "undefined" || lassoRect.w < 4 || lassoRect.h < 4) return undefined;
   const longest = Math.max(lassoRect.w, lassoRect.h), scale = longest > LASSO_MAX_IMAGE_SIDE ? LASSO_MAX_IMAGE_SIDE / longest : 1;
@@ -159,7 +164,7 @@ function renderRamDomCrop(
       if (liveBooting && media.classList?.contains("wd-ch-live-canvas")) continue;
       if (isPrivateElement(media) || !isVisibleInScope(media, scanRoot)) continue;
       const mr = toLassoRect(media.getBoundingClientRect()), inter = intersectRects(mr, lassoRect);
-      if (!inter || visibleAreaOutsideOccluders(inter, occluders) <= 0) continue;
+      if (!inter || visibleAreaOutsideOccluders(inter, occludersFor(media)) <= 0) continue;
       if (media.tagName.toUpperCase() === "IMG") { const img = media as HTMLImageElement; if (!img.complete || img.naturalWidth === 0) continue; }
       try { ctx.drawImage(media, (mr.x - lassoRect.x) * scale, (mr.y - lassoRect.y) * scale, mr.w * scale, mr.h * scale); drewVisual = true; }
       catch { if (privateRects.length > 0) return undefined; }
@@ -180,8 +185,10 @@ export function extractDomBlocksInRect(lassoRect: LassoRect, opts: LassoDomCaptu
   const regionId = opts.regionId ?? "r1", points = opts.points ?? [];
   if (!doc || !rawRootEl) return { id: regionId, rect: lassoRect, points, textBlocks: [], textSummary: "", maskedCount: 0, privateHit: false, sourceKind: "dom", captureReason: "empty" };
   const effectiveRoot = resolveCaptureRoot(doc, rawRootEl, Boolean(rootArg && !isDocNode));
-  const { scanRoot, occludersAbove } = selectForegroundScope(effectiveRoot, lassoRect);
-  const { meta, pathPrivate, sourceKind } = detectContextMeta(scanRoot, lassoRect, occludersAbove, opts.privatePaths ?? []);
+  const { scanRoot, metaRoot, occludersAbove, previewPane, previewOccluderRect } = selectForegroundScope(effectiveRoot, lassoRect);
+  const occludersWithPane = previewOccluderRect ? [...occludersAbove, previewOccluderRect] : occludersAbove;
+  const occludersFor = (el: Element): readonly LassoRect[] => (previewOccluderRect && previewPane && !isInsideElement(el, previewPane) ? occludersWithPane : occludersAbove);
+  const { meta, pathPrivate, sourceKind } = detectContextMeta(metaRoot, scanRoot, previewPane, lassoRect, occludersAbove, opts.privatePaths ?? []);
   const privateRects: LassoRect[] = [];
   let privateHit = pathPrivate, extraMasked = 0, sawCrossOriginIframe = false;
 
@@ -189,7 +196,7 @@ export function extractDomBlocksInRect(lassoRect: LassoRect, opts: LassoDomCaptu
   for (const el of privCandidates) {
     if (!isPrivateElement(el) || !isVisibleInScope(el, scanRoot)) continue;
     const rect = toLassoRect(el.getBoundingClientRect()), inter = intersectRects(rect, lassoRect);
-    if (!inter || visibleAreaOutsideOccluders(inter, occludersAbove) <= 0) continue;
+    if (!inter || visibleAreaOutsideOccluders(inter, occludersFor(el)) <= 0) continue;
     privateRects.push(rect);
     if (shouldTriggerPrivateHit(el)) { privateHit = true; extraMasked += 1; }
   }
@@ -198,13 +205,13 @@ export function extractDomBlocksInRect(lassoRect: LassoRect, opts: LassoDomCaptu
   for (const el of Array.from(scanRoot.querySelectorAll("[data-link-block]"))) {
     const raw = stripInvisibleChars(el.getAttribute("data-link-text") ?? "").replace(/\s+/g, " ").trim();
     if (!raw || !isVisibleInScope(el, scanRoot, true)) continue;
-    const rect = toLassoRect(el.getBoundingClientRect());
+    const rect = toLassoRect(el.getBoundingClientRect()), occ = occludersFor(el);
     if (isPrivateElement(el)) {
       const inter = intersectRects(rect, lassoRect);
-      if (inter && visibleAreaOutsideOccluders(inter, occludersAbove) > 0) { privateRects.push(rect); privateHit = true; extraMasked += 1; }
+      if (inter && visibleAreaOutsideOccluders(inter, occ) > 0) { privateRects.push(rect); privateHit = true; extraMasked += 1; }
       continue;
     }
-    if (blockMatchesLasso(el, rect, lassoRect, points, occludersAbove, doc, true)) {
+    if (blockMatchesLasso(el, rect, lassoRect, points, occ, doc, true)) {
       rawEntries.push({ el, text: raw, rect, role: el.getAttribute("data-link-kind") ?? "zone" });
     }
   }
@@ -227,7 +234,7 @@ export function extractDomBlocksInRect(lassoRect: LassoRect, opts: LassoDomCaptu
       if (!el.matches(OWN_SELECTOR) || !isVisibleInScope(el, scanRoot, false, true) || isPrivateElement(el)) continue;
       if (el.tagName.toUpperCase() === "IFRAME") {
         const rect = toLassoRect(el.getBoundingClientRect());
-        if (!blockMatchesLasso(el, rect, lassoRect, points, occludersAbove, doc)) continue;
+        if (!blockMatchesLasso(el, rect, lassoRect, points, occludersFor(el), doc)) continue;
         const { text, crossOrigin } = tryReadSameOriginIframe(el);
         if (text) pushText(el, text); else if (crossOrigin) sawCrossOriginIframe = true;
         continue;
@@ -237,10 +244,22 @@ export function extractDomBlocksInRect(lassoRect: LassoRect, opts: LassoDomCaptu
     }
   }
 
+  const rowRects = new Map<Element, LassoRect[]>();
+  for (const el of blockOrder) {
+    if (isPrivateElement(el) || !isCellBlock(el, roleOf(el))) continue;
+    const rowEl = el.closest('tr, [role="row"]');
+    if (!rowEl) continue;
+    const r = toLassoRect(el.getBoundingClientRect()), list = rowRects.get(rowEl);
+    if (list) list.push(r); else rowRects.set(rowEl, [r]);
+  }
+  const promotedRows = collectPromotedTableRows(rowRects, lassoRect, points, occludersFor);
+
   for (const el of blockOrder) {
     if (isPrivateElement(el)) continue;
-    const rect = toLassoRect(el.getBoundingClientRect());
-    if (!blockMatchesLasso(el, rect, lassoRect, points, occludersAbove, doc)) continue;
+    const rect = toLassoRect(el.getBoundingClientRect()), occ = occludersFor(el), role = roleOf(el);
+    const rowEl = isCellBlock(el, role) ? el.closest('tr, [role="row"]') : null;
+    const rowHit = Boolean(rowEl && promotedRows.has(rowEl) && (occ.length === 0 || visibleAreaOutsideOccluders(rect, occ) >= rect.w * rect.h * 0.5));
+    if (!rowHit && !blockMatchesLasso(el, rect, lassoRect, points, occ, doc)) continue;
     const pieces = blockTexts.get(el) ?? [];
     if (el.tagName.toUpperCase() === "TEXTAREA" && pieces.length === 1 && pieces[0]!.includes("\n")) {
       for (const line of pieces[0]!.split(/\r?\n/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 40)) rawEntries.push({ el, text: line, rect, role: "input" });
@@ -252,7 +271,7 @@ export function extractDomBlocksInRect(lassoRect: LassoRect, opts: LassoDomCaptu
     if (unclosedPem) blockText = PEM_BEGIN_RE.test(rawSpaced) ? rawSpaced : rawCompact;
     else if (pieces.length > 1) { const red = redactJoinedSegments(pieces); extraMasked += red.count; blockText = red.text; }
     else blockText = pieces[0] ?? "";
-    const joined = blockText.replace(/\u001f/g, "").replace(/\s+/g, " ").trim(), role = roleOf(el);
+    const joined = blockText.replace(/\u001f/g, "").replace(/\s+/g, " ").trim();
     if (joined) rawEntries.push({ el, text: joined, rect, ...(role ? { role } : {}) });
   }
 
@@ -260,7 +279,7 @@ export function extractDomBlocksInRect(lassoRect: LassoRect, opts: LassoDomCaptu
   const restoreTabs = (s: string): string => s.replace(/ *\u001f */g, "\t").replace(/\t+…$/, "…");
   const textBlocks = sanitized.blocks.map((b) => (b.text.includes(TAB_MARK) ? { ...b, text: restoreTabs(b.text) } : b));
   const textSummary = sanitized.summary.includes(TAB_MARK) ? restoreTabs(sanitized.summary) : sanitized.summary;
-  const image = renderRamDomCrop(scanRoot, lassoRect, occludersAbove, privateRects, opts.includeImage === false || pathPrivate);
+  const image = renderRamDomCrop(scanRoot, lassoRect, occludersFor, privateRects, opts.includeImage === false || pathPrivate);
   const captureReason: LassoCaptureReason | undefined = textBlocks.length === 0 && !image
     ? (sawCrossOriginIframe ? "cross_origin_iframe" : privateHit ? "private_region" : "empty")
     : undefined;

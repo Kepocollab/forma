@@ -85,22 +85,6 @@ export function timerRemainingSec(timer: TimerEntry, nowMs: number = Date.now())
   return Math.max(0, timer.left - (nowMs - timer.startedAt) / 1000);
 }
 
-export function parseTimerPaste(text: string): { label?: string; minutes: number } | null {
-  const clean = text.trim();
-  if (!clean) return null;
-  const bare = /^(\d{1,2})\s*(?:min|m)?$/i.exec(clean);
-  if (bare) {
-    const minutes = Number(bare[1]);
-    return minutes >= 1 && minutes <= 60 ? { minutes } : null;
-  }
-  const labeled = /^([^\d:]{1,24}?)\s*[:\-–]?\s*(\d{1,2})\s*(?:min|m)?$/i.exec(clean);
-  if (!labeled) return null;
-  const label = labeled[1]?.trim();
-  const minutes = Number(labeled[2]);
-  if (!label || !Number.isFinite(minutes) || minutes < 1 || minutes > 60) return null;
-  return { label: label.slice(0, 16), minutes };
-}
-
 export function formatTimerCopy(
   timers: readonly TimerEntry[],
   selectedIds: readonly string[],
@@ -116,7 +100,7 @@ export function formatTimerCopy(
 }
 
 /* ── 02 · MorningRoutine ── */
-export const ROUTINE_MIN_DUR = 10;
+export const ROUTINE_MIN_DUR = 1;
 export const ROUTINE_MAX_SPAN = 180;
 
 export interface RoutineStep {
@@ -229,6 +213,7 @@ export function adjustRoutineWindow(cur: RoutinePersistedState, kind: "wake" | "
     return { ...cur, wake: nextWake, dep: nextDep };
   }
   const nextDep = cur.dep + deltaMin;
+  if (typeof cur.wake !== "number") return { ...cur, dep: nextDep };
   const nextWake = nextDep - curWake > ROUTINE_MAX_SPAN ? nextDep - ROUTINE_MAX_SPAN : nextDep - curWake < minSpan ? nextDep - minSpan : curWake;
   return { ...cur, dep: nextDep, wake: nextWake };
 }

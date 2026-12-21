@@ -24,6 +24,8 @@
     "allow-cover-preloaded",
     "allow-cover-painted",
     "allow-main-handoff",
-    "allow-open-external-url"
+    "allow-open-external-url",
+    "allow-set-lasso-armed",
+    "allow-capture-lasso-region"
   ]
 }

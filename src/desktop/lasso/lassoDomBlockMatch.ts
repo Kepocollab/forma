@@ -7,6 +7,10 @@ import { isPrivateElement } from "./lassoPrivacy";
 import { LASSO_MIN_INTERSECTION, type LassoPoint, type LassoRect } from "./lassoTypes";
 
 const WIDE_LINE_SELECTOR = '.ft-ln, .ft-prompt, code, pre, li, tr, [role="listitem"], [role="row"]';
+const TABLE_CELL_MIN_INTERSECTION = 0.15;
+const TABLE_ROW_MIN_INTERSECTION = 0.15;
+const TABLE_ROW_MIN_WIDTH_SPAN = 0.35;
+const TABLE_ROW_MIN_HEIGHT_SPAN = 0.3;
 const STRICT_PRIVATE_ATTR_SEL =
   'input[type="password"], input[type="hidden"], [autocomplete*="password"], [autocomplete*="cc-"], [autocomplete~="one-time-code"]';
 const PRIVATE_AUTOCOMPLETE_RE = /^(?:cc-|current-password|new-password|one-time-code)/i;
@@ -69,10 +73,21 @@ function pointInPolygon(x: number, y: number, points: readonly LassoPoint[]): bo
   return inside;
 }
 
+function hasClosedPolygon(points: readonly LassoPoint[], lassoRect: LassoRect): boolean {
+  return points.length >= 4 && polygonSignedArea(points) >= lassoRect.w * lassoRect.h * 0.25;
+}
+
+function pointInsideLasso(
+  x: number, y: number, lassoRect: LassoRect, points: readonly LassoPoint[], occluders: readonly LassoRect[],
+): boolean {
+  if (x < lassoRect.x || x > lassoRect.x + lassoRect.w || y < lassoRect.y || y > lassoRect.y + lassoRect.h) return false;
+  if (hasClosedPolygon(points, lassoRect) && !pointInPolygon(x, y, points)) return false;
+  return occluders.length === 0 || !occluders.some((o) => x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h);
+}
+
 /** Prevents corner neighbor leakage when `points` enclose a curved/oval loop (`>= 25%` of bbox area). */
 export function rectIntersectsLassoPolygon(rect: LassoRect, lassoRect: LassoRect, points: readonly LassoPoint[]): boolean {
-  if (points.length < 4) return true;
-  if (polygonSignedArea(points) < lassoRect.w * lassoRect.h * 0.25) return true;
+  if (!hasClosedPolygon(points, lassoRect)) return true;
   const inter = intersectRects(rect, lassoRect);
   if (!inter) return false;
   for (const fx of [0.2, 0.5, 0.8]) {
@@ -81,6 +96,51 @@ export function rectIntersectsLassoPolygon(rect: LassoRect, lassoRect: LassoRect
     }
   }
   return points.some((pt) => pt.x >= rect.x && pt.x <= rect.x + rect.w && pt.y >= rect.y && pt.y <= rect.y + rect.h);
+}
+
+/**
+ * Row-level recall for `<tr>`/`<tfoot>` rows inside curved ellipses (e.g. `Total` / header corner cells):
+ * promotes the full row when the lasso spans `>= 35%` of its width & `>= 30%` of its height and either
+ * contains the row center or covers `>= 15%` of its visible area (never firing on single-cell loops).
+ */
+export function rowMatchesLasso(
+  rowRect: LassoRect, lassoRect: LassoRect, points: readonly LassoPoint[], occluders: readonly LassoRect[],
+): boolean {
+  if (rowRect.w <= 0 || rowRect.h <= 0) return false;
+  const inter = intersectRects(rowRect, lassoRect);
+  if (!inter) return false;
+  if (inter.w / Math.max(1, rowRect.w) + 1e-9 < TABLE_ROW_MIN_WIDTH_SPAN) return false;
+  if (inter.h / Math.max(1, rowRect.h) + 1e-9 < TABLE_ROW_MIN_HEIGHT_SPAN) return false;
+  const vis = occluders.length > 0 ? visibleAreaOutsideOccluders(inter, occluders) : inter.w * inter.h;
+  if (vis <= 0) return false;
+  const cx = rowRect.x + rowRect.w * 0.5, cy = rowRect.y + rowRect.h * 0.5;
+  if (pointInsideLasso(cx, cy, lassoRect, points, occluders)) return true;
+  return vis / Math.max(1, rowRect.w * rowRect.h) + 1e-9 >= TABLE_ROW_MIN_INTERSECTION
+    && rectIntersectsLassoPolygon(rowRect, lassoRect, points);
+}
+
+/** Computes the set of multi-cell `tr` / `[role="row"]` elements whose rows intersect the lasso. */
+export function collectPromotedTableRows(
+  rows: ReadonlyMap<Element, readonly LassoRect[]>,
+  lassoRect: LassoRect,
+  points: readonly LassoPoint[],
+  occludersFor: (el: Element) => readonly LassoRect[],
+): Set<Element> {
+  const promoted = new Set<Element>();
+  for (const [rowEl, rects] of rows) {
+    if (rects.length < 2) continue;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const r of rects) {
+      if (r.x < x0) x0 = r.x; if (r.y < y0) y0 = r.y;
+      if (r.x + r.w > x1) x1 = r.x + r.w; if (r.y + r.h > y1) y1 = r.y + r.h;
+    }
+    const cellUnion: LassoRect = { x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0) };
+    const raw = typeof rowEl.getBoundingClientRect === "function" ? rowEl.getBoundingClientRect() : null;
+    const rawRect = raw && raw.width > 0 && raw.height > 0 ? { x: raw.left, y: raw.top, w: raw.width, h: raw.height } : null;
+    const rowRect = rawRect ? (intersectRects(rawRect, cellUnion) ?? cellUnion) : cellUnion;
+    if (rowMatchesLasso(rowRect, lassoRect, points, occludersFor(rowEl))) promoted.add(rowEl);
+  }
+  return promoted;
 }
 
 /** Collects clipped client line rects from `Range.getClientRects()` when supported. */
@@ -154,6 +214,11 @@ export function blockMatchesLasso(
   if (occluders.length > 0 && visibleAreaOutsideOccluders(inter, occluders) <= 0) return false;
   if (!rectIntersectsLassoPolygon(rect, lassoRect, points)) return false;
   if (rectIntersectionRatio(rect, lassoRect) + 1e-9 >= LASSO_MIN_INTERSECTION) return true;
+  if (tag === "TD" || tag === "TH") {
+    const cx = rect.x + rect.w * 0.5, cy = rect.y + rect.h * 0.5;
+    if (pointInsideLasso(cx, cy, lassoRect, points, occluders)) return true;
+    if (rectIntersectionRatio(rect, lassoRect) + 1e-9 >= TABLE_CELL_MIN_INTERSECTION) return true;
+  }
   if (tag === "TEXTAREA" || tag === "IFRAME" || el.getAttribute("data-link-block") !== null) {
     return (inter.w * inter.h) / Math.max(1, lassoRect.w * lassoRect.h) + 1e-9 >= 0.4;
   }

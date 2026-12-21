@@ -22,8 +22,7 @@ export interface RealDesktopPopupProps {
 }
 
 const DEV_LAUNCH_CMD = "npm run desktop:dev";
-const REPO_URL = "https://github.com/Kepocollab/forma";
-const RELEASES_URL = "https://github.com/Kepocollab/forma/releases";
+const DESKTOP_GUIDE_URL = "https://github.com/Kepocollab/forma#try-it-on-a-real-desktop-trait-desktop";
 
 export function RealDesktopPopup({
   anchor,
@@ -140,17 +139,9 @@ export function RealDesktopPopup({
   const trustNote = os === "mac"
     ? (fr ? "1er lancement : Réglages Système → Confidentialité et sécurité → Ouvrir quand même." : "First launch: System Settings → Privacy & Security → Open Anyway.")
     : (fr ? "1er lancement : SmartScreen → Informations complémentaires → Exécuter quand même." : "First launch: SmartScreen → More info → Run anyway.");
-  const perks = fr
-    ? [
-        "Calque transparent au-dessus de vos vraies apps",
-        "Lit et relie n’importe quelle fenêtre ouverte",
-        "Moteur Rust local et clic-à-travers natif",
-      ]
-    : [
-        "Transparent overlay over your real apps",
-        "Reads and links any open window",
-        "Local Rust engine and native click-through",
-      ];
+  const summary = fr
+    ? "Calque transparent au-dessus de vos vraies apps : lit et relie toute fenêtre ouverte en local."
+    : "Transparent overlay over your real apps: reads and links any open window locally.";
 
   return (
     <Popup
@@ -178,35 +169,21 @@ export function RealDesktopPopup({
           </button>
         </div>
 
-        <ul className="rd-perks">
-          {perks.map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ul>
+        <p className="rd-trust-note">{summary}</p>
 
         <a
-          href={RELEASES_URL}
+          href={DESKTOP_GUIDE_URL}
           target="_blank"
           rel="noopener noreferrer"
           className="rd-primary forma-press forma-focus-glow"
-          data-testid="real-desktop-releases-link"
-          onClick={openLink(RELEASES_URL)}
+          data-testid="real-desktop-guide-link"
+          onClick={openLink(DESKTOP_GUIDE_URL)}
         >
-          <span>{fr ? "Télécharger pour Mac / Windows" : "Download for Mac / Windows"}</span>
+          <span>{fr ? "Guide TRAIT Desktop (GitHub)" : "TRAIT Desktop guide (GitHub)"}</span>
           <ExternalLink size={14} aria-hidden="true" />
         </a>
 
         <div className="rd-meta-row">
-          <a
-            href={REPO_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rd-text-link forma-focus-glow"
-            data-testid="real-desktop-repo-link"
-            onClick={openLink(REPO_URL)}
-          >
-            {fr ? "Voir sur GitHub" : "View on GitHub"}
-          </a>
           <button
             type="button"
             className="rd-dev-toggle forma-press forma-focus-glow"
@@ -219,8 +196,6 @@ export function RealDesktopPopup({
           </button>
         </div>
 
-        <p className="rd-trust-note" data-testid="real-desktop-trust-note">{trustNote}</p>
-
         <div
           className="rd-accordion"
           data-open={devOpen ? "true" : "false"}
@@ -229,6 +204,7 @@ export function RealDesktopPopup({
         >
           <div className="rd-accordion-inner">
             <div className="rd-dev-body">
+              <p className="rd-trust-note" data-testid="real-desktop-trust-note">{trustNote}</p>
               <div className="rd-cmd" data-testid="real-desktop-cmd">
                 <code>{DEV_LAUNCH_CMD}</code>
                 <button

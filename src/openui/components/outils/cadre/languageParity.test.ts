@@ -192,7 +192,7 @@ describe("Strict FR/EN language parity (explicit & inherited host lang)", () => 
       "w4 = WeeklyMenu([], $m)",
       "root = Surface([w1, w2, w3, w4])",
     ].join("\n"), "fr");
-    expect(frHtml).toContain('value="Chez Paulette"');
+    expect(frHtml).toContain('value="Addition"');
     expect(frHtml).toContain(">Pourboire<");
     const hbHeaders = frHtml.match(/class="hb-dh[^"]*"[^>]*>([A-Z])<\/span>/g)?.map((s) => s.slice(-8, -7)) ?? [];
     expect(hbHeaders).toEqual(["L", "M", "M", "J", "V", "S", "D"]);

@@ -1,4 +1,6 @@
 /** Shared theme/lang/home helpers for the prewarmed native overlay page. */
+import { readZoom } from "@/components/companion/trait/avatarZoom";
+import { computeTraitSafeMargins } from "@/components/companion/trait/traitBounds";
 
 export type OverlayTheme = "light" | "dark";
 export type OverlayLang = "fr" | "en";
@@ -35,7 +37,16 @@ export function readOverlayLang(): OverlayLang {
 export function overlayHomeOrigin(): { x: number; y: number } {
   const w = typeof window === "undefined" ? 1280 : window.innerWidth;
   const h = typeof window === "undefined" ? 800 : window.innerHeight;
-  return { x: Math.max(160, w - 170), y: Math.max(160, h - 178) };
+  const baseRadius = w <= 639 ? 26 : 30;
+  const m = computeTraitSafeMargins(baseRadius * readZoom(), undefined, 0, true);
+  const fitX = w > m.left + m.right;
+  const fitY = h > m.top + m.bottom;
+  const targetX = w - Math.max(170, m.right + 16);
+  const targetY = h - Math.max(178, m.bottom + 24);
+  return {
+    x: fitX ? Math.min(w - m.right, Math.max(m.left, Math.round(targetX))) : Math.round(w / 2),
+    y: fitY ? Math.min(h - m.bottom, Math.max(m.top, Math.round(targetY))) : Math.round(h / 2),
+  };
 }
 
 export function paintOverlayTheme(next: OverlayTheme): void {

@@ -58,6 +58,7 @@ export function useDesktopStageEvents({
         extraContext: d.context,
         mode: d.mode ?? (isNotebookIntent(brief) ? "notebook" : "auto"),
         targetToolId: d.targetToolId,
+        ...(d.prebuiltCode ? { prebuiltCode: d.prebuiltCode } : {}),
       });
     };
     window.addEventListener(LINK_DRAW_EVENT, onLinkDraw);

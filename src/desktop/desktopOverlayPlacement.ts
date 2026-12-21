@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { computeActorSafeMargins, readCompanionSpot } from "@/openui/components/outils/cadre/traitHandoff";
 import { linkWindowById } from "./link/windowTargets";
+import { isNativeOverlay } from "./native/shellEnv";
 import type { SurfaceKind } from "./desktopOverlayProgramChecks";
 
 export {
@@ -23,10 +24,9 @@ const isElVisible = (el: HTMLElement): boolean => {
   const style = typeof getComputedStyle === "function" ? getComputedStyle(el) : null;
   return !(style && (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0));
 };
-const isNativeShell = (): boolean => typeof document !== "undefined" && document.documentElement?.dataset?.shell === "native";
 
 export function readDesktopSafeRect(vw: number, vh: number): DesktopRect {
-  const isNative = isNativeShell();
+  const isNative = isNativeOverlay();
   let left = isNative ? 16 : (vw >= 900 ? 108 : 14);
   if (!isNative && vw >= 640 && typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
     let maxIconRight = 0;
@@ -73,7 +73,7 @@ export function readDesktopObstacles(excludeEl?: HTMLElement | null, ignoreTrait
     }
   };
   collect(OPEN_WIN_SELECTOR, (r) => ({ ...toRect(r), weight: r.width * r.height > vpArea * 0.55 ? 1 : 4 }), true);
-  if (!isNativeShell() && vw >= 640) collect(".wd-icon", (r) => ({ ...toRect(r), weight: 24, pad: 10 }));
+  if (!isNativeOverlay() && vw >= 640) collect(".wd-icon", (r) => ({ ...toRect(r), weight: 24, pad: 10 }));
   collect(HANDLE_SELECTOR, (r) => ({ ...toRect(r), weight: 1000, pad: 12 }));
   collect(OBSTACLE_SELECTOR, (r) => ({ ...toRect(r), weight: 12 }));
   if (!ignoreTrait && vw >= 640) {

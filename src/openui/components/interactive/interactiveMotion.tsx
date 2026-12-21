@@ -25,7 +25,7 @@ export function LiquidValue({
   text, active = true, numericOnly = false,
 }: { text: string; active?: boolean; numericOnly?: boolean }) {
   const hydrated = useHydrated();
-  if (!hydrated || !active || !/\d/.test(text)) return <>{text}</>;
+  if (!hydrated || !active || !/\d/.test(text) || prefersReducedMotion()) return <>{text}</>;
   if (numericOnly && (text.length > 28 || (text.match(PROSE_WORD_RE)?.length ?? 0) > 2)) {
     return <>{text}</>;
   }

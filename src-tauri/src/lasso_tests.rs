@@ -129,4 +129,53 @@ fn fallback_text_area_tail_preserves_recent_terminal_lines_not_head_scrollback()
     assert!(lines.iter().all(|b| !b.text.contains("Last login:")));
     assert!(lines.iter().any(|b| b.text.contains("EADDRINUSE")));
     assert_eq!(lines.last().unwrap().text, "at Server.setupListenHandle (node:net:1898:16)");
+    // Lines must be distributed vertically across area_vis (y in [150..270]), never stacked on one identical box.
+    assert!(lines.windows(2).all(|w| w[1].y > w[0].y));
+    assert!(lines.iter().all(|b| b.y >= 150.0 && b.y + b.h <= 270.1));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn skips_macos_system_chrome_buttons_only() {
+    for sub in ["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"] {
+        assert!(crate::ax_read::is_system_chrome_button("AXButton", sub), "{sub}");
+        assert!(crate::ax_read::is_system_chrome_button(sub, ""), "{sub}");
+    }
+    assert!(!crate::ax_read::is_system_chrome_button("AXButton", ""));
+    assert!(!crate::ax_read::is_system_chrome_button("AXButton", "AXToolbarButton"));
+}
+
+#[test]
+fn tauri_acl_declares_both_lasso_commands_and_permissions() {
+    let build_rs = include_str!("../build.rs");
+    let cap_json = include_str!("../capabilities/default.json");
+    assert!(build_rs.contains("\"set_lasso_armed\""));
+    assert!(build_rs.contains("\"capture_lasso_region\""));
+    assert!(cap_json.contains("\"allow-set-lasso-armed\""));
+    assert!(cap_json.contains("\"allow-capture-lasso-region\""));
+}
+
+#[test]
+fn occluded_sensitive_window_never_false_positives_private_hit_and_cancel_flag_works() {
+    let region = LassoRect { x: 100.0, y: 100.0, w: 300.0, h: 200.0 };
+    // Frontmost Chrome maximizes over region; 1Password behind it is 100% occluded (vis_area == 0).
+    let wins = [
+        ("Chrome", "Dashboard", [0.0, 0.0, 1440.0, 900.0]),
+        ("1Password", "Vault", [50.0, 50.0, 600.0, 500.0]),
+    ];
+    let rects: Vec<[f64; 4]> = wins.iter().map(|w| w.2).collect();
+    let vis: Vec<f64> = (0..rects.len()).map(|i| visible_overlap_area(rects[i], &rects[..i], region)).collect();
+    let private_hit = wins.iter().enumerate().any(|(i, (a, t, _))| vis[i] > 0.0 && is_sensitive_window(a, t));
+    assert_eq!(vis[1], 0.0);
+    assert!(!private_hit);
+    assert_eq!(select_primary_window_idx(&rects, region), Some(0));
+
+    // Cancellation Arc<AtomicBool> flips cleanly across threads and UTF-16 surrogate lengths are exact.
+    let cancel = Arc::new(AtomicBool::new(false));
+    let worker_flag = Arc::clone(&cancel);
+    assert!(!worker_flag.load(Ordering::Relaxed));
+    cancel.store(true, Ordering::Relaxed);
+    assert!(worker_flag.load(Ordering::Relaxed));
+    assert_eq!("🚀 deploy".chars().next().unwrap().len_utf16(), 2);
+    assert_eq!("abc".chars().next().unwrap().len_utf16(), 1);
 }

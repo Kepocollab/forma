@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { computeTraitSafeMargins } from "@/components/companion/trait/traitBounds";
 import { applyMainLang, applyMainTheme, installMainResumeHandshake, LANG_SYNC_EVENT } from "./mainHandshake";
+import { resolveHandoffTrait } from "./nativeOverlayFocus";
 import { fadeOutReturnCover } from "./returnCover";
 import { hideOverlay, notifyMainPainted, notifyReturnRevealed, onReturnReveal } from "./tauriBridge";
 
@@ -170,5 +173,70 @@ describe("main-window resume handshake", () => {
     target.dispatchEvent(new CustomEvent("forma-resume", { detail: { seq: 1 } }));
     uninstall();
     uninstall();
+  });
+});
+
+describe("native WKWebView motion, handoff & zero-reflow invariants", () => {
+  it("aligns resolveHandoffTrait to computeTraitSafeMargins with 0px jump across screens", () => {
+    vi.stubGlobal("document", { documentElement: { dataset: { shell: "native" } } });
+    const m = computeTraitSafeMargins(30, undefined, 0);
+    expect(resolveHandoffTrait({ x: 0, y: 0, w: 1200, h: 800 }, undefined, 100, 1440, 900)).toBeNull();
+    expect(resolveHandoffTrait({ x: 0, y: 0, w: 1200, h: 800 }, 2, 2, 1440, 900)).toEqual({ x: m.left, y: m.top });
+    expect(resolveHandoffTrait({ x: 0, y: 0, w: 1440, h: 900 }, 1438, 898, 1440, 900)).toEqual({ x: 1440 - m.right, y: 900 - m.bottom });
+    expect(resolveHandoffTrait({ x: 100, y: 50, w: 1000, h: 700 }, 400, 300, 1440, 900)).toEqual({ x: 500, y: 350 });
+  });
+
+  it("keeps NativeOverlayRoot reveal hydration post-burn, GPU exit on hide, and zero offsetWidth reflow", () => {
+    const src = readFileSync(new URL("./NativeOverlayRoot.tsx", import.meta.url), "utf8");
+    expect(src).not.toContain("offsetWidth");
+    expect(src).not.toContain(", 520)");
+    expect(src).toContain("REVEAL_HYDRATE_FALLBACK_MS = 1550");
+    expect(src).toContain("STAGE_EXIT_MS = 170");
+    expect(src).toContain("playStageExit(desktopHost())");
+    expect(src).toContain("prefersReturnReducedMotion()");
+  });
+
+  it("eliminates sync offsetWidth reflow in nativeDockRoving and filters ambient hit-region wakes", () => {
+    const roving = readFileSync(new URL("./nativeDockRoving.tsx", import.meta.url), "utf8");
+    expect(roving).not.toContain("offsetWidth");
+    expect(roving).toContain("requestAnimationFrame");
+    // Initial measurement in useEffect must be rAF-deferred via scheduleMeasure(), not sync measure().
+    expect(roving).toMatch(/scheduleMeasure\(\);[\s\S]*new ResizeObserver\(scheduleMeasure\)/);
+    expect(roving).not.toMatch(/pillRef\.current\.style\.transition = "";\s*\}\s*measure\(\);/);
+
+    const dock = readFileSync(new URL("./NativeDock.tsx", import.meta.url), "utf8");
+    expect(dock).toContain("useState(false)");
+    expect(dock).not.toContain("380");
+    expect(dock).toContain("onPointerEnter={warmHandle}");
+    expect(dock).toContain("onPointerDown={warmHandle}");
+    expect(dock).toContain("onFocus={warmHandle}");
+    expect(dock).toContain("if (prewarm) setWarm(false)");
+    expect(dock).toContain("warm && !mounted");
+
+    const css = readFileSync(new URL("./native.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.ns-prewarm\s*\{[^}]*height:\s*362px[^}]*box-shadow:\s*var\(--shadow-z3\)[^}]*opacity:\s*0\.001[^}]*transform:\s*translate3d\(0,\s*0,\s*0\)/);
+    expect(css).toMatch(/\.ns-pop\s*\{[^}]*contain:\s*layout style;[^}]*will-change:\s*transform, opacity;/);
+    expect(css).not.toMatch(/\.ns-pop\s*\{[^}]*contain:[^;]*paint/);
+    expect(css).toMatch(/prefers-reduced-motion: reduce[\s\S]*\.ns-pop,\s*\.ns-pop\[data-closing="true"\]\s*\{\s*will-change:\s*auto;/);
+
+    const hits = readFileSync(new URL("./useNativeHitRegions.ts", import.meta.url), "utf8");
+    expect(hits).toContain("passive: true");
+    expect(hits).toContain("AMBIENT_ANIMATION_RE");
+    expect(hits).toContain("GEOMETRY_TRANSITION_PROPS");
+    for (const ambient of ["trait-dot", "rp-mark", "lasso-wire", "trait-ring"]) expect(hits).toContain(ambient);
+  });
+
+  it("uses dynamic half-size & separate pending slots in useLassoTraitFlight and live reduced-motion in DesktopCompanion", () => {
+    const flight = readFileSync(new URL("../lasso/useLassoTraitFlight.ts", import.meta.url), "utf8");
+    expect(flight).not.toContain("- 36");
+    expect(flight).toContain("st.halfW");
+    expect(flight).toContain("st.halfH");
+    expect(flight).toContain("pendingStreamPhase");
+    expect(flight).toContain("pendingPerch");
+
+    const companion = readFileSync(new URL("../DesktopCompanion.tsx", import.meta.url), "utf8");
+    expect(companion).not.toContain("useRef(prefersReduced())");
+    expect(companion).toContain('matchMedia("(prefers-reduced-motion: reduce)")');
+    expect(companion).toContain('addEventListener("change"');
   });
 });

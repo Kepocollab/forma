@@ -23,13 +23,13 @@ const J = JSON.stringify;
 const TOOL_SPECS: Readonly<Record<DrawableToolId, ToolPromptSpec>> = {
   /* ── Temps (5) ── */
   minuteur: {
-    sig: "KitchenTimer(title, minutes, $state, lang)",
-    note: 'title: string; minutes: integer 1..60; lang: "fr" | "en".',
+    sig: "KitchenTimer(title, minutes, $state, lang, seconds?)",
+    note: 'title: string; minutes: number 0..60 (decimals ok, e.g. 1.5 for 01:30) or optional exact seconds 1..3600 (e.g. 1, $state, "en", 30 or 0, $state, "en", 90 for 1m30/90s — NEVER round 1m30 to 2); lang: "fr" | "en".',
     call: (l, s) => `KitchenTimer(${J(l === "fr" ? "Pâtes" : "Pasta")}, 9, ${s}, ${J(l)})`,
   },
   routine: {
     sig: "MorningRoutine(departure, steps, $state, lang)",
-    note: 'departure: "HH:MM"; steps: concrete array of "Label:minutes" (each 10..90 min, e.g. ["Shower:12", "Breakfast:15"], never "Task 1").',
+    note: 'departure: "HH:MM"; steps: concrete array of "Label:minutes" (each 1..90 min, preserve short steps like "Pack:5", e.g. ["Shower:15", "Coffee:10", "Pack:5"], never "Task 1").',
     call: (l, s) => `MorningRoutine("08:15", [${J(l === "fr" ? "Douche:8" : "Shower:8")}, ${J(l === "fr" ? "Petit-déj:10" : "Breakfast:10")}], ${s}, ${J(l)})`,
   },
   partir: {
@@ -54,23 +54,23 @@ const TOOL_SPECS: Readonly<Record<DrawableToolId, ToolPromptSpec>> = {
     call: (l, s) => `WeeklyEnvelopes([${J(`${l === "fr" ? "Courses" : "Groceries"}:90:55`)}, ${J(`${l === "fr" ? "Sorties" : "Fun"}:40:18`)}], ${s}, ${J(l)}, "week")`,
   },
   addition: {
-    sig: "BillSplit(place, people, items, tip, $state, lang)",
-    note: 'place: short venue string; people: natural short names[] (e.g. ["You", "Maya", "Sam", "Leo"] or ["Toi", "Léa", "Sam", "Noé"] — NEVER "Friend 1".."Friend 4" or "Person 1"); items: concrete "Dish:price:mask" where mask "1,0,1" matches people order (if user gives only a total like $78.10 for 4, emit ["Dinner:78.10:1,1,1,1"] — NEVER []); tip: number 0..25.',
+    sig: "BillSplit(place, people, items, tip, $state, lang, alreadyPaid?)",
+    note: 'place: short venue string; people: natural short names[] (e.g. ["You", "Maya", "Sam", "Leo"] or ["Toi", "Léa", "Sam", "Noé"] — NEVER "Friend 1".."Friend 4" or "Person 1"); items: concrete "Dish:price:mask" (if user gives only a total like $78.10 for 4, emit ["Dinner:78.10:1,1,1,1"]; if NO items or total are given, pass [] for $0 empty bill or use OutilClarify — NEVER invent dishes); tip: number 0..25; alreadyPaid?: optional number[] aligned with people (e.g. [30, 0, 0, 0] when one person already paid $30). On contradictions (e.g. 0 people), emit OutilClarify instead of BillSplit.',
     call: (l, s) => `BillSplit(${J(l === "fr" ? "Bistrot" : "Dinner")}, ["You", "Alex", "Sam", "Maya"], [${J(l === "fr" ? "Salade:9:0,1,0,0" : "Salad:9:0,1,0,0")}, ${J("Pizza:14:1,1,1,1")}], 0, ${s}, ${J(l)})`,
   },
   abonnements: {
     sig: "SubDial(subs, $state, lang)",
-    note: 'subs: concrete array of "Name:day:price" (day 1..31; e.g. ["Music:12:10.99", "Gym:1:29.90"], never "Item 1").',
+    note: 'subs: concrete array of "Name:day:price" (day 1..31; e.g. ["Music:12:10.99", "Gym:1:29.90"], never "Item 1"). If user gives NO subscriptions, pass [] ($0 empty dial) or use OutilClarify — NEVER invent subscriptions.',
     call: (l, s) => `SubDial([${J(`${l === "fr" ? "Musique" : "Music"}:12:10.99`)}, ${J(`${l === "fr" ? "Salle" : "Gym"}:1:29.90`)}], ${s}, ${J(l)})`,
   },
   tirelire: {
     sig: "SavingsJar(goal, target, saved, weekly, $state, lang)",
-    note: "goal: string; target>=10; saved>=0; weekly: integer 5..100.",
+    note: "goal: string; target>=10; saved>=0 (0 if unmentioned — never invent 240); weekly>=5 (dynamic ceiling up to target — NEVER clamp to 100).",
     call: (l, s) => `SavingsJar(${J(l === "fr" ? "Vélo" : "Bike")}, 600, 120, 25, ${s}, ${J(l)})`,
   },
   kilo: {
     sig: "UnitPriceScale(itemA, itemB, $state, lang)",
-    note: 'each item: "Name:price:qty:unit" with unit g|kg|cl|l|pièce.',
+    note: 'each item: "Name:price:qty:unit" with native units g|kg|oz|lb|ml|cl|L|pièce (1 lb = 16 oz; preserve user oz/lb).',
     call: (l, s) => `UnitPriceScale(${J(l === "fr" ? "Café 250g:4.20:250:g" : "Coffee 250g:4.20:250:g")}, ${J(l === "fr" ? "Café 1kg:13.90:1:kg" : "Coffee 1kg:13.90:1:kg")}, ${s}, ${J(l)})`,
   },
   /* ── Maison (5) ── */
@@ -252,8 +252,10 @@ export function buildToolStrictPrompt(toolId: DrawableToolId, lang: "fr" | "en")
     "- Extract the user's EXACT items, numbers, prices, quantities, names, times, dates, and titles from their message.",
     "- Keep strings concise (<= 44 chars) and valid JSON double-quoted strings.",
     '- NEVER use generic numbered placeholders ("Friend 1", "Friend 2", "Friend 3", "Friend 4", "Person 1", "Item 1", "Option 1", "Task 1"). When the user mentions a count (e.g. "4 friends"), emit natural short editable names (["You", "Maya", "Sam", "Leo"] or ["Toi", "Léa", "Sam", "Noé"]) and concrete domain items ready for inline editing.',
-    '- NEVER invent unrequested filler items if the user didn\'t mention them; pass [] or "" for unmentioned optional arrays/strings (or keep defaults only when required, like minutes 1..60).',
-    "- Respect exact numeric bounds (KitchenTimer minutes 1..60, BillSplit tip 0..25, SavingsJar weekly 5..100, RecipeCard servings 1..12, WaterGlass goalMl 500..5000).",
+    '- NEVER invent unrequested filler items, dishes, subscriptions, or savings when missing: pass [] (empty $0 tool) or emit OutilClarify.',
+    "- On contradictions or invalid math (e.g. splitting among 0 people), emit OutilClarify — NEVER emit BillSplit or NaN.",
+    "- Respect exact values & units: KitchenTimer exact seconds (minutes=1.5 or seconds=90 for 01:30, never round 1m30 to 2), BillSplit tip 0..25 & optional alreadyPaid ([30, 0, 0, 0]), SavingsJar uncapped weekly>=5 up to target, UnitPriceScale native g|kg|oz|lb|ml|cl|L|pièce, MorningRoutine steps 1..90 min, RecipeCard servings 1..12, WaterGlass goalMl 500..5000.",
+    "- Multi-tool composition: when the user explicitly requests 2 distinct tools together (e.g. PillBox + WaterGlass, BudgetSplit + CountdownBlock), emit root = Surface([toolA, toolB]) with separate $state variables.",
     `- Match the user's language and currency symbol (${J(lang)} for the final lang argument; never emit French text or € for an English/$ prompt).`,
   ].join("\n");
 }

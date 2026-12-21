@@ -105,7 +105,7 @@ describe("Argent domain logic (parity with t-argent.js)", () => {
   });
 
   it("08 · Abonnements: monthlyTotal, annual savings, and nextDebit", () => {
-    const subs = parseSubs([], "fr");
+    const subs = parseSubs(["Salle de sport:1:29.90", "Streaming vidéo:4:13.49", "Journal en ligne:9:9.99", "Musique:18:11.99", "Stockage en ligne:22:2.99"], "fr");
     expect(num(monthlyTotal(subs))).toBe("68,36");
     const cutStreaming = subs.map((s, i) => (i === 1 ? { ...s, on: false } : s));
     expect(num(Math.round(monthlyTotal(cutStreaming) * 12 * 100) / 100)).toBe("658,44");
@@ -160,7 +160,7 @@ describe("Argent selection & paste parsers", () => {
     expect(copied).toBe("Courses : reste 46 € (7,67 €/j)");
     const bill = parseBillData([], [], "fr");
     expect(bill.people).toEqual(["Toi", "Léa", "Sam"]);
-    expect(bill.items).toHaveLength(5);
+    expect(bill.items).toHaveLength(0);
   });
 });
 describe("OpenUI createParser & SSR rendering (0 errors + SVG/CSS guards)", () => {

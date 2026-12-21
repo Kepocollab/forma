@@ -4,6 +4,10 @@
  * no-op outside Tauri, so the web build never throws or rejects.
  */
 
+import { isNativeOverlay, isTauriHost } from "./shellEnv";
+
+export { isNativeOverlay, isTauriHost };
+
 export type DesktopPlatform = "mac" | "windows" | "linux";
 
 export interface DesktopInfo {
@@ -50,9 +54,7 @@ function getInternals(): TauriInternals | null {
 }
 
 export function isNativeShell(): boolean {
-  if (getInternals()) return true;
-  if (typeof location === "undefined") return false;
-  return location.protocol === "tauri:" || new URLSearchParams(location.search).get("shell") === "native";
+  return isTauriHost();
 }
 
 export async function setClickThrough(ignore: boolean): Promise<void> {

@@ -1,11 +1,12 @@
 //! macOS CoreGraphics + ImageIO RAM-only JPEG capture below Forma's overlay (`<= 350 KiB`, zero temp files).
 #![cfg(target_os = "macos")]
 
-use std::ffi::c_void;
+use std::ffi::{c_char, c_void};
+use std::sync::OnceLock;
 
 use crate::lasso::{fit_dimensions, LassoRect, MAX_IMAGE_DIM, MAX_JPEG_BYTES};
 use crate::macos_cf::{
-    cf_number_i64, kCFTypeDictionaryKeyCallBacks, kCFTypeDictionaryValueCallBacks,
+    cf_number_f64, cf_number_i64, kCFTypeDictionaryKeyCallBacks, kCFTypeDictionaryValueCallBacks,
     CFArrayGetCount, CFArrayGetTypeID, CFArrayGetValueAtIndex, CFDictionaryCreate,
     CFDictionaryGetTypeID, CFDictionaryGetValue, CFGetTypeID, CFNumberCreate, CFRef, CFRelease,
     CFStringCreateWithCString, UTF8,
@@ -51,6 +52,7 @@ extern "C" {
     static kCGWindowNumber: CFRef;
     static kCGWindowOwnerPID: CFRef;
     static kCGWindowLayer: CFRef;
+    static kCGWindowBounds: CFRef;
 }
 #[link(name = "ImageIO", kind = "framework")]
 extern "C" {
@@ -60,11 +62,61 @@ extern "C" {
     static kCGImageDestinationLossyCompressionQuality: CFRef;
 }
 
-unsafe fn find_overlay_cg_window_id() -> Option<u32> {
+struct BoundsKeys { bx: CFRef, by: CFRef, bw: CFRef, bh: CFRef }
+unsafe impl Send for BoundsKeys {}
+unsafe impl Sync for BoundsKeys {}
+
+fn bounds_keys() -> &'static BoundsKeys {
+    static KEYS: OnceLock<BoundsKeys> = OnceLock::new();
+    KEYS.get_or_init(|| unsafe {
+        let mk = |s: &[u8]| CFStringCreateWithCString(std::ptr::null(), s.as_ptr() as *const c_char, UTF8);
+        BoundsKeys { bx: mk(b"X\0"), by: mk(b"Y\0"), bw: mk(b"Width\0"), bh: mk(b"Height\0") }
+    })
+}
+
+unsafe fn read_window_bounds(dict: CFRef) -> Option<[f64; 4]> {
+    let b = CFDictionaryGetValue(dict, kCGWindowBounds);
+    if b.is_null() || CFGetTypeID(b) != CFDictionaryGetTypeID() { return None; }
+    let k = bounds_keys();
+    let (x, y, w, h) = (
+        cf_number_f64(CFDictionaryGetValue(b, k.bx))?, cf_number_f64(CFDictionaryGetValue(b, k.by))?,
+        cf_number_f64(CFDictionaryGetValue(b, k.bw))?, cf_number_f64(CFDictionaryGetValue(b, k.bh))?,
+    );
+    ([x, y, w, h].iter().all(|v| v.is_finite()) && w > 0.0 && h > 0.0).then_some([x, y, w, h])
+}
+
+fn rect_iou(a: [f64; 4], b: [f64; 4]) -> f64 {
+    let iw = ((a[0] + a[2]).min(b[0] + b[2]) - a[0].max(b[0])).max(0.0);
+    let ih = ((a[1] + a[3]).min(b[1] + b[3]) - a[1].max(b[1])).max(0.0);
+    let inter = iw * ih;
+    if inter <= 0.0 { return 0.0; }
+    inter / (a[2] * a[3] + b[2] * b[3] - inter).max(1.0)
+}
+
+/// Picks our overlay's CGWindowID by bounds/IoU, rejecting tiny menu-bar tray items (`NSStatusBarWindow`).
+fn pick_overlay_wid_candidate(candidates: &[(u32, i64, [f64; 4])], overlay_bounds: [f64; 4]) -> Option<u32> {
+    let pick_for = |want_status_layer: bool| -> Option<u32> {
+        candidates
+            .iter()
+            .filter(|(_, layer, b)| {
+                let layer_ok = if want_status_layer { *layer == 25 } else { *layer > 0 };
+                layer_ok && b[2] >= 200.0 && b[3] >= 200.0
+            })
+            .max_by(|(_, _, a), (_, _, b)| {
+                rect_iou(*a, overlay_bounds)
+                    .total_cmp(&rect_iou(*b, overlay_bounds))
+                    .then_with(|| (a[2] * a[3]).total_cmp(&(b[2] * b[3])))
+            })
+            .map(|(wid, _, _)| *wid)
+    };
+    pick_for(true).or_else(|| pick_for(false))
+}
+
+unsafe fn find_overlay_cg_window_id(overlay_bounds: [f64; 4]) -> Option<u32> {
     let own_pid = std::process::id() as i64;
     let arr = CGWindowListCopyWindowInfo(LIST_ON_SCREEN, 0);
     if arr.is_null() { return None; }
-    let (mut exact, mut fallback) = (None, None);
+    let mut candidates = Vec::new();
     if CFGetTypeID(arr) == CFArrayGetTypeID() {
         for i in 0..CFArrayGetCount(arr) {
             let d = CFArrayGetValueAtIndex(arr, i);
@@ -73,12 +125,13 @@ unsafe fn find_overlay_cg_window_id() -> Option<u32> {
             let layer = cf_number_i64(CFDictionaryGetValue(d, kCGWindowLayer)).unwrap_or(-1);
             let num = cf_number_i64(CFDictionaryGetValue(d, kCGWindowNumber)).unwrap_or(0);
             if num <= 0 || num > u32::MAX as i64 { continue; }
-            if layer == 25 { exact = Some(num as u32); break; }
-            if layer > 0 && fallback.is_none() { fallback = Some(num as u32); }
+            if let Some(bounds) = read_window_bounds(d) {
+                candidates.push((num as u32, layer, bounds));
+            }
         }
     }
     CFRelease(arr);
-    exact.or(fallback)
+    pick_overlay_wid_candidate(&candidates, overlay_bounds)
 }
 
 unsafe fn resize_cg_image(img: CFRef, tw: usize, th: usize) -> Option<CFRef> {
@@ -130,11 +183,13 @@ unsafe fn try_qualities(img: CFRef, qualities: &[f64]) -> Option<Vec<u8>> {
 }
 
 /// Captures `screen_rect` below Forma's overlay window into a RAM-only JPEG (`<= 350 KiB`).
-/// Returns `Err(true)` if Screen Recording permission is denied, `Err(false)` on transient capture failure.
-pub(super) fn capture_jpeg_below_overlay(screen_rect: LassoRect) -> Result<(Vec<u8>, u32, u32), bool> {
+/// Prefers the exact `NSWindow.windowNumber` so `NSStatusBarWindow` (tray icon at layer 25) is never selected.
+pub(super) fn capture_jpeg_below_overlay(
+    screen_rect: LassoRect, exact_wid: Option<u32>, overlay_bounds: [f64; 4],
+) -> Result<(Vec<u8>, u32, u32), bool> {
     unsafe {
         if !CGPreflightScreenCaptureAccess() { return Err(true); }
-        let Some(overlay_wid) = find_overlay_cg_window_id() else { return Err(false); };
+        let Some(overlay_wid) = exact_wid.filter(|&w| w > 0).or_else(|| find_overlay_cg_window_id(overlay_bounds)) else { return Err(false); };
         let bounds = CGRect { origin: CGPoint { x: screen_rect.x, y: screen_rect.y }, size: CGSize { width: screen_rect.w, height: screen_rect.h } };
         let raw = CGWindowListCreateImage(bounds, LIST_BELOW_WINDOW, overlay_wid, 0);
         if raw.is_null() { return Err(false); }
@@ -157,5 +212,22 @@ pub(super) fn capture_jpeg_below_overlay(screen_rect: LassoRect) -> Result<(Vec<
         let out = try_qualities(img, &[0.65, 0.45, 0.32]).map(|b| (b, tw as u32, th as u32));
         CGImageRelease(img);
         out.ok_or(false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pick_overlay_wid_candidate;
+
+    #[test]
+    fn rejects_tray_status_bar_icon_and_picks_real_overlay_by_bounds() {
+        let overlay_bounds = [0.0, 38.0, 1512.0, 944.0];
+        let candidates = [
+            (101, 25, [1280.0, 0.0, 28.0, 24.0]),        // NSStatusBarWindow tray icon listed first!
+            (202, 0, [100.0, 80.0, 1200.0, 760.0]),      // main window (layer 0)
+            (303, 25, [0.0, 38.0, 1512.0, 944.0]),       // real transparent overlay
+        ];
+        assert_eq!(pick_overlay_wid_candidate(&candidates, overlay_bounds), Some(303));
+        assert_eq!(pick_overlay_wid_candidate(&[(101, 25, [1280.0, 0.0, 28.0, 24.0])], overlay_bounds), None);
     }
 }

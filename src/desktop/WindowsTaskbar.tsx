@@ -22,6 +22,7 @@ export interface WindowsTaskbarProps {
   onCloseStart: () => void;
   onTaskbarAppClick: (id: DesktopAppId, from: DOMRect | null) => void;
   onOpenApp: (id: DesktopAppId, from?: DOMRect | null) => void;
+  onOpenFolder?: (folderId: string, from?: DOMRect) => void;
   onExitDesktop: () => void;
   onToggleTheme: () => void;
   theme: "light" | "dark";
@@ -32,6 +33,11 @@ const isReducedMotion = () =>
   typeof window !== "undefined"
   && typeof window.matchMedia === "function"
   && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const isMobileOrCoarse = () =>
+  typeof window !== "undefined"
+  && (window.innerWidth <= 640
+    || (typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches));
 
 function useClock(fr: boolean) {
   const [now, setNow] = useState(() => new Date());
@@ -48,7 +54,7 @@ function useClock(fr: boolean) {
 
 export function WindowsTaskbar({
   lang, windows, activeApp, startOpen, onToggleStart, onCloseStart,
-  onTaskbarAppClick, onOpenApp, onExitDesktop, onToggleTheme, theme, autoHide = false,
+  onTaskbarAppClick, onOpenApp, onOpenFolder, onExitDesktop, onToggleTheme, theme, autoHide = false,
 }: WindowsTaskbarProps) {
   const fr = lang === "fr";
   const { time, date } = useClock(fr);
@@ -59,7 +65,7 @@ export function WindowsTaskbar({
   useEffect(() => {
     if (!startOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!e.isComposing && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeStartRef.current(); }
+      if (!e.defaultPrevented && !e.isComposing && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeStartRef.current(); }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -77,11 +83,25 @@ export function WindowsTaskbar({
   const prevTrashPresentRef = useRef(trashPresent);
   const flipAnimsRef = useRef<Animation[]>([]);
   const [revealed, setRevealed] = useState(false);
+  const [disableAutoHide, setDisableAutoHide] = useState(isMobileOrCoarse);
   const hideTimerRef = useRef(0);
 
   useEffect(() => {
+    const sync = () => setDisableAutoHide(isMobileOrCoarse());
+    sync();
+    window.addEventListener("resize", sync, { passive: true });
+    const mq = typeof window.matchMedia === "function" ? window.matchMedia("(pointer: coarse)") : null;
+    mq?.addEventListener?.("change", sync);
+    return () => {
+      window.removeEventListener("resize", sync);
+      mq?.removeEventListener?.("change", sync);
+    };
+  }, []);
+  const effectiveAutoHide = autoHide && !disableAutoHide;
+
+  useEffect(() => {
     window.clearTimeout(hideTimerRef.current);
-    if (!autoHide) { setRevealed(false); return; }
+    if (!effectiveAutoHide) { setRevealed(false); return; }
     const onMove = (e: PointerEvent) => {
       const h = window.innerHeight;
       if (e.clientY >= h - 10) { window.clearTimeout(hideTimerRef.current); setRevealed(true); }
@@ -92,8 +112,8 @@ export function WindowsTaskbar({
     };
     window.addEventListener("pointermove", onMove, { passive: true });
     return () => { window.clearTimeout(hideTimerRef.current); window.removeEventListener("pointermove", onMove); };
-  }, [autoHide, startOpen]);
-  const retracted = autoHide && !revealed && !startOpen;
+  }, [effectiveAutoHide, startOpen]);
+  const retracted = effectiveAutoHide && !revealed && !startOpen;
 
   useEffect(() => {
     const syncLefts = () => {
@@ -179,15 +199,15 @@ export function WindowsTaskbar({
       {menuPresent && <div className="wd-start-scrim" onClick={onCloseStart} aria-hidden="true" />}
       {menuPresent && (
         <TaskbarStartMenu lang={lang} theme={theme} closing={!startOpen} onClose={onCloseStart}
-          onPick={onOpenApp} onToggleTheme={onToggleTheme} onExit={onExitDesktop} onSearchWeb={searchWeb} />
+          onPick={onOpenApp} onOpenFolder={onOpenFolder} onToggleTheme={onToggleTheme} onExit={onExitDesktop} onSearchWeb={searchWeb} />
       )}
-      {autoHide && retracted && (
+      {effectiveAutoHide && retracted && (
         <div className="wd-taskbar-hotzone" data-testid="desktop-taskbar-hotzone" aria-hidden="true"
           onPointerEnter={() => { window.clearTimeout(hideTimerRef.current); setRevealed(true); }} />
       )}
       <footer ref={barRef} className="wd-taskbar" data-testid="desktop-taskbar"
-        data-retracted={retracted ? "true" : "false"} data-floating={autoHide && !retracted ? "true" : "false"}
-        onPointerEnter={() => { if (autoHide) { window.clearTimeout(hideTimerRef.current); setRevealed(true); } }}
+        data-retracted={retracted ? "true" : "false"} data-floating={effectiveAutoHide && !retracted ? "true" : "false"}
+        onPointerEnter={() => { if (effectiveAutoHide) { window.clearTimeout(hideTimerRef.current); setRevealed(true); } }}
         aria-label={fr ? "Barre des tâches" : "Taskbar"}>
         <div className="wd-tb-left">
           <button type="button" className="wd-tb-back" onClick={onExitDesktop} aria-label={fr ? "Revenir à TRAIT" : "Back to TRAIT"}

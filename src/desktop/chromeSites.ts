@@ -1,6 +1,7 @@
 import type { ChromeFaviconKind, ChromeTabState } from "./desktopTypes";
 
 export const CHROME_NEWTAB_URL = "chrome://newtab";
+export const CHROME_DAILY_NOTES_URL = "chrome://daily-notes";
 
 export const CHROME_WORD_COLORS = ["#4285F4", "#EA4335", "#FBBC04", "#34A853", "#4285F4", "#EA4335"] as const;
 
@@ -64,6 +65,10 @@ const OSM_PARIS = "https://www.openstreetmap.org/export/embed.html?bbox=2.26%2C4
 
 const BOOKMARK_SEEDS = [
   {
+    id: "daily-notes", title: { fr: "Carnet du jour", en: "Daily Notes" }, shortLabel: { fr: "Carnet du jour", en: "Daily Notes" },
+    url: { fr: CHROME_DAILY_NOTES_URL, en: CHROME_DAILY_NOTES_URL }, faviconKind: "docs", color: "#B45309",
+  },
+  {
     id: "wikipedia", title: { fr: "Wikipédia", en: "Wikipédia (FR)" }, shortLabel: { fr: "Wikipédia", en: "Wikipédia" },
     url: { fr: "https://fr.wikipedia.org/wiki/Wikip%C3%A9dia:Accueil_principal", en: "https://fr.wikipedia.org/wiki/Wikip%C3%A9dia:Accueil_principal" },
     faviconKind: "wiki", color: "#3F6285",
@@ -109,9 +114,10 @@ function toBookmark(seed: BookmarkSeed, lang: Lang): ChromeBookmark {
 
 const FR_BOOKMARKS: readonly ChromeBookmark[] = BOOKMARK_SEEDS.map((seed) => toBookmark(seed, "fr"));
 const EN_BOOKMARKS: readonly ChromeBookmark[] = [
-  toBookmark(BOOKMARK_SEEDS[1], "en"),
   toBookmark(BOOKMARK_SEEDS[0], "en"),
-  ...BOOKMARK_SEEDS.slice(2).map((seed) => toBookmark(seed, "en")),
+  toBookmark(BOOKMARK_SEEDS[2], "en"),
+  toBookmark(BOOKMARK_SEEDS[1], "en"),
+  ...BOOKMARK_SEEDS.slice(3).map((seed) => toBookmark(seed, "en")),
 ];
 
 export const CHROME_BOOKMARKS: readonly ChromeBookmark[] = FR_BOOKMARKS;
@@ -192,6 +198,7 @@ export function isLikelyFrameBlocked(url: string): boolean {
 }
 
 export function detectFaviconKind(url: string): ChromeFaviconKind {
+  if (url === CHROME_DAILY_NOTES_URL) return "docs";
   if (!url || url === CHROME_NEWTAB_URL || url.startsWith("chrome://")) return "newtab";
   try {
     const host = new URL(url).hostname.replace(/^www\./, "");
@@ -205,6 +212,7 @@ export function detectFaviconKind(url: string): ChromeFaviconKind {
 }
 
 export function deriveTabTitle(url: string, lang: Lang): string {
+  if (url === CHROME_DAILY_NOTES_URL) return lang === "fr" ? "Carnet du jour" : "Daily Notes";
   if (!url || url === CHROME_NEWTAB_URL || url.startsWith("chrome://")) {
     return lang === "fr" ? "Nouvel onglet" : "New tab";
   }
@@ -226,13 +234,18 @@ export function deriveTabTitle(url: string, lang: Lang): string {
 }
 
 export function formatAddressDisplay(url: string): string {
+  if (url === CHROME_DAILY_NOTES_URL) return "daily-notes";
   if (!url || url === CHROME_NEWTAB_URL || url.startsWith("chrome://")) return "";
   return decode(url.replace(/^https?:\/\//i, "").replace(/\/$/, ""));
 }
 
 export function resolveOmniboxInput(raw: string, lang: Lang): { url: string; title: string; faviconKind: ChromeFaviconKind } {
   const input = raw.trim();
-  if (!input || input.replace(/\/+$/, "") === CHROME_NEWTAB_URL) {
+  const normalized = input.replace(/\/+$/, "").toLowerCase();
+  if (normalized === CHROME_DAILY_NOTES_URL || normalized === "daily-notes" || normalized === "carnet-jour") {
+    return { url: CHROME_DAILY_NOTES_URL, title: deriveTabTitle(CHROME_DAILY_NOTES_URL, lang), faviconKind: "docs" };
+  }
+  if (!input || normalized === CHROME_NEWTAB_URL) {
     return { url: CHROME_NEWTAB_URL, title: deriveTabTitle(CHROME_NEWTAB_URL, lang), faviconKind: "newtab" };
   }
   const direct = !UNSAFE_PATTERN.test(input) && looksLikeAddress(input) ? normalizeHttpUrl(input) : null;
@@ -244,10 +257,11 @@ export function resolveOmniboxInput(raw: string, lang: Lang): { url: string; tit
 let chromeTabSeq = 0;
 
 export function isLiveChromeUrl(url: string): boolean {
-  return url !== CHROME_NEWTAB_URL && !isLikelyFrameBlocked(url);
+  return url !== CHROME_NEWTAB_URL && url !== CHROME_DAILY_NOTES_URL && !isLikelyFrameBlocked(url);
 }
 
 export function resolveChromeTarget(raw: string, lang: Lang): { url: string; title: string; faviconKind: ChromeFaviconKind } {
+  if (raw === CHROME_DAILY_NOTES_URL) return { url: CHROME_DAILY_NOTES_URL, title: deriveTabTitle(CHROME_DAILY_NOTES_URL, lang), faviconKind: "docs" };
   return raw === CHROME_NEWTAB_URL
     ? { url: CHROME_NEWTAB_URL, title: deriveTabTitle(CHROME_NEWTAB_URL, lang), faviconKind: "newtab" }
     : resolveOmniboxInput(raw, lang);

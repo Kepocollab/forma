@@ -8,7 +8,6 @@ import { FormaOrb, type CompanionMood } from "./companion/FormaOrb";
 import { LiquidPromptMorph } from "./companion/LiquidPromptMorph";
 import { readLiveTraitCenter } from "@/desktop/companionOrigin";
 import { playSendFx } from "./companion/send/sendFx";
-import { matchTraitMemePrompt, triggerTraitMeme } from "./companion/memes/memeTrigger";
 import { followHomeTrait } from "./companion/followTrait";
 import { LivePreviewField } from "./companion/LivePreviewField";
 import { pauseGallery } from "./companion/galleryMount";
@@ -34,6 +33,8 @@ export interface HomeSourceProps {
 
 export interface HomeCanvasProps {
   onLaunchDesktopPrompt?: (prompt: string, origin: { x: number; y: number }) => void;
+  onTryTrace?: () => void;
+  onLinkTrait?: () => void;
   desktopActive?: boolean;
   isStreaming?: boolean;
   lang?: ContextLang;
@@ -57,7 +58,7 @@ function rememberApiDismissed(): void {
 
 export function HomeCanvas({
   isStreaming = false, lang = "en", workspaces, liveAvailable = false, connectOpen = false, onOpenConnect,
-  sourceSlot, offline, onLaunchDesktopPrompt, desktopActive = false,
+  sourceSlot, offline, onLaunchDesktopPrompt, onTryTrace, onLinkTrait, desktopActive = false,
 }: HomeCanvasProps) {
   const fr = lang === "fr";
   const returning = (workspaces?.length ?? 0) > 0;
@@ -69,7 +70,6 @@ export function HomeCanvas({
   const [showApiPrompt, setShowApiPrompt] = useState(false);
   const [mood, setMood] = useState<CompanionMood>("listening");
   const [intro, setIntro] = useState(false);
-  const [memeStage, setMemeStage] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [isDark, setIsDark] = useState(isDarkTheme);
   const [darkMounted, setDarkMounted] = useState(isDarkTheme);
@@ -114,7 +114,7 @@ export function HomeCanvas({
   useIntroReplay(() => {
     interactedRef.current = false;
     if (replayRaf.current) window.cancelAnimationFrame(replayRaf.current);
-    setMemeStage(false); setPromptOpen(false); setShowApiPrompt(false); setMood("idle"); setIntro(false);
+    setPromptOpen(false); setShowApiPrompt(false); setMood("idle"); setIntro(false);
     replayRaf.current = window.requestAnimationFrame(() => {
       replayRaf.current = 0;
       setIntro(true);
@@ -149,7 +149,7 @@ export function HomeCanvas({
   useEffect(() => {
     const wasActive = prevDesktopRef.current;
     prevDesktopRef.current = desktopActive;
-    if (desktopActive) { interactedRef.current = true; setMemeStage(false); setPromptOpen(true); setMood("listening"); return; }
+    if (desktopActive) { interactedRef.current = true; setPromptOpen(true); setMood("listening"); return; }
     if (wasActive) { setPromptOpen(true); setMood("listening"); }
   }, [desktopActive]);
 
@@ -202,17 +202,6 @@ export function HomeCanvas({
   const launchPrompt = useCallback((rawText: string): void => {
     const value = rawText.trim();
     if ((!value && !hasSources) || isStreaming) return;
-    if (value) {
-      const meme = matchTraitMemePrompt(value);
-      if (meme && triggerTraitMeme({ ...meme, onDone: () => { setMemeStage(false); setMood("listening"); } })) {
-        setPrompt("");
-        volatilePrompt.current = false;
-        setTabDraft("home", "prompt", null);
-        inputRef.current?.blur();
-        setMemeStage(true);
-        return;
-      }
-    }
     window.dispatchEvent(new CustomEvent("forma:rgb-pulse"));
     const origin = readLiveTraitCenter('[data-testid="forma-companion-orb"]') ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 };
     playSendFx(inputRef.current);
@@ -272,7 +261,7 @@ export function HomeCanvas({
       {lightMounted ? <LivePreviewField workspaces={workspaces ?? EMPTY_WORKSPACES} lang={lang} dimmed={galleryDimmed} hidden={isDark && !auroraLive} skipReveal={auroraLive} /> : null}
       {darkMounted ? <RgbPixelBackdrop active={isStreaming} hidden={!isDark && !auroraLive} /> : null}
       <div className="fm-companion-center relative z-[2] flex flex-1 flex-col items-center justify-center pb-[124px] min-[880px]:pb-6">
-        <div className="fm-companion-stack" data-open={promptOpen ? "true" : "false"} data-persistent="true" data-intro-active={intro ? "true" : "false"} data-desktop-active={desktopActive ? "true" : "false"} data-meme-stage={memeStage ? "true" : undefined}
+        <div className="fm-companion-stack" data-open={promptOpen ? "true" : "false"} data-persistent="true" data-intro-active={intro ? "true" : "false"} data-desktop-active={desktopActive ? "true" : "false"}
           style={desktopActive ? { opacity: 0, visibility: "hidden", pointerEvents: "none" } : undefined} inert={desktopActive ? true : undefined}>
           <HomeHeroHeader lang={lang} hidden={intro} />
           {desktopActive ? null : <FormaOrb mood={moodNow} open={promptOpen} lang={lang} onClick={togglePrompt} intro={intro} onIntroEnd={settleEntrance} />}
@@ -280,7 +269,7 @@ export function HomeCanvas({
             onSubmit={handleSubmit} onPaste={handlePaste} inputRef={inputRef} isStreaming={isStreaming} canSend={canSend} lang={lang}
             sourceSlot={sourceSlot} showApiPrompt={showApiOnboarding}
             onOpenConnectModal={handleOpenConnectModal} />
-          <HomeStarterChips lang={lang} disabled={isStreaming} hidden={intro} onSelect={launchPrompt} />
+          <HomeStarterChips lang={lang} disabled={isStreaming} hidden={intro} onSelect={launchPrompt} onTryTrace={onTryTrace} onLinkTrait={onLinkTrait} />
           <HomeRecentCreations lang={lang} disabled={isStreaming} hidden={intro} />
           <GridRevealRow open={Boolean(issue)} className="fm-companion-issue">
             {displayedIssue ? <p role="status" data-testid="source-issue" className="fs-issue">{displayedIssue}</p> : null}

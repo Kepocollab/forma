@@ -6,13 +6,14 @@
  */
 export interface Box { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 export type MarkKind = "win" | "line" | "zone" | "el";
+export type DockSide = "above" | "left" | "right" | "below";
 export interface MarkLayout { readonly kind: MarkKind; readonly mark: Box | null; readonly pin: { readonly x: number; readonly y: number } | null; readonly edge: "up" | "down" | null }
 export interface Screen { readonly vw: number; readonly vh: number; readonly bottom: number }
-export interface CardPlaceOptions { readonly trait?: Box | null; readonly dockScale?: number; readonly headOffset?: number; readonly marks?: readonly Box[] }
+export interface CardPlaceOptions { readonly trait?: Box | null; readonly dockScale?: number; readonly headOffset?: number; readonly marks?: readonly Box[]; readonly cardWidth?: number }
 export interface CardPlacement { readonly x: number; readonly y: number; readonly w: number; readonly arrow: number | null; readonly side: "right" | "left" | "over" | "sheet" }
 
-export const PIN = 22, HEAD = 42, CARD_W = 300, GAP = 14, DOCK_H = 44, EDGE = 12;
-const DOCK_MIN_SCALE = 0.76, DOCK_MAX_SCALE = 1.18, EDGE_UP_PAD = 8, EDGE_DOWN_PAD = 9;
+export const PIN = 22, HEAD = 42, CARD_W = 300, CARD_CANVAS_W = 380, GAP = 14, DOCK_H = 44, EDGE = 12;
+const DOCK_MIN_SCALE = 0.76, DOCK_MAX_SCALE = 1.18, DOCK_SIDE_HYST = 24, EDGE_UP_PAD = 8, EDGE_DOWN_PAD = 9;
 const HANDLE_CLEAR = 74, FOOTER_PAD = 30, ARROW_MIN = 18, ARROW_MIN_TIGHT = 14, ARROW_BOTTOM_PAD = 26;
 /** `.trait-hit` (r=62) extends 22.1% of diameter past `.trait-fill` (r=43) on each side. */
 const HIT_PAD_RATIO = (62 / 43 - 1) / 2;
@@ -104,9 +105,19 @@ export function markLayout(kind: MarkKind, r: Box, W: Box, headOffset = HEAD): M
   return { kind, mark, pin: { x: clamp(x1 - PIN - 2, left, right), y: clamp(e0 + 2, top, bottom) }, edge: null };
 }
 
+/** Infers which side of Trait a placed dock occupies (used for 24px side-flip hysteresis). */
+export function inferDockSide(dock: Box, trait?: Box | null): DockSide {
+  if (!trait || trait.w <= 8 || trait.h <= 8) return "above";
+  if (dock.y + dock.h <= trait.y + 4) return "above";
+  if (dock.y >= trait.y + trait.h - 4) return "below";
+  return dock.x + dock.w / 2 <= trait.x + trait.w / 2 ? "left" : "right";
+}
+
 /** Linked prompt bar attached next to Trait, scaling safely with `bubbleScale` and never overflowing. */
-export function dockPlace(W: Box, s: Screen, trait?: Box | null, bubbleScale = 1, headClear = 0): Box {
-  const narrow = s.vw < 640, sc = clampDockScale(bubbleScale), effScale = narrow ? Math.max(1, sc) : sc;
+export function dockPlace(
+  W: Box, s: Screen, trait?: Box | null, bubbleScale = 1, headClear = 0, headOffset = 0, preferredSide?: DockSide,
+): Box {
+  const narrow = s.vw < 640, sc = clampDockScale(bubbleScale), effScale = narrow ? 1 : sc;
   const maxVisW = Math.max(120, s.vw - 2 * EDGE);
   const w = narrow ? Math.floor(maxVisW / effScale) : clamp(Math.min(W.w, 420), 310, Math.min(430, maxVisW));
   const visW = w * effScale, visH = DOCK_H * effScale, halfDX = (visW - w) / 2, halfDY = (visH - DOCK_H) / 2;
@@ -118,14 +129,27 @@ export function dockPlace(W: Box, s: Screen, trait?: Box | null, bubbleScale = 1
     const xCentered = clamp(trait.x + trait.w / 2 - w / 2, minX, maxX);
     const baseGap = traitHitGap(trait, 10), aboveGap = baseGap + Math.max(0, Number.isFinite(headClear) ? headClear : 0);
     const aboveY = trait.y - aboveGap - (DOCK_H + visH) / 2;
-    if (aboveY - halfDY >= EDGE) return { x: xCentered, y: Math.min(aboveY, capY(xCentered)), w, h: DOCK_H };
+    const belowY = clamp(trait.y + trait.h + baseGap + halfDY, minY, capY(xCentered));
+    const aboveFits = aboveY - halfDY >= EDGE, aboveClear = aboveY - halfDY >= EDGE + DOCK_SIDE_HYST;
     const gapX = traitHitGap(trait, 12) + halfDX, leftX = trait.x - gapX - w, rightX = trait.x + trait.w + gapX;
-    if (!narrow) {
-      const fitsLeft = leftX - halfDX >= EDGE, fitsRight = rightX + w + halfDX <= s.vw - EDGE;
-      if (fitsLeft && (!fitsRight || trait.x >= s.vw - (trait.x + trait.w))) return { x: leftX, y: clamp(trait.y + (trait.h - DOCK_H) / 2, minY, capY(leftX)), w, h: DOCK_H };
-      if (fitsRight) return { x: rightX, y: clamp(trait.y + (trait.h - DOCK_H) / 2, minY, capY(rightX)), w, h: DOCK_H };
+    const fitsLeft = !narrow && leftX - halfDX >= EDGE, fitsRight = !narrow && rightX + w + halfDX <= s.vw - EDGE;
+    const leftClear = !narrow && leftX - halfDX >= EDGE + DOCK_SIDE_HYST;
+    const rightClear = !narrow && rightX + w + halfDX <= s.vw - EDGE - DOCK_SIDE_HYST;
+    const sideY = (sx: number) => clamp(trait.y + (trait.h - DOCK_H) / 2, minY, capY(sx));
+    const belowFits = trait.y + trait.h + baseGap + visH <= capY(xCentered) + DOCK_H + halfDY;
+    if (preferredSide === "above" && aboveFits) return { x: xCentered, y: Math.min(aboveY, capY(xCentered)), w, h: DOCK_H };
+    if (preferredSide === "left" && fitsLeft && !aboveClear) return { x: leftX, y: sideY(leftX), w, h: DOCK_H };
+    if (preferredSide === "right" && fitsRight && !aboveClear) return { x: rightX, y: sideY(rightX), w, h: DOCK_H };
+    if (preferredSide === "below" && belowFits && !aboveClear && (narrow || (!leftClear && !rightClear))) {
+      return { x: xCentered, y: belowY, w, h: DOCK_H };
     }
-    return { x: xCentered, y: clamp(trait.y + trait.h + baseGap + halfDY, minY, capY(xCentered)), w, h: DOCK_H };
+    if (aboveFits) return { x: xCentered, y: Math.min(aboveY, capY(xCentered)), w, h: DOCK_H };
+    if (!narrow) {
+      const avoidLeftTabs = headOffset >= 56 && W.y <= 16 && fitsRight && trait.x + trait.w / 2 < s.vw * 0.62;
+      if (fitsLeft && !avoidLeftTabs && (!fitsRight || trait.x >= s.vw - (trait.x + trait.w))) return { x: leftX, y: sideY(leftX), w, h: DOCK_H };
+      if (fitsRight) return { x: rightX, y: sideY(rightX), w, h: DOCK_H };
+    }
+    return { x: xCentered, y: belowY, w, h: DOCK_H };
   }
   const x = narrow ? clamp((s.vw - w) / 2, minX, maxX) : clamp(W.x + (W.w - w) / 2, minX, maxX);
   return { x, y: clamp(W.y - visH - 10 + halfDY, minY, capY(x)), w, h: DOCK_H };
@@ -136,7 +160,7 @@ export function cardPlace(
   W: Box, anchor: Box, h: number, dock: Box, s: Screen,
   pins?: readonly { readonly x: number; readonly y: number }[], opts?: CardPlaceOptions,
 ): CardPlacement {
-  const visDock = dockVisualBox(dock, opts?.dockScale ?? 1), dockPad = expandBox(visDock, 6);
+  const visDock = dockVisualBox(dock, s.vw < 640 ? 1 : (opts?.dockScale ?? 1)), dockPad = expandBox(visDock, 6);
   const traitPad = opts?.trait && opts.trait.w > 8 && opts.trait.h > 8 ? expandBox(opts.trait, traitHitGap(opts.trait, 6)) : null;
   const pinBoxes: Box[] = (pins ?? []).map((p) => ({ x: p.x - 4, y: p.y - 4, w: PIN + 8, h: PIN + 8 }));
   const markBoxes: readonly Box[] = opts?.marks ?? [];
@@ -160,24 +184,31 @@ export function cardPlace(
     }
     return { x: EDGE, y: bestY, w, arrow: null, side: "sheet" };
   }
-  const w = CARD_W, mid = anchor.y + Math.min(Math.max(0, anchor.h), 44) / 2, maxScreenY = Math.max(EDGE, s.bottom - h - 8);
+  const requestedW = opts?.cardWidth && Number.isFinite(opts.cardWidth) && opts.cardWidth > 0 ? opts.cardWidth : CARD_W;
+  const w = Math.min(requestedW, Math.max(120, s.vw - 2 * EDGE)), mid = anchor.y + Math.min(Math.max(0, anchor.h), 44) / 2, maxScreenY = Math.max(EDGE, s.bottom - h - 8);
   const maxYFor = (x: number): number => (x + w > s.vw - HANDLE_CLEAR && s.vh > HANDLE_CLEAR + EDGE ? Math.min(maxScreenY, Math.max(EDGE, s.vh - HANDLE_CLEAR - h)) : maxScreenY);
   const head = Math.max(HEAD, opts?.headOffset ?? HEAD);
-  const pickSideY = (x: number): { y: number; blocked: number } => {
+  const pickSideY = (x: number): { y: number; blocked: number; pinsHit: number; marksArea: number } => {
     const capY = maxYFor(x), ideal = clamp(mid - 26, EDGE, capY);
     const ys = [ideal, dockPad.y - h - 8, dockPad.y + dockPad.h + 8, ...(traitPad ? [traitPad.y - h - 8, traitPad.y + traitPad.h + 8] : [])];
-    let bestY = ideal, bestBlocked = Infinity, bestDist = Infinity;
+    for (const p of pinBoxes) if (x < p.x + p.w && x + w > p.x) ys.push(p.y - h - 6, p.y + p.h + 6);
+    let bestY = ideal, bestBlocked = Infinity, bestPins = Infinity, bestMarks = Infinity, bestDist = Infinity;
     for (const rawY of ys) {
-      const cy = clamp(rawY, EDGE, capY), b = obsHit({ x, y: cy, w, h }), d = Math.abs(cy - ideal);
-      if (b < bestBlocked || (b === bestBlocked && d < bestDist)) { bestY = cy; bestBlocked = b; bestDist = d; }
+      const cy = clamp(rawY, EDGE, capY), box: Box = { x, y: cy, w, h };
+      const b = obsHit(box), pn = countPinHits(box), mk = marksHit(box), d = Math.abs(cy - ideal);
+      const better = b < bestBlocked
+        || (b === bestBlocked && pn < bestPins)
+        || (b === bestBlocked && pn === bestPins && mk < bestMarks)
+        || (b === bestBlocked && pn === bestPins && mk === bestMarks && d < bestDist);
+      if (better) { bestY = cy; bestBlocked = b; bestPins = pn; bestMarks = mk; bestDist = d; }
     }
-    return { y: bestY, blocked: bestBlocked };
+    return { y: bestY, blocked: bestBlocked, pinsHit: bestPins, marksArea: bestMarks };
   };
   const rx = W.x + W.w + GAP, lx = W.x - GAP - w;
-  const sides: Array<{ x: number; side: "right" | "left"; y: number; blocked: number }> = [];
+  const sides: Array<{ x: number; side: "right" | "left"; y: number; blocked: number; pinsHit: number; marksArea: number }> = [];
   if (rx + w <= s.vw - EDGE) sides.push({ x: rx, side: "right", ...pickSideY(rx) });
   if (lx >= EDGE) sides.push({ x: lx, side: "left", ...pickSideY(lx) });
-  const clearSide = sides.find((c) => c.blocked === 0);
+  const clearSide = sides.find((c) => c.blocked === 0 && c.pinsHit === 0 && c.marksArea === 0);
   if (clearSide) return { x: clearSide.x, y: clearSide.y, w, arrow: arrowOffset(anchor, clearSide.y, h), side: clearSide.side };
 
   const rightX = clamp(W.x + W.w - w - EDGE, EDGE, s.vw - w - EDGE), leftX = clamp(W.x + EDGE, EDGE, s.vw - w - EDGE);
@@ -222,7 +253,12 @@ export function cardPlace(
     if (better) { best = c; bs = cs; }
   }
   if (sides.length && bs.obs > 0) {
-    const fallbackSide = sides.reduce((a, b) => (b.blocked < a.blocked ? b : a));
+    const fallbackSide = sides.reduce((a, b) => (
+      b.blocked < a.blocked
+      || (b.blocked === a.blocked && b.pinsHit < a.pinsHit)
+      || (b.blocked === a.blocked && b.pinsHit === a.pinsHit && b.marksArea < a.marksArea)
+        ? b : a
+    ));
     if (fallbackSide.blocked <= bs.obs) return { x: fallbackSide.x, y: fallbackSide.y, w, arrow: arrowOffset(anchor, fallbackSide.y, h), side: fallbackSide.side };
   }
   return { x: best[0], y: best[1], w, arrow: null, side: "over" };

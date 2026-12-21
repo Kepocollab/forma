@@ -1,7 +1,6 @@
 /** Repères of a linked window: answers stream as marks pinned to blocks ONLY when the person asks.
  * Acting on a mark reveals its place, asks a follow-up, draws an OpenUI tool, or applies a patch. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { matchTraitMemePrompt, triggerTraitMeme } from "@/components/companion/memes/memeTrigger";
 import { traitActorOf } from "@/components/companion/trait/traitSendActor";
 import { isSystemToolId, routeSystemPrompt } from "@/engine/systemOutilsIntent";
 import { detectOsPlatform } from "@/utils/osPlatform";
@@ -10,23 +9,24 @@ import { checkPatch } from "./aiPatch";
 import { AgentUnavailable, askLinkAgent, type ChatTurn } from "./linkAgent";
 import { detectUnambiguousLinkDraw, type LinkDrawDetail } from "./linkDrawIntent";
 import { providerOf } from "./linkProviders";
-import { reanchorRealMarks, type RealBoundsBase } from "./realRepereBounds";
+import { normalizeRealTitle, reanchorRealMarks, recordRealMarkBases, type RealBoundsBase } from "./realRepereBounds";
 import type { Box } from "./repereGeometry";
 import { fallbackReplyMark, MAX_MARKS, parseReperes, replyForHistory, type Verdict } from "./repereProtocol";
-import { captureWindowSnapshot, drawContext, formatBlocksForPrompt, hashSnapshot, liveMarksOf, markSignature, mergeStreamingMarks, patchMarks, verdictFallbackMark, type LiveMark, type Snapshot } from "./reperesCapture";
+import { canvasHostMark, captureWindowSnapshot, drawContext, formatBlocksForPrompt, hashSnapshot, liveMarksOf, markSignature, mergeStreamingMarks, patchMarks, verdictFallbackMark, type LiveMark, type Snapshot } from "./reperesCapture";
 import { REPERES_COPY } from "./reperesCopy";
 import { matchLiveBlock, placeKey } from "./reperesScroll";
 import { reveal } from "./windowBlocks";
 import { isPrivateLinkPath } from "./windowPrivacy";
 import { linkWindowById } from "./windowTargets";
-
 export { hashSnapshot, type LiveMark, type MarkStatus } from "./reperesCapture";
 export { placeKey } from "./reperesScroll";
+export { normalizeRealTitle } from "./realRepereBounds";
 export type { LinkDrawDetail } from "./linkDrawIntent";
 export type ReperesStatus = "idle" | "thinking" | "ready" | "error";
 export interface ReperesState {
   readonly question: string; readonly status: ReperesStatus; readonly verdict: Verdict | null;
   readonly marks: readonly LiveMark[]; readonly sel: number; readonly seq: number; readonly pulse: number;
+  readonly canvasCode?: string;
 }
 export const LINK_DRAW_EVENT = "forma:link-draw";
 export const LINK_PLACE_CHANGE_EVENT = "forma:link-place-change";
@@ -77,9 +77,9 @@ export function useReperes(windowId: string, title: string, lang: "fr" | "en", o
     lastRealSizeRef.current = { w: rect.w, h: rect.h };
     setState((s) => {
       if (!s.marks.some((m) => !m.stale && m.anchor !== "win" && Boolean(m.relBox))) return s;
-      const cur = realBaseRef.current, w = linkWindowById(windowId);
-      const base: RealBoundsBase = cur && cur.seq === s.seq ? cur : { seq: s.seq, w: w?.rect.w || rect.w, h: w?.rect.h || rect.h, app: w?.app };
-      if (!base.boxes) base.boxes = s.marks.map((m) => m.relBox);
+      const cur = realBaseRef.current, w = linkWindowById(windowId), wBox = w?.rawRect ?? w?.rect;
+      const base: RealBoundsBase = cur && cur.seq === s.seq ? cur : { seq: s.seq, w: wBox?.w || rect.w, h: wBox?.h || rect.h, app: w?.app, dx: 0, dy: 0, boxes: new Map() };
+      s.marks.forEach((m, i) => { const k = m.uid ?? `${m.anchor}-${i}`; if (m.relBox && !m.stale && m.anchor !== "win" && !base.boxes.has(k)) base.boxes.set(k, m.relBox); });
       realBaseRef.current = base;
       return { ...s, marks: reanchorRealMarks(s.marks, base.boxes, base, rect, base.app) };
     });
@@ -102,16 +102,20 @@ export function useReperes(windowId: string, title: string, lang: "fr" | "en", o
         if (sig === lastSig) return;
         lastSig = sig;
         if (!ac.signal.aborted) {
-          setState((s) => (s.seq !== seq ? s : { ...s, verdict: r.verdict, marks: r.marks.length ? mergeStreamingMarks(s.marks, liveMarksOf(snap, r, seq, false)) : s.marks }));
+          const base = realBaseRef.current?.seq === seq ? realBaseRef.current : null;
+          const nextMarks = r.marks.length ? (base ? recordRealMarkBases(base, liveMarksOf(snap, r, seq, false), lastRealSizeRef.current) : liveMarksOf(snap, r, seq, false)) : r.canvasCode ? [r.verdict ? verdictFallbackMark(r.verdict, snap.win.el, seq) : canvasHostMark(snap.title || title, snap.win.el, seq)] : [];
+          setState((s) => (s.seq !== seq ? s : { ...s, verdict: r.verdict, marks: nextMarks.length ? mergeStreamingMarks(s.marks, nextMarks) : s.marks, ...(r.canvasCode ? { canvasCode: r.canvasCode } : {}) }));
         }
       }, ac.signal, "ask");
       if (ac.signal.aborted || !mountedRef.current || gen !== genRef.current) return;
-      const r = parseReperes(full, snap.known, true, MAX_MARKS), bound = patchMarks(snap, r, full, seq);
+      const r = parseReperes(full, snap.known, true, MAX_MARKS), rawBound = patchMarks(snap, r, full, seq);
+      const base = realBaseRef.current?.seq === seq ? realBaseRef.current : null;
+      const bound = base ? recordRealMarkBases(base, rawBound, lastRealSizeRef.current) : rawBound;
       const fb = !bound.length && !r.verdict ? fallbackReplyMark(full) : null;
-      const marks = bound.length ? bound : (r.verdict ? [verdictFallbackMark(r.verdict, snap.win.el, seq)] : fb ? [{ ...fb, el: snap.win.el, status: "open" as const, uid: `${seq}-0` }] : []);
+      const marks = bound.length ? bound : (r.verdict ? [verdictFallbackMark(r.verdict, snap.win.el, seq)] : fb ? [{ ...fb, el: snap.win.el, status: "open" as const, uid: `${seq}-0` }] : r.canvasCode ? [canvasHostMark(snap.title || title, snap.win.el, seq)] : []);
       if (!marks.length) { errCard(question, seq, t.downT, t.downB, snap.win.el, true); const a = actor(); a?.setBase("idle"); a?.cue("oops"); return; }
-      setState((s) => (s.seq !== seq ? s : { ...s, question, status: "ready", verdict: r.verdict, marks, sel: 0 }));
-      const replyText = replyForHistory(fb ? { verdict: r.verdict, marks: [fb] } : r);
+      setState((s) => (s.seq !== seq ? s : { ...s, question, status: "ready", verdict: r.verdict, marks, sel: 0, ...(r.canvasCode ? { canvasCode: r.canvasCode } : { canvasCode: undefined }) }));
+      const replyText = replyForHistory(fb ? { verdict: r.verdict, marks: [fb], ...(r.canvasCode ? { canvasCode: r.canvasCode } : {}) } : r);
       if (replyText) history.current = [...history.current, { role: "user" as const, content: question }, { role: "assistant" as const, content: replyText }].slice(-6);
       const a = actor(); a?.setBase("idle"); a?.cue("wink");
     } catch (error) {
@@ -129,24 +133,21 @@ export function useReperes(windowId: string, title: string, lang: "fr" | "en", o
   const ask = useCallback(async (raw: string): Promise<boolean> => {
     const question = raw.trim();
     if (!question || busyRef.current || stateRef.current.status === "thinking") return false;
-    const meme = matchTraitMemePrompt(question);
-    if (meme && triggerTraitMeme(meme)) {
-      actor()?.setBase("idle");
-      return true;
-    }
     const gen = ++genRef.current, seq = stateRef.current.seq + 1;
     busyRef.current = true;
     try {
       clearTimers(); abort.current?.abort(); abort.current = null;
-      setState((s) => ({ ...s, question, status: "thinking", verdict: null, marks: s.marks.map((m) => ({ ...m, stale: true })), sel: 0, seq }));
+      setState((s) => ({ ...s, question, status: "thinking", verdict: null, canvasCode: undefined, marks: s.marks.map((m) => ({ ...m, stale: true })), sel: 0, seq }));
       actor()?.setBase("think");
       const snap = await captureWindowSnapshot(windowId, title, lang);
       if (!mountedRef.current || gen !== genRef.current) return false;
       if (!snap) { actor()?.setBase("idle"); errCard(question, seq, t.gone, "", null, true); return true; }
       if (snap.win.kind === "real") {
-        realBaseRef.current = { seq, w: snap.win.rect.w, h: snap.win.rect.h, app: snap.win.app };
-        lastRealSizeRef.current = { w: snap.win.rect.w, h: snap.win.rect.h };
-        capturedPlaceRef.current = (linkWindowById(windowId)?.title ?? "").replace(/\s+/g, " ").trim() || null;
+        const sizeBox = snap.win.rawRect ?? snap.win.rect;
+        const dx = snap.win.rawRect ? snap.win.rect.x - snap.win.rawRect.x : 0, dy = snap.win.rawRect ? snap.win.rect.y - snap.win.rawRect.y : 0;
+        realBaseRef.current = { seq, w: sizeBox.w, h: sizeBox.h, app: snap.win.app, dx, dy, boxes: new Map() };
+        lastRealSizeRef.current = { w: sizeBox.w, h: sizeBox.h };
+        capturedPlaceRef.current = normalizeRealTitle(linkWindowById(windowId)?.title ?? "") || null;
       } else capturedPlaceRef.current = placeKey((providerOf(windowId)?.place ?? "").split(' · "')[0] ?? "");
       const unreadable = snap.untrusted || (snap.win.kind === "real" && snap.blocks.length === 0) || (snap.readReason !== "ok" && snap.readReason !== "dom" && snap.blocks.length === 0);
       const directDraw = detectUnambiguousLinkDraw(question, { title: snap.title || title, app: snap.win.app, place: snap.provider?.place, extra: snap.extra, blocks: snap.blocks }, lang);
@@ -191,7 +192,7 @@ export function useReperes(windowId: string, title: string, lang: "fr" | "en", o
     if (!watchActive) return undefined;
     const isReal = () => windowId.startsWith("real-") || linkWindowById(windowId)?.kind === "real";
     const basePlace = () => {
-      if (isReal()) { const win = linkWindowById(windowId); return win ? (win.title || titleRef.current || "").replace(/\s+/g, " ").trim() : ""; }
+      if (isReal()) { const win = linkWindowById(windowId); return win ? normalizeRealTitle(win.title || titleRef.current || "") : ""; }
       const raw = providerOf(windowId)?.place ?? ""; return placeKey(raw.split(' · "')[0] ?? raw);
     };
     let place = basePlace();

@@ -58,18 +58,24 @@ const escapeRx = (v: string): string => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 const stripQuoted = (line: string): string => line.replace(/(["'])(?:\\.|(?!\1).)*\1/g, " ");
 const lineIdentifiers = (line: string): string[] => stripQuoted(line).match(/[A-Za-z_$][\w$]*/g) ?? [];
 /** Extracts only one tool binding, its dependencies, and a single-item Surface root. */
-export function extractSingleToolProgram(code: string, componentName: string): string {
+export function extractSingleToolProgram(code: string, componentName: string, preferredStateVar?: string): string {
   const trimmedCode = code.trim(), component = componentName.trim();
   if (!component || !trimmedCode) return trimmedCode;
   const lines = code.split(/\r?\n/);
   const compRe = new RegExp(`^\\s*([A-Za-z_$][\\w$]*)\\s*=\\s*${escapeRx(component)}\\s*\\(`);
   const surfaceRe = /^\s*([A-Za-z_$][\w$]*)\s*=\s*Surface\s*\(\s*\[([^\]]*)\]\s*\)/;
-  let bindingIdx = -1, toolVar = "", surfaceIdx = -1, surfaceVar = "root", surfaceItems: string[] = [];
+  const rawPref = preferredStateVar?.trim();
+  const prefVar = rawPref ? (rawPref.startsWith("$") ? rawPref : `$${rawPref}`) : undefined;
+  const matches: Array<{ idx: number; toolVar: string }> = [];
+  let surfaceIdx = -1, surfaceVar = "root", surfaceItems: string[] = [];
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? "";
-    if (bindingIdx < 0) { const m = compRe.exec(line); const name = m?.[1]; if (name) { bindingIdx = i; toolVar = name; } }
+    const cm = compRe.exec(line);
+    if (cm?.[1]) matches.push({ idx: i, toolVar: cm[1] });
     if (surfaceIdx < 0) { const m = surfaceRe.exec(line); if (m) { surfaceIdx = i; surfaceVar = m[1] ?? "root"; surfaceItems = (m[2] ?? "").split(",").map((p) => p.trim()).filter(Boolean); } }
   }
+  const picked = (prefVar ? matches.find((m) => lineIdentifiers(lines[m.idx] ?? "").includes(prefVar)) : undefined) ?? matches[0];
+  const bindingIdx = picked?.idx ?? -1, toolVar = picked?.toolVar ?? "";
   if (bindingIdx < 0 || surfaceIdx < 0 || surfaceItems.length <= 1) return trimmedCode;
   const assignments = new Map<string, number>();
   for (let i = 0; i < lines.length; i += 1) { const m = /^\s*([A-Za-z_$][\w$]*)\s*=/.exec(lines[i] ?? ""), name = m?.[1]; if (name && !assignments.has(name)) assignments.set(name, i); }

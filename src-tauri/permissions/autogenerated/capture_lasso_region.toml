@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-capture-lasso-region"
+description = "Enables the capture_lasso_region command without any pre-configured scope."
+commands.allow = ["capture_lasso_region"]
+
+[[permission]]
+identifier = "deny-capture-lasso-region"
+description = "Denies the capture_lasso_region command without any pre-configured scope."
+commands.deny = ["capture_lasso_region"]

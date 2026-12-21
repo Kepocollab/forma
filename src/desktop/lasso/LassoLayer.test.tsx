@@ -1,5 +1,5 @@
 /* Vitest UI & contract suite for LassoCaptureBar, LassoHistoryRail, LassoResultSurface & LassoLayer. */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -29,9 +29,10 @@ vi.mock("./useLassoTraitFlight", () => ({
   }),
 }));
 
+import { LassoAnchoredSvg } from "./LassoAnchoredSvg";
 import { LassoCaptureBar, moveLassoToolbarFocus } from "./LassoCaptureBar";
 import { LassoHistoryRail } from "./LassoHistoryRail";
-import { hasHigherEscapeOverlay, LassoLayer, resolveLassoKeyAction } from "./LassoLayer";
+import { extractRegionChipLabel, hasHigherEscapeOverlay, LassoLayer, resolveLassoKeyAction } from "./LassoLayer";
 import { computeLassoCardBox, dispatchLassoAction, LassoResultSurface, type LassoResultSurfaceProps } from "./LassoResultSurface";
 
 const noop = () => undefined;
@@ -95,9 +96,24 @@ describe("LassoCaptureBar & LassoHistoryRail", () => {
     expect(frStep1).toContain('aria-pressed="false"');
     expect(frStep1).not.toContain("●");
 
-    const enStep2 = renderToStaticMarkup(<LassoCaptureBar armed crossMode step={2} lang="en" onToggleCross={noop} onCancel={noop} />);
+    const enStep2 = renderToStaticMarkup(<LassoCaptureBar armed crossMode step={2} region1Label="Facture #41" lang="en" onToggleCross={noop} onCancel={noop} />);
     expect(enStep2).toContain("Circle a 2nd region");
     expect(enStep2).toContain('aria-pressed="true"');
+    expect(enStep2).toContain('class="lasso-bar-chip"');
+    expect(enStep2).toContain("1 · Facture #41");
+    expect(frStep1).not.toContain("lasso-bar-chip");
+
+    const singleSvg = renderToStaticMarkup(<LassoAnchoredSvg regions={[REGION_A]} viewportW={1280} crossMode={false} />);
+    expect(singleSvg).not.toContain("lasso-loop-pin");
+    const crossStep1Svg = renderToStaticMarkup(<LassoAnchoredSvg regions={[REGION_A]} viewportW={1280} crossMode />);
+    expect(crossStep1Svg).toContain('data-cross="true"');
+    expect(crossStep1Svg).toContain('class="lasso-loop-pin"');
+    expect(crossStep1Svg).toContain('class="lasso-loop-pin-text"');
+    expect(crossStep1Svg).toContain(">1</text>");
+    const crossTwoSvg = renderToStaticMarkup(<LassoAnchoredSvg regions={[REGION_A, REGION_B]} viewportW={1280} />);
+    expect(crossTwoSvg).toContain(">1</text>");
+    expect(crossTwoSvg).toContain(">2</text>");
+    expect(extractRegionChipLabel(REGION_A)).toBe("Facture #41");
 
     presenceMock.force = true;
     const closingHtml = renderToStaticMarkup(<LassoCaptureBar armed={false} crossMode={false} step={1} lang="fr" onToggleCross={noop} onCancel={noop} />);
@@ -207,7 +223,20 @@ describe("LassoLayer shortcuts, forma:outil-retry, Double Lasso union perch & CS
     expect(resolveLassoKeyAction(mkKey({ key: "z", metaKey: true }), { armed: false, resultOpen: true, canUndo: false }, "MacIntel")).toBeNull();
   });
 
-  it("composes LassoLayer, wires forma:outil-retry, union perch & clean ::before CSS contract", () => {
+  it("composes LassoLayer, staged Double Lasso step 2, early streaming surface, union perch & clean CSS contract", () => {
+    mockSession.current = makeSession({ phase: "armed", armed: true, crossMode: true, regions: [REGION_A], activeEntry: null, entries: [] });
+    const stagedHtml = renderToStaticMarkup(<LassoLayer lang="fr" isNative={false} hasTopBar hasLiveKey={false} />);
+    expect(stagedHtml).toContain('class="lasso-anchored-svg"');
+    expect(stagedHtml).toContain('class="lasso-loop-pin"');
+    expect(stagedHtml).toContain("1 · Facture #41");
+    expect(stagedHtml).toContain("Entoure la 2ᵉ zone");
+    expect(stagedHtml).not.toContain('data-testid="lasso-result-surface"');
+
+    mockSession.current = makeSession({ phase: "streaming", armed: false, crossMode: false, regions: [REGION_A], activeEntry: null, streamingCode: "" });
+    const earlyStreamHtml = renderToStaticMarkup(<LassoLayer lang="fr" isNative={false} hasTopBar hasLiveKey />);
+    expect(earlyStreamHtml).toContain('data-testid="lasso-result-surface"');
+    expect(earlyStreamHtml).toContain("lasso-stream-weave");
+
     mockSession.current = makeSession({
       phase: "ready", armed: true, crossMode: true, regions: [REGION_A, REGION_B],
       activeEntry: ENTRY_B, entries: [ENTRY_A, ENTRY_B], canUndo: true,
@@ -216,16 +245,20 @@ describe("LassoLayer shortcuts, forma:outil-retry, Double Lasso union perch & CS
     expect(html).toContain('class="lasso-ink-canvas"');
     expect(html).toContain('class="lasso-anchored-svg"');
     expect(html).toContain('data-testid="lasso-result-surface"');
+    expect(html).toContain('data-awaiting-cross="true"');
 
     const surfSrc = readSrc("src/desktop/lasso/LassoResultSurface.tsx");
     const layerSrc = readSrc("src/desktop/lasso/LassoLayer.tsx");
     const railSrc = readSrc("src/desktop/lasso/LassoHistoryRail.tsx");
-    const cssSrc = readSrc("src/styles/lasso.css");
+    const surfaceCssPath = path.resolve(process.cwd(), "src/styles/lassoSurface.css");
+    const cssSrc = `${readSrc("src/styles/lasso.css")}\n${existsSync(surfaceCssPath) ? readSrc("src/styles/lassoSurface.css") : ""}`;
     expect(surfSrc).toContain("onAction={handleAction}");
     expect(surfSrc).toContain("regenerate: onRetry");
     expect(surfSrc).toContain("rehydrateKey !== prevRehydrateKeyRef.current");
     expect(surfSrc).toContain("shiftRectIntoSafeBounds");
     expect(layerSrc).toContain('window.addEventListener("forma:outil-retry", onFallbackRetry)');
+    expect(layerSrc).toContain("awaitingCross={awaitingCross}");
+    expect(layerSrc).toContain("anchorRect={anchorRect}");
     expect(layerSrc).toContain("liveRegions={session.regions}");
     expect(layerSrc).toContain("rehydrateKey={session.rehydrateKey}");
     expect(layerSrc).toContain("const unionRect = unionLassoRegions(session.regions);");

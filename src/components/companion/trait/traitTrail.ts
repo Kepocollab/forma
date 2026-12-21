@@ -9,6 +9,7 @@ const LIFE_MS = 160;
 const GHOST_STEP_MS = 22;
 const MAX_GHOSTS = 3;
 const MAX_POINTS = 48;
+const BASE_RADIUS = 28;
 
 export class TraitTrail {
   private layer: HTMLSpanElement | null = null;
@@ -16,7 +17,7 @@ export class TraitTrail {
   private readonly points: TrailPoint[] = [];
   private shown = false;
   private lastInk = "";
-  private lastRadius = 0;
+  private baseRadius = BASE_RADIUS;
 
   constructor(private readonly host: HTMLElement) {}
 
@@ -47,8 +48,8 @@ export class TraitTrail {
     return pts[0]!;
   }
 
-  /** Continuous time-interpolated onion-skin rings (zero 55ms stepping, zero deceleration freeze). */
-  draw(now: number, radius: number, ink: string, originX: number, originY: number): void {
+  /** Continuous time-interpolated onion-skin rings (zero 55ms stepping, zero width/height mutations). */
+  draw(now: number, radius: number, ink: string, slotCenterX: number, slotCenterY: number): void {
     const pts = this.points;
     while (pts.length > 2 && now - pts[1]!.t > LIFE_MS + GHOST_STEP_MS) pts.shift();
     const newest = pts[pts.length - 1];
@@ -58,7 +59,7 @@ export class TraitTrail {
       return;
     }
     this.ensure(radius, ink);
-    const slotCenterX = originX + radius, slotCenterY = originY + radius;
+    const zoomScale = radius / this.baseRadius;
     const stopFade = Math.max(0, 1 - (now - newest.t) / 115);
     let used = 0;
 
@@ -82,7 +83,7 @@ export class TraitTrail {
       const gx = newest.x + dx * pull, gy = newest.y + dy * pull;
       const fade = Math.max(0, 1 - ((k + 1) * GHOST_STEP_MS) / LIFE_MS) * stopFade;
       const alpha = (Math.pow(fade, 1.55) * 0.19).toFixed(3);
-      const scale = (0.88 - k * 0.11).toFixed(3);
+      const scale = ((0.88 - k * 0.11) * zoomScale).toFixed(3);
       g.style.transform = `translate3d(${(gx - slotCenterX).toFixed(1)}px, ${(gy - slotCenterY).toFixed(1)}px, 0) scale(${scale})`;
       g.style.opacity = alpha;
       used += 1;
@@ -96,16 +97,16 @@ export class TraitTrail {
     this.layer = null;
     this.ghosts = [];
     this.shown = false;
-    this.lastRadius = 0;
+    this.baseRadius = BASE_RADIUS;
   }
 
   private ensure(radius: number, ink: string): void {
-    const sizeChanged = Math.abs(radius - this.lastRadius) > 0.4;
     if (!this.layer) {
       const layer = document.createElement("span");
       layer.className = "trait-trail-layer";
       layer.setAttribute("aria-hidden", "true");
-      const size = `${(radius * 2).toFixed(1)}px`;
+      this.baseRadius = Math.max(12, radius || BASE_RADIUS);
+      const size = `${(this.baseRadius * 2).toFixed(1)}px`;
       for (let i = 0; i < MAX_GHOSTS; i++) {
         const ring = document.createElement("span");
         ring.className = "trait-trail-ring";
@@ -117,11 +118,6 @@ export class TraitTrail {
       }
       this.host.prepend(layer);
       this.layer = layer;
-      this.lastRadius = radius;
-    } else if (sizeChanged) {
-      const size = `${(radius * 2).toFixed(1)}px`;
-      for (const g of this.ghosts) { g.style.width = size; g.style.height = size; }
-      this.lastRadius = radius;
     }
     if (ink && ink !== this.lastInk) {
       this.lastInk = ink;

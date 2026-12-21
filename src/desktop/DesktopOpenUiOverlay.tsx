@@ -29,18 +29,18 @@ import { DesktopGenerationSkeleton } from "./DesktopGenerationSkeleton";
 import type { DrawableToolId } from "@/engine/toolCatalog";
 import { preloadToolChunk } from "@/openui/toolStrictPrompts";
 import type { DesktopOpenUiMode } from "./companionAction";
-import { buildMonidFallbackProgram } from "@/engine/monidIntent";
+import { buildMonidActivationProgram } from "@/engine/monidIntent";
 import { resolveMonidTarget, runMonidOverlayTask } from "./monidOverlayRunner";
 import { useDesktopCanvasLayout } from "./desktopCanvasLayout";
 import { OPENUI_CODE_EVENT, OpenUiCodeSheet } from "./OpenUiCodeSheet";
 import { buildOverlaySystemAddendum, isActiveOverlaySurface, snapshotActiveSurface, useDesktopOpenUiActions } from "./desktopOpenUiActions";
-import { reconcileFollowUpState } from "./desktopFollowUpState";
+import { hasMixedRichSurface, reconcileToolFollowUpState, resolveLocalOverlayCode } from "@/engine/offlineFollowUpReconcile";
 import { useReopenedCreationAutosave } from "./savedCreationSync";
 import { buildLocalFallback, detectOutilLang, finalizeCandidate, formatLiveErrorFallback, hasTopLevelComponent, matchesTargetTool, notifyLiveError, reconcileFollowUpProgram, sanitizeAndRepair, unwrapContextBlocks, unwrapContextForLocal, useDesktopOverlayEvents, useRichScale, type OverlayReplayReq } from "./desktopOpenUiHelpers";
 import { consumeOfflinePromptHint, extractSurfaceKind, hasFallbackCard, hasHigherPriorityEscapeTarget, hasProgramComponent, useCardPlacement, useOverlayBoundsReporter, type DesktopRect, type SurfaceKind } from "./desktopOverlayPlacement";
 
 export type DesktopOverlayBounds = DesktopRect;
-export interface DesktopOpenUiTask { id: number; prompt: string; extraContext?: string; mode?: DesktopOpenUiMode; targetToolId?: DrawableToolId; savedCreation?: SavedCreation; attachments?: readonly LiveAttachmentPart[]; liveError?: LiveErrorInfo; }
+export interface DesktopOpenUiTask { id: number; prompt: string; extraContext?: string; mode?: DesktopOpenUiMode; targetToolId?: DrawableToolId; savedCreation?: SavedCreation; attachments?: readonly LiveAttachmentPart[]; liveError?: LiveErrorInfo; prebuiltCode?: string; }
 export interface DesktopOpenUiOverlayProps { task: DesktopOpenUiTask | null; lang: "fr" | "en"; offline?: boolean; burning?: boolean; routingPrompt?: string | null; onCancelGeneration?: () => void; onClose: () => void; onStatus?: (phase: "think" | "work" | "done" | "error") => void; onChunk?: () => void; onOverlayBounds?: (bounds: DesktopOverlayBounds | null) => void; onActiveSurfaceChange?: (active: boolean) => void; activeSurfaceGetterRef?: MutableRefObject<(() => string) | null>; }
 
 /** Renders live OpenUI surfaces (full formaLibrary visualizations, 36 Trait tools incl. Monid, Logs, and NotebookBoard) over Windows/Native Desktop Mode. */
@@ -68,7 +68,7 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
   const activeTargetTool: DrawableToolId | undefined = activeReplay ? activeReplay.targetToolId : task?.targetToolId;
   const surfaceLang = useMemo(() => resolveSurfaceLang(activePrompt || routingPrompt || "", code, lang), [activePrompt, routingPrompt, code, lang]);
   const visible = Boolean(task && hasRenderableSurface(code)), overlayOpen = visible && !burning, overlayPresent = usePanelPresence(overlayOpen, 200);
-  const rawKind = visible ? extractSurfaceKind(code) : "rich";
+  const rawKind = visible ? (hasMixedRichSurface(code) ? "rich" : extractSurfaceKind(code)) : "rich";
   const showSkeleton = !burning && (Boolean(routingPrompt) || Boolean(task && streaming && (!visible || (!streamHasChunks && Boolean(preserveBaseRef.current)))));
   const skeletonPresent = usePanelPresence(showSkeleton, 220);
   const heldRef = useRef<{ code: string; kind: SurfaceKind; taskId: number }>({ code: "", kind: "rich", taskId: 0 }), exitedViaTimerRef = useRef(false);
@@ -122,13 +122,13 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
       setState(nextState); if (!canMerge) setRenderKey((k) => k + 1);
       setCode(nextCode); setStreamGated(nextCode); setStreaming(false); cbRef.current.onStatus?.("done"); return;
     }
+    if (task?.prebuiltCode && !activeReplay) { cancelPatch(); lastPromptRef.current = task.prompt; lastModeRef.current = activeMode; lastTargetToolRef.current = activeTargetTool; preloadSavedCreationChunks(task.prebuiltCode); applyProgram(task.prebuiltCode, false); return; }
     if (!task || !activePrompt.trim()) return;
     const effLang = detectOutilLang(activePrompt, lang);
     cancelPatch(); lastPromptRef.current = activePrompt; lastModeRef.current = activeMode; lastTargetToolRef.current = activeTargetTool;
     if (task.liveError && !activeReplay) {
       if (preserveBaseRef.current || isActiveOverlaySurface(codeRef.current)) { notifyLiveError(task.liveError, effLang, false); cbRef.current.onStatus?.("error"); return; }
-      const fb = formatLiveErrorFallback(task.liveError, effLang);
-      if (fb) { preserveBaseRef.current = ""; applyProgram(fb, false); return; }
+      const fb = formatLiveErrorFallback(task.liveError, effLang); if (fb) { preserveBaseRef.current = ""; applyProgram(fb, false); return; }
     }
     const activeSurfaceCode = activeReplay?.baseCode ?? snapshotActiveSurface(codeRef.current, stateRef.current);
     const framedCtx = unwrapContextBlocks(task.extraContext), localCtx = unwrapContextForLocal(task.extraContext);
@@ -144,7 +144,7 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
     if (useLocal && !activeReplay) offlineTaskRef.current = task.id;
     const monidTarget = resolveMonidTarget(activeTargetTool, activePrompt, activeMode, activeSurfaceCode);
     if (monidTarget) {
-      if (useLocal) { applyProgram(buildMonidFallbackProgram(monidTarget, effLang, activePrompt), false); return; }
+      if (useLocal) { applyProgram(buildMonidActivationProgram(effLang, monidTarget, activePrompt), false); return; }
       const ac = new AbortController(); cbRef.current.onStatus?.("think");
       void runMonidOverlayTask({ toolId: monidTarget, prompt: activePrompt, extraContext: framedCtx, lang: effLang, signal: ac.signal, onStatus: (phase) => cbRef.current.onStatus?.(phase),
         onProgram: (nextCode, allowMerge) => {
@@ -159,11 +159,13 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
     if (activeTargetTool) preloadToolChunk(activeTargetTool);
     const baseHasNb = Boolean(activeSurfaceCode && hasProgramComponent(activeSurfaceCode, "NotebookBoard"));
     if (useLocal) {
-      const rawLocal = buildLocalFallback(activePrompt, activeTargetTool, activeMode, effLang, connectedPlugins, activeSurfaceCode || codeRef.current, localCtx);
+      const rawLocal = resolveLocalOverlayCode({ prompt: activePrompt, targetToolId: activeTargetTool, mode: activeMode, lang: effLang, activeSurfaceCode, fallback: () => buildLocalFallback(activePrompt, activeTargetTool, activeMode, effLang, connectedPlugins, activeSurfaceCode || codeRef.current, localCtx) });
       const localCode = (activeMode === "notebook" || isNotebookIntent(activePrompt)) && !baseHasNb ? assignFreshNotebookIds(rawLocal) : rawLocal;
       const mergedLocal = activeSurfaceCode ? reconcileFollowUpProgram(activeSurfaceCode, localCode) : localCode;
-      preloadSavedCreationChunks(mergedLocal);
-      cbRef.current.onStatus?.("work"); applyProgram(mergedLocal, Boolean(activeSurfaceCode) && isDeskWidgetProgram(mergedLocal) === isDeskWidgetProgram(activeSurfaceCode)); return;
+      const keep = Boolean(activeSurfaceCode) && isDeskWidgetProgram(mergedLocal) === isDeskWidgetProgram(activeSurfaceCode);
+      const rec = keep ? reconcileToolFollowUpState(activeSurfaceCode, mergedLocal, stateRef.current) : null;
+      const finalLocal = rec ? rec.code : mergedLocal; preloadSavedCreationChunks(finalLocal);
+      cbRef.current.onStatus?.("work"); applyProgram(finalLocal, keep, rec?.rehydrate ? rec.state : undefined); return;
     }
     const clarifyOnly = !activeTargetTool && activeMode === "clarify";
     const notebookOnly = !activeTargetTool && activeMode === "notebook", sendCurrentCode = Boolean(activeSurfaceCode && !clarifyOnly && (!notebookOnly || baseHasNb));
@@ -202,16 +204,15 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
         : notebookOnly ? hasProgramComponent(reconciled, "NotebookBoard") && hasRenderableSurface(reconciled)
           : hasRenderableSurface(reconciled) && matchesTargetTool(reconciled, activeTargetTool);
       let safe = finalizeCandidate(reconciled, usable, effLang);
-      if (!safe) { const fb = buildLocalFallback(activePrompt, activeTargetTool, activeMode, effLang, connectedPlugins, baseSnap || preRunCode, localCtx); safe = baseSnap ? reconcileFollowUpProgram(baseSnap, fb) : fb; }
+      if (!safe) { const fb = resolveLocalOverlayCode({ prompt: activePrompt, targetToolId: activeTargetTool, mode: activeMode, lang: effLang, activeSurfaceCode: baseSnap, fallback: () => buildLocalFallback(activePrompt, activeTargetTool, activeMode, effLang, connectedPlugins, baseSnap || preRunCode, localCtx) }); safe = baseSnap ? reconcileFollowUpProgram(baseSnap, fb) : fb; }
       if (containsSecretLeak(safe)) safe = buildFallbackProgram(effLang === "fr" ? "Contenu filtré" : "Content filtered", effLang === "fr" ? "Sortie bloquée par sécurité." : "Output blocked for safety.", effLang);
       let fresh = (activeMode === "notebook" || isNotebookIntent(activePrompt)) && !(baseSnap && hasProgramComponent(baseSnap, "NotebookBoard")) ? assignFreshNotebookIds(safe) : safe;
       const prev = codeRef.current, switchedSurface = Boolean(prev) && isDeskWidgetProgram(prev) !== isDeskWidgetProgram(fresh);
       if (!activeTargetTool) preloadSavedCreationChunks(fresh);
       if (switchedSurface) { setState({}); stateRef.current = {}; initialStateRef.current = {}; setRenderKey((k) => k + 1); }
       else if (baseSnap) {
-        const reconciledState = reconcileFollowUpState(baseSnap, fresh, stateRef.current);
-        fresh = reconciledState.code;
-        if (reconciledState.rehydrate) { stateRef.current = reconciledState.state; initialStateRef.current = reconciledState.state; setState(reconciledState.state); setRenderKey((k) => k + 1); }
+        const rs = reconcileToolFollowUpState(baseSnap, fresh, stateRef.current); fresh = rs.code;
+        if (rs.rehydrate) { stateRef.current = rs.state; initialStateRef.current = rs.state; setState(rs.state); setRenderKey((k) => k + 1); }
       }
       preserveBaseRef.current = ""; codeRef.current = fresh; setCode(fresh); setStreamGated(fresh); setStreaming(false); setStreamHasChunks(false);
       cbRef.current.onStatus?.(hasFallbackCard(fresh) ? "error" : "done");
@@ -279,17 +280,15 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
   const wrapClass = isNotebook ? "pointer-events-auto relative max-h-full max-w-full" : isOutil ? "pointer-events-none fixed inset-0 overflow-visible"
     : isStatusCard ? "outil-status-wrap pointer-events-auto relative max-h-[calc(100dvh-152px)] sm:max-h-[84vh] max-w-[min(94vw,980px)] overflow-y-auto px-8 pt-8 pb-12 sm:px-10 sm:pt-10 sm:pb-14"
     : "pointer-events-auto relative max-h-[calc(100dvh-164px)] sm:max-h-[calc(100dvh-132px)] w-[min(92vw,880px)] overflow-y-auto overscroll-contain rounded-[22px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] p-4 pb-5 pt-12 sm:p-4 sm:pb-4 sm:pt-10 shadow-[var(--shadow-z3)]";
-  const closeBtn = isStatusCard ? <button type="button" onClick={dismissStatus} aria-label={surfaceLang === "fr" ? "Fermer" : "Close"} className="forma-close-x forma-press forma-focus-glow absolute right-3 top-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--fg-muted)] hover:text-[var(--fg)]"><X size={14} strokeWidth={2} aria-hidden="true" /></button> : null;
+  const closeBtn = isStatusCard ? <button type="button" onClick={dismissStatus} aria-label={surfaceLang === "fr" ? "Fermer" : "Close"} className="forma-close-x forma-press forma-focus-glow absolute right-3 top-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[color:var(--line-strong)] bg-[var(--surface)] text-[var(--fg-muted)] hover:text-[var(--fg)]"><X size={14} strokeWidth={2} aria-hidden="true" /></button> : null;
   const drawTaskId = overlayOpen ? (task?.id ?? 0) : heldRef.current.taskId;
   return (
     <div data-testid="desktop-openui-overlay" data-surface-kind={surfaceKind} className="pointer-events-none fixed inset-0 z-[72] flex items-center justify-center p-3 pb-[136px] max-sm:items-start max-sm:pt-4 sm:p-4 sm:pb-16">
-      {present ? (
-        <FormaHostContext.Provider value={host}>{surfaceKind === "rich" ? (
-          <div style={offsetStyle} className="pointer-events-none" inert={closing}><RichSurfaceFrame drawKey={`${drawTaskId}:${renderKey}`} restored={Boolean(task?.savedCreation && !activeReplay)} streaming={streaming} className={wrapClass} cardRef={cardRef} closing={closing} lang={surfaceLang} onSave={saveRich} expanded={rich.expanded} onToggleExpand={rich.toggleExpand} onClose={dismissStatus} closeLabel={surfaceLang === "fr" ? "Fermer" : "Close"} onContextMenu={(e) => { if (window.getSelection?.()?.toString().trim()) return; e.preventDefault(); e.stopPropagation(); setRichMenu({ open: true, x: e.clientX, y: e.clientY }); }}>{rendererNode}</RichSurfaceFrame></div>
-        ) : (
-          <div style={isOutil ? undefined : offsetStyle} className={isOutil ? "contents" : "pointer-events-none"} inert={closing}><div ref={cardRef} className={wrapClass} data-closing={closing ? "true" : undefined}><div className={isStatusCard ? "relative inline-block max-w-full overflow-visible" : "contents"}>{closeBtn}{rendererNode}</div></div></div>
-        )}</FormaHostContext.Provider>
-      ) : null}
+      {present ? (<FormaHostContext.Provider value={host}>{surfaceKind === "rich" ? (
+        <div style={offsetStyle} className="pointer-events-none" inert={closing}><RichSurfaceFrame drawKey={`${drawTaskId}:${renderKey}`} restored={Boolean((task?.savedCreation || task?.prebuiltCode) && !activeReplay)} streaming={streaming} className={wrapClass} cardRef={cardRef} closing={closing} lang={surfaceLang} onSave={saveRich} expanded={rich.expanded} onToggleExpand={rich.toggleExpand} onClose={dismissStatus} closeLabel={surfaceLang === "fr" ? "Fermer" : "Close"} onContextMenu={(e) => { if (window.getSelection?.()?.toString().trim()) return; e.preventDefault(); e.stopPropagation(); setRichMenu({ open: true, x: e.clientX, y: e.clientY }); }}>{rendererNode}</RichSurfaceFrame></div>
+      ) : (
+        <div style={isOutil ? undefined : offsetStyle} className={isOutil ? "contents" : "pointer-events-none"} inert={closing}><div ref={cardRef} className={wrapClass} data-closing={closing ? "true" : undefined}><div className={isStatusCard ? "relative inline-block max-w-full overflow-visible" : "contents"}>{closeBtn}{rendererNode}</div></div></div>
+      )}</FormaHostContext.Provider>) : null}
       {skeletonPresent && <div className="pointer-events-none fixed inset-0 z-[74] flex items-center justify-center p-4 pb-16"><DesktopGenerationSkeleton active={showSkeleton} phase={skeletonPhase} prompt={skeletonPrompt} lang={surfaceLang} onCancel={handleCancel} onBounds={!present ? reportBounds : undefined} /></div>}
       <OutilContextMenu open={richMenu.open} x={richMenu.x} y={richMenu.y} scale={rich.scale} lang={surfaceLang} hasSelection canPaste={false} label={surfaceLang === "fr" ? "Actions de la vue" : "View actions"} onGrow={rich.grow} onShrink={rich.shrink} onCopy={rich.copy}
         onInspectCode={() => setCodeOpen((v) => !v)} onSave={saveRich} onCloseWidget={dismissStatus} onClose={() => setRichMenu((p) => ({ ...p, open: false }))} />

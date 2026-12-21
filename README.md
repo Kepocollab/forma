@@ -2,9 +2,11 @@
 
 **Circle something. Turn it into an interactive tool.**
 
+![TRAIT — circle something, turn it into an interactive tool](assets/trait-thumbnail.png)
+
 TRAIT turns everyday questions, files and selected screen content into micro-apps you can manipulate, adjust and keep. Instead of asking an AI to rewrite its answer every time a variable changes, change the answer itself.
 
-[**Try TRAIT in your browser**](https://forma-tau-ten.vercel.app/) · [Desktop releases for macOS and Windows](https://github.com/Kepocollab/forma/releases)
+[**Try TRAIT in your browser**](https://forma-tau-ten.vercel.app/) · [Try it on a real desktop (TRAIT Desktop)](#try-it-on-a-real-desktop-trait-desktop)
 
 Built for [Burn The Chat](https://www.burnthechat.com/) · Application track · Powered by OpenUI.
 
@@ -58,14 +60,16 @@ npm start
 
 Open the URL printed by the launcher (normally `http://127.0.0.1:5178/`). With Cargo installed, the launcher also starts the local engine on port `4319`.
 
-For the native app, install the platform-specific Tauri build prerequisites:
+### Try it on a real desktop (TRAIT Desktop)
+
+For the native app, install the platform-specific Tauri build prerequisites and build from source:
 
 ```sh
 npm run desktop:dev
 npm run desktop:build
 ```
 
-The [release page](https://github.com/Kepocollab/forma/releases) lists packaged builds. Some installers may be unsigned; verify their provenance and prefer building from source if you are unsure.
+Packaged TRAIT installers for macOS and Windows are pending; build from source using the commands above in the meantime.
 
 ## Verification
 
@@ -79,6 +83,6 @@ cargo test --manifest-path engine-rs/Cargo.toml -j 1
 
 The repository includes [English prompt QA](scripts/qa_en_40.py), [Trace QA](scripts/qa_lasso_20.py), [native host checks](scripts/verify-native-host.py) and [macOS live checks](scripts/verify-native-live.py). The prompt and Trace suites have distinct offline and live modes. A case definition or passing offline test is not a guarantee of live AI or native behavior.
 
-See [QA notes](docs/qa/) for historical test campaigns. The current build can be evaluated directly with the commands above.
+The current build can be evaluated directly with the commands above.
 
 *The repository and Vercel URL retain the original `forma` name for link continuity; the product is now TRAIT.*

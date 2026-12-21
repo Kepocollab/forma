@@ -90,6 +90,7 @@ export function installNativeDiag(): void {
       real_windows: realWindowTargets().map((w) => ({ id: w.id, app: w.app ?? "", title: w.title, rect: [r1(w.rect.x), r1(w.rect.y), r1(w.rect.w), r1(w.rect.h)] })),
       real_ax: document.documentElement.dataset.realAx ?? "",
       link: { active: document.documentElement.dataset.linkActive === "true", phase: svg?.getAttribute("data-phase") ?? "idle", target: document.documentElement.dataset.linkTarget ?? "", app: document.documentElement.dataset.linkApp ?? "", card: (q(".rp-card")?.innerText ?? "").trim().replace(/\s+/g, " ").slice(0, 200) },
+      canvas: qa<HTMLElement>('[data-testid^="trait-"], [data-testid="link-canvas-slot"]').slice(0, 12).map((el) => ({ id: el.dataset.testid ?? "", motion: Boolean(el.closest('[data-auto-motion="true"]')), ink: el.dataset.canvasInk ?? "", text: (el.innerText ?? "").trim().replace(/\s+/g, " ").slice(0, 120) })),
       windows: qa<HTMLElement>(".wd-win[data-link-window]").map((el) => ({ app: el.dataset.app ?? "", title: el.dataset.linkTitle ?? "", rect: rectOf(el) })) };
   };
 

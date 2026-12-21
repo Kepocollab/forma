@@ -72,13 +72,14 @@ export function extractMonidPlatform(prompt: string): MonidPlatform {
 const PREFIX_FILLERS: readonly RegExp[] = [
   /^(?:dis|dit)[- ]moi\s+/,
   /^(?:s'?il te plait|stp|svp|please|merci)\s+/,
+  /^(?:check|find|show(?:\s+me)?|get|search|look\s+up|verifie(?:r)?)\s+/,
   /^(?:est[- ]ce que\s+|est[- ]ce qu'\s*|est ce que\s+|est ce qu'\s*)/,
   /^(?:(?:c'est quoi|qu'est[- ]ce que|quels? sont|quelles? sont|quel est|quelle est)\s+|qu'est[- ]ce qu'\s*)/,
   /^(?:what'?s|what is|what are|what do|how are|are|any)\s+/,
   /^(?:t'en penses quoi|tu en penses quoi|tu penses quoi|qu'est[- ]ce que tu penses)\s+(?:de |du |des |d'|de la |de l')?/,
   /^(?:ca vaut le coup|ca vaut|tu me recommandes|tu recommandes)\s+(?:de |du |des |d'|les |le |la |l')?/,
   /^(?:c'est bien)\s+(?:le |la |les |l'|un |une )?/,
-  /^(?:le |la |les |l'|the )?(?:meilleur prix|meilleur plan|bon plan|promo|moins cher|best price|cheapest)(?:\s+(?:pour|de|du|des|d'|sur|for|of|on))?(?:\s+|$)/,
+  /^(?:(?:and|et)\s+)?(?:le |la |les |l'|the )?(?:meilleur prix|meilleur plan|bon plan|promo|moins cher|best price|cheapest)(?:\s+(?:offers?|prices?|deals?|offres?))?(?:\s+(?:pour|de|du|des|d'|sur|for|of|on))?(?:\s+|$)/,
   /^(?:le |la |the )?(?:prix|price)\s+(?:de |du |des |d'|of |for )?/,
   /^(?:ou )?(?:acheter|trouver)\s+(?:moins cher\s+)?(?:pour |de |du |des |d'|le |la |les |l')?/,
   /^(?:fais(?:-| )moi un point|fais un point|point)\s+(?:sur |de |du |des |d')?/,
@@ -241,13 +242,15 @@ export function buildMonidSignalProgram(data: MonidSignalProgramData, lang: "fr"
   return program("monid-signal", call);
 }
 
-export function buildMonidActivationProgram(lang: "fr" | "en", toolId?: MonidToolId): string {
+export function buildMonidActivationProgram(lang: "fr" | "en", toolId?: MonidToolId, prompt?: string): string {
   const fr = lang === "fr";
+  const subject = prompt ? extractMonidSubject(prompt, toolId) : "";
+  const tail = subject ? (fr ? ` (${subject})` : ` for ${subject}`) : "";
   const reason = toolId === "monid-review"
-    ? (fr ? "Active Monid pour comparer les avis et les meilleurs prix en direct." : "Activate Monid to compare live reviews and best prices.")
+    ? (fr ? `Active Monid pour comparer les avis et les meilleurs prix en direct${tail}.` : `Activate Monid to compare live reviews and best prices${tail}.`)
     : toolId === "monid-signal"
-      ? (fr ? "Active Monid pour suivre la veille web et les dernières news." : "Activate Monid for live web watch and the latest news.")
-      : (fr ? "Active Monid pour voir les tendances TikTok, YouTube et X en direct." : "Activate Monid to see live TikTok, YouTube and X trends.");
+      ? (fr ? `Active Monid pour suivre la veille web et les dernières news${tail}.` : `Activate Monid for live web watch and the latest news${tail}.`)
+      : (fr ? `Active Monid pour voir les tendances TikTok, YouTube et X en direct${tail}.` : `Activate Monid to see live TikTok, YouTube and X trends${tail}.`);
   return buildPluginProgram("Monid", reason, lang);
 }
 

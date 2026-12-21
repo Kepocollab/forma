@@ -26,3 +26,16 @@ mockups/
 src-tauri/target/
 src-tauri/binaries/
 src-tauri/gen/
+
+# Internal agent orchestration, QA archives & local scripts
+.agents/
+AGENTS.md
+MEMORY.md
+CARNET_DE_GUERRE_BURN_THE_CHAT.md
+docs/AGENTS-REFERENCE.md
+docs/qa/
+scripts/opencode-worker.sh
+scripts/btc-cycle-guard.sh
+scripts/prepare-public-branch.sh
+docs/trace-et-link-resultats.html
+docs/trait-nouvelle-vision.html

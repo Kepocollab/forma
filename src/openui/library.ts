@@ -9,6 +9,7 @@ import { ChoiceBar } from "./components/interactive/ChoiceBar";
 import { CheckItem, ChecklistBoard } from "./components/interactive/ChecklistBoard";
 import { DataTable, TableRow } from "./components/interactive/DataTable";
 import { TimelineBoard, TimelineItem } from "./components/interactive/TimelineBoard";
+import { ALL_CANVAS_COMPONENTS, CANVAS_COMPONENT_NAMES } from "./components/canvas";
 import { NotebookBoard } from "@/openui/lazyBoards";
 import { ALL_OUTIL_COMPONENTS } from "@/openui/lazyOutils";
 import { ALL_GIT_OUTIL_COMPONENTS } from "@/openui/lazyGitOutils";
@@ -27,7 +28,7 @@ export { formaPromptOptions } from "./promptConfig";
  * status cards, and custom `@Actions`.
  */
 export const formaLibrary = createLibrary({
-  id: "forma-slow-burn",
+  id: "trait-openui",
   root: "Surface",
   components: [
     Surface,
@@ -48,6 +49,7 @@ export const formaLibrary = createLibrary({
     TableRow,
     TimelineBoard,
     TimelineItem,
+    ...ALL_CANVAS_COMPONENTS,
     NotebookBoard,
     LogStream,
     ...ALL_OUTIL_COMPONENTS,
@@ -160,6 +162,13 @@ export const formaLibrary = createLibrary({
       components: ["MonidTrendPulse", "MonidReviewGauge", "MonidSignalSheet"],
       notes: [
         "Live web intelligence: MonidTrendPulse (TikTok/YouTube/X rising trends), MonidReviewGauge (live web buyer reviews & cheapest store offers for a named product — NOT WeightedMatrix A vs B or grocery UnitPriceScale), MonidSignalSheet (web/news market watch).",
+      ],
+    },
+    {
+      name: "Canvas",
+      components: [...CANVAS_COMPONENT_NAMES],
+      notes: [
+        "Everyday visual TRAIT Canvas primitives (TranslateCard, GlossCard, InkScene+InkPath+InkCallout, ScatterPlot+ScatterPoint, StepFlow+FlowNode, AnnotatedExcerpt+TextSpan, AxisCompare+AxisRow, LiveFormula+FormulaVar) used via dedicated Tracé & Link STRICT prompts.",
       ],
     },
     {

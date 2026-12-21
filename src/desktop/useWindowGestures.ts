@@ -4,6 +4,7 @@
  * and race-free maximize/restore FLIP morph.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import type { DesktopWindowState } from "./desktopTypes";
 
 export const TASKBAR_H = 48;
@@ -15,12 +16,21 @@ const NARROW_VW = 640;
 const MORPH = { duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
 
 export interface WindowBox { x: number; y: number; width: number; height: number }
-interface DragState { px: number; py: number; x: number; y: number; dx: number; dy: number; w: number; h: number }
+interface DragState { px: number; py: number; x: number; y: number; dx: number; dy: number; w: number; h: number; raf: number }
 interface ResizeState { px: number; py: number; x: number; y: number; w0: number; h0: number; w: number; h: number; raf: number }
 
-export function clampWindowBox(win: Pick<DesktopWindowState, "x" | "y" | "width" | "height">, vw: number, vh: number): WindowBox {
+export function readBottomInset(): number {
+  return typeof document !== "undefined" && document.documentElement.dataset.shell === "native" ? 0 : TASKBAR_H;
+}
+
+export function clampWindowBox(
+  win: Pick<DesktopWindowState, "x" | "y" | "width" | "height">,
+  vw: number,
+  vh: number,
+  bottomInset = TASKBAR_H,
+): WindowBox {
   const maxW = Math.max(240, vw);
-  const maxH = Math.max(200, vh - TASKBAR_H);
+  const maxH = Math.max(200, vh - bottomInset);
   const width = Math.max(Math.min(280, maxW), Math.min(win.width, maxW));
   const height = Math.max(Math.min(220, maxH), Math.min(win.height, maxH));
   if (vw < NARROW_VW) {
@@ -58,7 +68,7 @@ export function useWindowGestures(
   const lastMax = useRef(win.maximized);
   const morphAnimRef = useRef<Animation | null>(null);
   const dragCbRef = useRef(onDragStateChange); dragCbRef.current = onDragStateChange;
-  const eff = clampWindowBox(win, vp.vw, vp.vh);
+  const eff = clampWindowBox(win, vp.vw, vp.vh, readBottomInset());
   const effRef = useRef(eff); effRef.current = eff;
   const moveRef = useRef(onMove); moveRef.current = onMove;
   const resizeCbRef = useRef(onResize); resizeCbRef.current = onResize;
@@ -72,6 +82,7 @@ export function useWindowGestures(
   const clearActiveGestures = useCallback((restoreInline: boolean) => {
     const el = frameRef.current;
     const hadDrag = Boolean(dragRef.current), hadResize = Boolean(resizeRef.current);
+    if (dragRef.current?.raf) window.cancelAnimationFrame(dragRef.current.raf);
     if (resizeRef.current?.raf) window.cancelAnimationFrame(resizeRef.current.raf);
     dragRef.current = null;
     resizeRef.current = null;
@@ -102,7 +113,7 @@ export function useWindowGestures(
       setVp(next);
       const cur = winRef.current;
       if (!cur.open || cur.maximized) return;
-      const clamped = clampWindowBox(cur, next.vw, next.vh);
+      const clamped = clampWindowBox(cur, next.vw, next.vh, readBottomInset());
       if (clamped.width !== cur.width || clamped.height !== cur.height) resizeCbRef.current(clamped.width, clamped.height);
       if (clamped.x !== cur.x || clamped.y !== cur.y) moveRef.current(clamped.x, clamped.y);
     };
@@ -158,7 +169,7 @@ export function useWindowGestures(
     if (win.maximized || win.closing || e.button !== 0) return;
     if ((e.target instanceof Element) && e.target.closest("button, input, textarea, select, a, [data-no-drag]")) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    dragRef.current = { px: e.clientX, py: e.clientY, x: eff.x, y: eff.y, dx: 0, dy: 0, w: eff.width, h: eff.height };
+    dragRef.current = { px: e.clientX, py: e.clientY, x: eff.x, y: eff.y, dx: 0, dy: 0, w: eff.width, h: eff.height, raf: 0 };
     frameRef.current?.setAttribute("data-dragging", "true");
     dragCbRef.current?.(true);
   };
@@ -166,23 +177,34 @@ export function useWindowGestures(
     const d = dragRef.current, el = frameRef.current;
     if (!d || !el) return;
     const { vw, vh } = readViewport();
-    const c = clampWindowBox({ x: d.x + e.clientX - d.px, y: d.y + e.clientY - d.py, width: d.w, height: d.h }, vw, vh);
+    const c = clampWindowBox({ x: d.x + e.clientX - d.px, y: d.y + e.clientY - d.py, width: d.w, height: d.h }, vw, vh, readBottomInset());
     d.dx = c.x - d.x; d.dy = c.y - d.y;
-    el.style.transform = `translate3d(${d.dx}px, ${d.dy}px, 0)`;
+    if (!d.raf) {
+      d.raf = window.requestAnimationFrame(() => {
+        d.raf = 0;
+        const cur = dragRef.current, target = frameRef.current;
+        if (!cur || !target) return;
+        target.style.transform = `translate3d(${cur.dx}px, ${cur.dy}px, 0)`;
+      });
+    }
     setSnap(e.clientY <= SNAP_EDGE);
   };
   const endDrag = (e: RPointerEvent<HTMLDivElement>, cancelled = false) => {
     const d = dragRef.current, el = frameRef.current;
     if (!d || !el) return;
+    if (d.raf) window.cancelAnimationFrame(d.raf);
     dragRef.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     const snapped = !cancelled && e.clientY <= SNAP_EDGE;
     setSnap(false);
     if (snapped) lastRect.current = el.getBoundingClientRect();
-    el.style.transform = "";
     dragCbRef.current?.(false);
-    if (snapped) { el.removeAttribute("data-dragging"); onToggleMaximize(); return; }
-    if (!cancelled && (d.dx !== 0 || d.dy !== 0)) onMove(d.x + d.dx, d.y + d.dy);
+    if (snapped) { el.style.transform = ""; el.removeAttribute("data-dragging"); onToggleMaximize(); return; }
+    if (!cancelled && (d.dx !== 0 || d.dy !== 0)) {
+      const commit = () => onMove(d.x + d.dx, d.y + d.dy);
+      if (el.isConnected) flushSync(commit); else commit();
+    }
+    el.style.transform = "";
     window.requestAnimationFrame(() => { if (!dragRef.current) el.removeAttribute("data-dragging"); });
   };
   const toggleOnDoubleClick = (e: RMouseEvent<HTMLDivElement>) => {
@@ -201,10 +223,10 @@ export function useWindowGestures(
   const moveResize = (e: RPointerEvent<HTMLDivElement>) => {
     const r = resizeRef.current, el = frameRef.current;
     if (!r || !el) return;
-    const { vw, vh } = readViewport();
-    const minW = Math.min(MIN_W, Math.max(240, vw)), minH = Math.min(MIN_H, Math.max(200, vh - TASKBAR_H));
+    const { vw, vh } = readViewport(), inset = readBottomInset();
+    const minW = Math.min(MIN_W, Math.max(240, vw)), minH = Math.min(MIN_H, Math.max(200, vh - inset));
     r.w = Math.max(minW, Math.min(Math.max(minW, vw - r.x), Math.round(r.w0 + e.clientX - r.px)));
-    r.h = Math.max(minH, Math.min(Math.max(minH, vh - TASKBAR_H - r.y), Math.round(r.h0 + e.clientY - r.py)));
+    r.h = Math.max(minH, Math.min(Math.max(minH, vh - inset - r.y), Math.round(r.h0 + e.clientY - r.py)));
     if (!r.raf) {
       r.raf = window.requestAnimationFrame(() => {
         r.raf = 0;

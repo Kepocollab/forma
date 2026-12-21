@@ -96,10 +96,11 @@ describe("openuiCodeSheet.css side and mobile clearance", () => {
     expect(css).toMatch(/html\[data-shell="native"\]\s+\.oui-sheet\[data-side="left"\]\s*\{[^}]*left:\s*20px;[^}]*right:\s*auto;/);
   });
 
-  it("raises mobile bottom clearance above Trait resting perch", () => {
+  it("top-anchors mobile sheet clear of Trait resting perch", () => {
     const mobileBlock = css.match(/@media\s*\(max-width:\s*639px\)\s*\{([\s\S]*?)\n\}/);
     expect(mobileBlock).not.toBeNull();
-    expect(mobileBlock?.[1]).toContain("bottom: max(124px, calc(112px + env(safe-area-inset-bottom)))");
-    expect(mobileBlock?.[1]).toContain("max-height: 36dvh");
+    expect(mobileBlock?.[1]).toContain("top: max(12px, env(safe-area-inset-top))");
+    expect(mobileBlock?.[1]).toContain("bottom: auto");
+    expect(mobileBlock?.[1]).toContain("max-height: 32dvh");
   });
 });

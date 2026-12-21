@@ -67,6 +67,7 @@ export function saveLooseSheetCreation(title: string, previewLines: readonly str
     code: buildNotebookProgramCode(title, "lined", lang, notebookStarterLines(nb)),
     state: { $notebook: serializeNotebookState(nb) }, preview: buildNotebookPreview(nb),
   });
+  if (result.refused) return;
   animateFlyToCreationsFolder(sheetEl, { title: safeTitle, ink: "amber" });
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(CREATION_SAVED_EVENT, { detail: result }));
@@ -171,6 +172,7 @@ export function useNotebookSaveMenu(opts: {
       code: buildNotebookProgramCode(title, paper, opts.lang, notebookStarterLines(nb)),
       state: { $notebook: serializeNotebookState(nb) }, preview: buildNotebookPreview(nb),
     });
+    if (res.refused) return;
     savedIdRef.current = res.item.id;
     animateFlyToCreationsFolder(opts.boxRef.current, { title, ink: "amber" });
     if (typeof window !== "undefined") {

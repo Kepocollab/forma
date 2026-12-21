@@ -1,0 +1,271 @@
+/* TRAIT Canvas — 8 Everyday OpenUI Primitives + Automatic GPU Block Crystallization.
+   Warm Watchmaker Light (#FAF7F2/#FFFFFF) & Dark (#12110F/#1A1815), 120 Hz GPU-only motion,
+   zero blue focus rings, zero input glow, zero SVG filters, full reduced-motion & WKWebView parity. */
+
+/* ---- Universal Automatic Block Crystallization for AI-Generated OpenUI ---- */
+/* Uses the single `forma-ink-arrive` keyframe shared with `affect.css` so streaming completion never restarts entrance. */
+.forma-tool-block[data-auto-motion="true"] {
+  animation: forma-ink-arrive 320ms var(--ease-morph) calc(min(var(--slot-index, 0), 5) * 42ms) backwards;
+}
+
+/* ---- Shared Single-Contour Atelier Plate ---- */
+.tc-plate {
+  --tc-ink: var(--ink-steel);
+  --tc-ink-text: color-mix(in srgb, var(--tc-ink) 72%, var(--fg));
+  --tc-warn-text: color-mix(in srgb, var(--ink-amber) 72%, var(--fg));
+  --ink-data: var(--tc-ink);
+  container-type: inline-size; position: relative; display: flex; flex-direction: column; min-width: 0;
+  border-radius: 18px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg);
+  font-family: var(--font-sans); font-variant-numeric: tabular-nums; overflow: hidden;
+}
+:root.dark .tc-plate, [data-theme="dark"] .tc-plate { --tc-ink-text: var(--tc-ink); --tc-warn-text: var(--ink-amber); }
+.tc-plate[data-ink="amber"] { --tc-ink: var(--ink-amber); }
+.tc-plate[data-ink="prussian"] { --tc-ink: var(--ink-steel); }
+.tc-plate[data-ink="terra"] { --tc-ink: var(--ink-iris); }
+.tc-plate[data-ink="forest"] { --tc-ink: var(--ink-teal); }
+.tc-plate[data-ink="verm"] { --tc-ink: var(--ink-coral); }
+.tc-plate[data-ink="ink"] { --tc-ink: var(--fg); }
+
+.tc-plate::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2.5px;
+  background: var(--tc-ink);
+  pointer-events: none;
+  z-index: 3;
+}
+.lasso-surface-body .tc-plate {
+  border: 0;
+  border-radius: 12px;
+  box-shadow: none;
+  background: transparent;
+}
+.lasso-surface-body .tc-plate::before { display: none; }
+.lasso-surface-body .tc-sketch-well { border-radius: 12px; border: 1px solid var(--line); }
+.lasso-surface-body .forma-tool-block + .forma-tool-block .tc-plate {
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding-top: 4px;
+}
+
+/* ---- Niveau 0: TranslateCard ---- */
+.tc-trans-body {
+  padding: 16px 16px 13px;
+  font-size: 16px;
+  line-height: 1.48;
+  color: var(--fg);
+  overflow-wrap: break-word;
+}
+.tc-trans-nuance {
+  margin-top: 7px;
+  font-size: 13px;
+  line-height: 1.42;
+  color: var(--fg-muted);
+}
+.tc-trans-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 16px 11px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--fg-muted);
+}
+
+/* ---- Niveau 1: GlossCard ---- */
+.tc-gloss-body {
+  padding: 16px 16px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tc-gloss-row { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; }
+.tc-gloss-term {
+  margin: 0;
+  font: 500 22px/1.2 var(--font-editorial);
+  letter-spacing: -0.022em;
+  color: var(--fg);
+}
+.tc-gloss-meta { font-size: 12.5px; color: var(--fg-muted); }
+.tc-gloss-def { margin: 0; font-size: 14.5px; line-height: 1.46; color: var(--fg); }
+.tc-gloss-nuance {
+  margin: 2px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.44;
+  color: var(--fg-muted);
+}
+
+/* ---- Sketch Well (Millimeter Vellum Paper + Calligraphic Ink Grammar, 0px Replay Occlusion) ---- */
+.tc-sketch-well {
+  position: relative; display: flex; flex-direction: column; gap: 6px; overflow: hidden;
+  background-color: var(--surface-alt);
+  background-image:
+    linear-gradient(to right, var(--line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+  background-size: 18px 18px;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 14px 10px;
+}
+.tc-sketch-well svg { display: block; width: 100%; height: auto; overflow: visible; }
+.tc-sketch-bar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex: none; }
+.tc-pill-btn {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 4px 10px;
+  border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg);
+  font: 550 12px/1 var(--font-sans); cursor: pointer;
+  transition: background-color 140ms var(--ease-tactile), border-color 140ms var(--ease-tactile), transform 120ms var(--ease-tactile);
+}
+.tc-pill-btn:active:not(:disabled) { transform: scale(0.95); }
+.tc-pill-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.tc-pill-btn:focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge); }
+
+.tc-ink-guide { fill: none; stroke: var(--fg); stroke-width: 1; stroke-dasharray: 3 4; opacity: 0.22; }
+.tc-ink-stroke { fill: none; stroke: var(--fg); stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+.tc-ink-accent { fill: none; stroke: var(--tc-ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.tc-ink-soft { fill: none; stroke: var(--fg-muted); stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.tc-ink-wash { fill: color-mix(in srgb, var(--tc-ink) 14%, transparent); stroke: none; transition: opacity 240ms var(--ease-tactile); }
+.tc-ink-hatch { stroke: none; transition: opacity 240ms var(--ease-tactile); }
+.tc-ink-label { fill: var(--fg); font: 600 13.5px/1 var(--font-sans); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--surface-alt); stroke-width: 3px; stroke-linejoin: round; }
+.tc-ink-sub { fill: var(--fg-muted); font: 500 12.5px/1 var(--font-sans); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--surface-alt); stroke-width: 3px; stroke-linejoin: round; }
+.tc-ink-nib { fill: var(--tc-ink); opacity: 0; pointer-events: none; transition: opacity 140ms var(--ease-tactile); }
+.tc-sc-pt { animation: tc-pt-in 260ms var(--ease-morph) backwards; }
+@keyframes tc-pt-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Bidirectional X-Ray Hover Coupling (SVG <-> Callout Legend) */
+.tc-scene [data-part] { transition: opacity 180ms var(--ease-tactile); cursor: pointer; }
+.tc-scene[data-active-part] [data-part] { opacity: 0.26; }
+.tc-scene[data-active-part] [data-part][data-hot="true"] { opacity: 1; }
+
+.tc-callouts { display: flex; flex-direction: column; padding: 6px 12px 10px; }
+.tc-callout {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 7px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 9px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-tactile), opacity 160ms var(--ease-tactile);
+}
+.tc-callout:first-child { border-top: 0; }
+.tc-callout[data-hot="true"] { background: var(--surface-alt); }
+.tc-callout:focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge); }
+.tc-callout-num {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  flex: none;
+  background: var(--tc-ink);
+  color: var(--surface);
+  font: 700 12px/1 var(--font-sans);
+}
+.tc-callout-txt { font-size: 13px; line-height: 1.42; color: var(--fg-muted); }
+.tc-callout-txt strong { color: var(--fg); font-weight: 620; }
+
+/* ---- Analytical 60/40 Layout (ScatterPlot & StepFlow) ---- */
+.tc-head { padding: 14px 16px 10px; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.tc-title { margin: 0; font: 500 20px/1.2 var(--font-editorial); letter-spacing: -0.02em; color: var(--fg); }
+.tc-meta { font-size: 12px; color: var(--fg-muted); }
+.tc-split { display: grid; grid-template-columns: 1fr; }
+@container (min-width: 500px) {
+  .tc-split:not([data-stack="true"]) { grid-template-columns: 1.32fr 1fr; }
+  .tc-split:not([data-stack="true"]) .tc-sketch-well { border-bottom: 0; border-right: 1px solid var(--line); }
+}
+.tc-side { padding: 14px 16px 15px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.tc-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.tc-stat {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.tc-stat > span { color: var(--fg-muted); }
+.tc-stat strong { font-weight: 640; color: var(--fg); text-align: right; }
+
+/* ---- AnnotatedExcerpt X-Ray ---- */
+.tc-excerpt-txt { padding: 14px 16px 15px; font-size: 14px; line-height: 1.66; color: var(--fg); }
+.tc-span {
+  display: inline;
+  padding: 1px 5px;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-tactile);
+}
+.tc-span[data-tone="good"] { background: color-mix(in srgb, var(--ink-teal) 15%, transparent); border-bottom: 1.5px solid var(--ink-teal); }
+.tc-span[data-tone="warn"] { background: color-mix(in srgb, var(--ink-coral) 15%, transparent); border-bottom: 1.5px solid var(--ink-coral); }
+.tc-span[data-tone="key"] { background: color-mix(in srgb, var(--ink-steel) 15%, transparent); border-bottom: 1.5px solid var(--ink-steel); }
+.tc-span[data-tone="term"] { background: color-mix(in srgb, var(--ink-amber) 14%, transparent); border-bottom: 1.5px solid var(--ink-amber); }
+.tc-span[data-hot="true"] { border-bottom-width: 2.5px; }
+.tc-span:focus-visible { outline: 1.5px solid var(--focus-ring-edge); outline-offset: 1px; }
+
+/* ---- AxisCompare 1x2 Diptych ---- */
+.tc-diptych-cols { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
+.tc-diptych-col { padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; transition: background-color 180ms var(--ease-tactile); }
+.tc-diptych-col + .tc-diptych-col { border-left: 1px solid var(--line); }
+@container (max-width: 320px) {
+  .tc-diptych-cols { grid-template-columns: 1fr; }
+  .tc-diptych-col + .tc-diptych-col { border-left: 0; border-top: 1px solid var(--line); }
+}
+.tc-diptych-col[data-win="true"] { background: color-mix(in srgb, var(--tc-ink) 8%, var(--surface)); }
+.tc-diptych-idx { font-size: 12px; font-weight: 650; color: var(--tc-ink-text); }
+.tc-diptych-val { font: 600 13.5px/1.25 var(--font-sans); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fg); }
+.tc-diptych-win { color: var(--tc-ink-text); }
+.tc-diptych-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--surface-alt); font-size: 12px; color: var(--fg-muted); }
+.tc-verdict { padding: 11px 14px 13px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.44; color: var(--fg); }
+
+/* ---- LiveFormula Hero + Controls ---- */
+.tc-formula-hero {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-alt);
+}
+.tc-formula-result { font: 650 28px/1.1 var(--font-sans); letter-spacing: -0.03em; color: var(--fg); }
+.tc-formula-vars { display: flex; flex-direction: column; gap: 10px; padding: 13px 16px 15px; }
+.tc-formula-row { display: flex; flex-direction: column; gap: 4px; }
+.tc-formula-row-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; }
+.tc-formula-row-head > span { color: var(--fg-muted); }
+.tc-formula-row-head strong { font-weight: 640; color: var(--fg); }
+
+@media (hover: hover) {
+  .tc-pill-btn:not([aria-pressed="true"]):hover { background: var(--surface-hover); }
+  .tc-callout:hover { background: var(--surface-alt); }
+}
+
+@media (pointer: coarse) {
+  .tc-pill-btn { min-height: 44px; padding: 0 14px; }
+  .tc-callout { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .forma-tool-block[data-auto-motion="true"],
+  .tc-ink-wash, .tc-ink-hatch, .tc-ink-nib, .tc-sc-pt, .tc-scene [data-part],
+  .tc-callout, .tc-pill-btn, .tc-span, .tc-diptych-col {
+    animation: none !important;
+    transition: none !important;
+  }
+  .tc-ink-wash, .tc-ink-hatch { opacity: 1 !important; }
+  .tc-ink-nib { opacity: 0 !important; }
+  .tc-pill-btn:active:not(:disabled) { transform: none !important; }
+}

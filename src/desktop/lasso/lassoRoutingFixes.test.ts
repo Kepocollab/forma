@@ -206,6 +206,7 @@ describe("Layer 1 — Portal scoping, z-order occlusion, Live Chrome, cross-orig
     };
     expect(buildLassoAttachments([emptyRegion])).toEqual([]);
     expect(buildLassoSystemPrompt("fr", false)).toContain("GROUNDING LAW");
+    expect(buildLassoSystemPrompt("en", false)).toContain("MetricStrip([MetricTile(label, value)])");
   });
 
   it("skips Chrome/Terminal chrome, captures active tab + omnibox meta, wrapped .ft-ln via Range, large Live Chrome zone, off-lasso z-order & isolation", () => {

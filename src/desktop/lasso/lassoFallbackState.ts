@@ -3,13 +3,53 @@
  * Ensures empty, cross-origin iframe, permission-denied, private, or timed-out captures render
  * an honest `OutilFallback` immediately with ZERO `/api/live` network calls.
  */
+import { mergeStatements } from "@openuidev/react-lang";
 import { formatLiveErrorFallback, toLiveErrorInfo } from "@/desktop/liveErrorNotice";
 import type { NativeLassoCaptureResult } from "@/desktop/native/lassoBridge";
 import { hasSubstantiveLassoText } from "@/engine/livePatchHelpers";
-import { containsSecretLeak } from "@/engine/openuiSanitize";
+import { guardDestructivePatch, sanitizeOpenUiOutput, validateOpenUiProgram } from "@/engine/liveRepair";
+import { containsSecretLeak, sanitizeOpenUiLiterals } from "@/engine/openuiSanitize";
 import { buildFallbackProgram } from "@/engine/outilsCatalog";
+import { computeLassoBounds, isValidLassoGesture } from "./lassoGeometry";
 import { isSafeCropForWire } from "./lassoPrompt";
-import type { LassoCaptureReason, LassoRegionCapture, LassoRegionTuple } from "./lassoTypes";
+import type { LassoCaptureReason, LassoPoint, LassoRect, LassoRegionCapture, LassoRegionTuple } from "./lassoTypes";
+
+/** Builds a lightweight provisional region at `t = 0 ms` so `LassoAnchoredSvg` stays visible during async capture. */
+export function buildProvisionalRegion(
+  points: readonly LassoPoint[],
+  rect: LassoRect,
+  regionId: "r1" | "r2",
+): LassoRegionCapture {
+  return {
+    id: regionId, rect, points: [...points], textBlocks: [], textSummary: "",
+    maskedCount: 0, privateHit: false, sourceKind: "dom",
+  };
+}
+
+/** Builds a provisional 1- or 2-region tuple synchronously before `captureRegion`, returning `null` on invalid gestures. */
+export function buildProvisionalTuple(
+  points: readonly LassoPoint[],
+  firstRegion: LassoRegionCapture | null,
+): LassoRegionTuple | null {
+  if (!isValidLassoGesture(points)) return null;
+  const rect = computeLassoBounds(points);
+  if (!rect) return null;
+  const prov = buildProvisionalRegion(points, rect, firstRegion ? "r2" : "r1");
+  return firstRegion ? [firstRegion, prov] : [prov];
+}
+
+/** True iff at least one circleable element exists outside `[data-lasso-chrome]`. */
+export function hasCircleableTarget(selector: string): boolean {
+  if (typeof document === "undefined") return true;
+  if (typeof document.querySelectorAll === "function") {
+    for (const el of Array.from(document.querySelectorAll(selector))) {
+      if (typeof el.closest !== "function" || !el.closest("[data-lasso-chrome]")) return true;
+    }
+    return false;
+  }
+  const el = document.querySelector(selector);
+  return Boolean(el && (typeof el.closest !== "function" || !el.closest("[data-lasso-chrome]")));
+}
 
 export interface LassoFallbackResult {
   readonly code: string;
@@ -142,4 +182,22 @@ export function invalidOpenUiFallback(lang: "fr" | "en", destructive = false): L
     ? (fr ? "Modification rejetée — la surface précédente a été conservée." : "Destructive edit rejected — previous surface kept.")
     : (fr ? "Interface générée invalide — passe en mode local ou réessaie." : "Generated interface invalid — switch to local mode or retry.");
   return { code: buildFallbackProgram(fr ? "Sortie invalide" : "Invalid output", msg, lang), msg };
+}
+
+/** Safely merges a streaming patch delta against `baked` for zero-flash live preview, returning `null` if incomplete/invalid. */
+export function previewLassoPatchChunk(
+  baked: string,
+  rawChunk: string,
+  instruction: string,
+  preState: Record<string, unknown>,
+): string | null {
+  const cleanDelta = sanitizeOpenUiOutput(rawChunk).trim();
+  if (!cleanDelta) return null;
+  let merged = "";
+  try { merged = mergeStatements(sanitizeOpenUiOutput(baked), cleanDelta, "root"); } catch { return null; }
+  if (!merged.trim()) return null;
+  const sanitized = sanitizeOpenUiLiterals(sanitizeOpenUiOutput(merged)).code;
+  if (containsSecretLeak(sanitized) || !validateOpenUiProgram(sanitized).ok) return null;
+  const guard = guardDestructivePatch({ currentCode: baked, patchCode: cleanDelta, mergedCode: sanitized, instruction, liveState: preState });
+  return guard.shouldRepair ? null : guard.mergedCode;
 }

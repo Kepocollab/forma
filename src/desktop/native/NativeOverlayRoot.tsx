@@ -28,69 +28,69 @@ import "./native.css";
 
 installCoverPrefetch();
 
-function setStageLeavingAttr(on: boolean): void {
-  if (typeof document === "undefined") return;
-  const host = desktopHost();
-  if (on) { void host.offsetWidth; host.dataset.stageLeaving = "true"; }
-  else delete host.dataset.stageLeaving;
+const REVEAL_BURN_MS = 1350, REVEAL_HYDRATE_FALLBACK_MS = 1550, STAGE_EXIT_MS = 170;
+let stageLeavingRaf1 = 0, stageLeavingRaf2 = 0;
+let stageExitResolve: (() => void) | null = null;
+
+function cancelStageLeaving(): void {
+  if (typeof window !== "undefined") {
+    if (stageLeavingRaf1) { window.cancelAnimationFrame(stageLeavingRaf1); stageLeavingRaf1 = 0; }
+    if (stageLeavingRaf2) { window.cancelAnimationFrame(stageLeavingRaf2); stageLeavingRaf2 = 0; }
+  }
+  const resolve = stageExitResolve; stageExitResolve = null; resolve?.();
+  if (typeof document !== "undefined") delete desktopHost().dataset.stageLeaving;
+}
+
+function playStageExit(host: HTMLElement): Promise<void> {
+  if (typeof window === "undefined" || prefersReturnReducedMotion()) { host.dataset.stageLeaving = "true"; return Promise.resolve(); }
+  cancelStageLeaving();
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => { if (settled) return; settled = true; if (stageExitResolve === finish) stageExitResolve = null; resolve(); };
+    stageExitResolve = finish;
+    const arm = () => {
+      if (settled) return;
+      host.dataset.stageLeaving = "true";
+      void fadeOutReturnCover(host, STAGE_EXIT_MS + 40).then(finish);
+    };
+    if (typeof window.requestAnimationFrame !== "function") { arm(); return; }
+    stageLeavingRaf1 = window.requestAnimationFrame(() => {
+      stageLeavingRaf1 = 0;
+      stageLeavingRaf2 = window.requestAnimationFrame(() => { stageLeavingRaf2 = 0; arm(); });
+    });
+  });
 }
 
 export function NativeOverlayRoot() {
-  const [phase, setPhase] = useState<Phase>("cover");
-  const phaseRef = useRef<Phase>("cover");
-  phaseRef.current = phase;
+  const [phase, setPhase] = useState<Phase>("cover"), phaseRef = useRef<Phase>("cover"); phaseRef.current = phase;
   const focusCtl = useRef(createOverlayFocusController(phaseRef)).current;
-  const [theme, setTheme] = useState<Theme>(readOverlayTheme);
-  const themeRef = useRef<Theme>(theme);
-  themeRef.current = theme;
+  const [theme, setTheme] = useState<Theme>(readOverlayTheme), themeRef = useRef<Theme>(theme); themeRef.current = theme;
   const [lang, setLang] = useState<Lang>(readOverlayLang);
   const [launchPrompt, setLaunchPrompt] = useState<DesktopPromptLaunch | null>(null);
-  const [cover, setCover] = useState<RetainedCover | null>(null);
-  const [coverPending, setCoverPending] = useState(false);
+  const [cover, setCover] = useState<RetainedCover | null>(null), [coverPending, setCoverPending] = useState(false);
   const [handoffOrigin, setHandoffOrigin] = useState<{ x: number; y: number } | null>(null);
-  const [returnLeaving, setReturnLeaving] = useState(false);
-  const [stageLeaving, setStageLeaving] = useState(false);
-  const [warmStage, setWarmStage] = useState(0);
-  const curtainRef = useRef<HTMLDivElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
-  const revealSeq = useRef(0), returnSeq = useRef(0), warmTimerRef = useRef(0);
-  const returnLeavingRef = useRef(false);
-  const retainedCover = useRef<RetainedCover | null>(null);
-  const retainedCoverTheme = useRef<Theme | null>(null);
-  const booted = useRef(false);
-  const promptSeq = useRef(0);
+  const [returnLeaving, setReturnLeaving] = useState(false), [stageLeaving, setStageLeaving] = useState(false), [warmStage, setWarmStage] = useState(0);
+  const curtainRef = useRef<HTMLDivElement>(null), stageRef = useRef<HTMLDivElement>(null);
+  const revealSeq = useRef(0), returnSeq = useRef(0), warmTimerRef = useRef(0), promptSeq = useRef(0);
+  const returnLeavingRef = useRef(false), stageExitedRef = useRef(false), booted = useRef(false);
+  const retainedCover = useRef<RetainedCover | null>(null), retainedCoverTheme = useRef<Theme | null>(null);
 
   useNativeHitRegions(phase === "open");
 
   useEffect(() => {
-    const root = document.documentElement;
-    const previous = root.dataset.shell;
+    const root = document.documentElement, previous = root.dataset.shell;
     root.dataset.shell = "native";
     return () => { if (previous === undefined) delete root.dataset.shell; else root.dataset.shell = previous; };
   }, []);
-
-  useEffect(() => {
-    paintOverlayTheme(theme);
-    try { window.localStorage.setItem(THEME_KEY, theme); } catch { /* private mode */ }
-  }, [theme]);
-
-  useEffect(() => {
-    document.documentElement.lang = lang;
-    try { window.localStorage.setItem(LANG_KEY, lang); } catch { /* private mode */ }
-  }, [lang]);
-
+  useEffect(() => { paintOverlayTheme(theme); try { window.localStorage.setItem(THEME_KEY, theme); } catch { /* private mode */ } }, [theme]);
+  useEffect(() => { document.documentElement.lang = lang; try { window.localStorage.setItem(LANG_KEY, lang); } catch { /* private mode */ } }, [lang]);
   useEffect(() => {
     prepareNativeReveal();
     let resizeTimer = 0;
     const onResize = () => { window.clearTimeout(resizeTimer); resizeTimer = window.setTimeout(() => prepareNativeReveal(), 90); };
     const onVisibility = () => { if (document.visibilityState === "visible") prepareNativeReveal(); };
-    window.addEventListener("resize", onResize);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      window.clearTimeout(resizeTimer);
-      window.removeEventListener("resize", onResize);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
+    window.addEventListener("resize", onResize); document.addEventListener("visibilitychange", onVisibility);
+    return () => { window.clearTimeout(resizeTimer); window.removeEventListener("resize", onResize); document.removeEventListener("visibilitychange", onVisibility); };
   }, []);
 
   useEffect(() => { if (phase !== "revealing") releaseBurnCover(); }, [phase]);
@@ -101,7 +101,7 @@ export function NativeOverlayRoot() {
     return () => window.removeEventListener("pointerdown", onPointerDown, true);
   }, [focusCtl]);
 
-  useEffect(() => () => { setStageLeavingAttr(false); }, []);
+  useEffect(() => () => { cancelStageLeaving(); }, []);
 
   const applyPayload = useCallback((payload: NativeLaunchPayload) => {
     if (payload.theme) {
@@ -124,8 +124,8 @@ export function NativeOverlayRoot() {
     applyPayload(payload);
     const seq = ++revealSeq.current;
     returnSeq.current += 1;
-    returnLeavingRef.current = false;
-    setStageLeavingAttr(false);
+    returnLeavingRef.current = false; stageExitedRef.current = false;
+    cancelStageLeaving();
     setReturnLeaving(false); setStageLeaving(false); setWarmStage(0); setHandoffOrigin(null);
     phaseRef.current = "revealing"; void reportPhase(2);
     setCover(null); setCoverPending(true); setPhase("revealing");
@@ -154,15 +154,16 @@ export function NativeOverlayRoot() {
       await within(notifyCoverPainted(token), 600, undefined);
       if (seq !== revealSeq.current) return;
       window.clearTimeout(warmTimerRef.current);
-      warmTimerRef.current = calm ? 0 : window.setTimeout(() => { warmTimerRef.current = 0; if (seq === revealSeq.current) setWarmStage(2); }, 520);
+      warmTimerRef.current = calm ? 0 : window.setTimeout(() => { warmTimerRef.current = 0; if (seq === revealSeq.current) setWarmStage(2); }, REVEAL_HYDRATE_FALLBACK_MS);
       const origin = resolveBurnOrigin(prepared ? prepared.rect : null, payload);
       await igniteBurn("reveal", origin.x, origin.y, {
-        twin: true, waitForTarget: false, durationMs: 1350, native: true,
+        twin: true, waitForTarget: false, durationMs: REVEAL_BURN_MS, native: true,
         cover: prepared ? { image: prepared.image, ...prepared.rect } : null,
       });
       window.clearTimeout(warmTimerRef.current); warmTimerRef.current = 0;
       if (seq !== revealSeq.current) return;
       attachBurnTarget(null); releaseFireCover(); clearCoverCache(); setCover(null); setCoverPending(false);
+      setWarmStage(2);
       phaseRef.current = "open"; void reportPhase(3); setPhase("open");
     })();
   }, [applyPayload]);
@@ -178,9 +179,8 @@ export function NativeOverlayRoot() {
     if (phaseRef.current === "open") { applyPayload(payload); focusCtl.requestForLaunch(); return; }
     if (phaseRef.current === "revealing") { applyPayload(payload); return; }
     if (phaseRef.current === "returning") {
-      returnSeq.current += 1;
-      returnLeavingRef.current = false;
-      setStageLeavingAttr(false); setReturnLeaving(false); setStageLeaving(false);
+      returnSeq.current += 1; returnLeavingRef.current = false; stageExitedRef.current = false;
+      cancelStageLeaving(); setReturnLeaving(false); setStageLeaving(false);
       if (payload.coverSeq !== undefined) { startReveal(payload); return; }
       applyPayload(payload);
       attachBurnTarget(null); releaseFireCover();
@@ -193,8 +193,8 @@ export function NativeOverlayRoot() {
   }), [applyPayload, focusCtl, startReveal]);
 
   const enterCover = useCallback(() => {
-    revealSeq.current += 1; returnSeq.current += 1; returnLeavingRef.current = false;
-    setStageLeavingAttr(false);
+    revealSeq.current += 1; returnSeq.current += 1; returnLeavingRef.current = false; stageExitedRef.current = false;
+    cancelStageLeaving();
     window.clearTimeout(warmTimerRef.current); warmTimerRef.current = 0;
     retainedCover.current = null; retainedCoverTheme.current = null;
     phaseRef.current = "cover"; void reportPhase(1);
@@ -212,7 +212,7 @@ export function NativeOverlayRoot() {
   useEffect(() => onReturnReveal((seq) => {
     if (phaseRef.current !== "returning" || returnLeavingRef.current) return;
     returnLeavingRef.current = true;
-    if (prefersReturnReducedMotion()) { void notifyReturnRevealed(seq); return; }
+    if (prefersReturnReducedMotion() || stageExitedRef.current) { void notifyReturnRevealed(seq); return; }
     setReturnLeaving(true);
     void fadeOutReturnCover(curtainRef.current).then(() => { if (phaseRef.current === "returning") void notifyReturnRevealed(seq); });
   }), []);
@@ -222,28 +222,18 @@ export function NativeOverlayRoot() {
     const retained = retainedCoverTheme.current === theme ? retainedCover.current : null;
     phaseRef.current = "returning";
     const seq = ++returnSeq.current;
+    stageExitedRef.current = false;
     void reportPhase(1); attachBurnTarget(null); setLaunchPrompt(null);
-    if (!retained) {
-      if (prefersReturnReducedMotion()) {
-        void hideOverlay({ theme, lang, cover: false }).finally(() => { if (seq === returnSeq.current) enterCover(); });
-        return;
-      }
-      setStageLeaving(true);
-      setPhase("returning");
-      const host = desktopHost();
-      setStageLeavingAttr(true);
-      void fadeOutReturnCover(host, 200).then(() => {
-        if (seq !== returnSeq.current || phaseRef.current !== "returning") return;
-        void hideOverlay({ theme, lang, cover: false }).finally(() => { if (seq === returnSeq.current) enterCover(); });
-      });
-      return;
-    }
-    setCover(retained); setCoverPending(false); setPhase("returning");
-    void (async () => {
-      await nextPaint();
+    const finishHide = () => {
       if (seq !== returnSeq.current || phaseRef.current !== "returning") return;
-      void hideOverlay({ theme, lang, cover: true });
-    })();
+      stageExitedRef.current = true;
+      setStageLeaving(false);
+      if (retained) { void hideOverlay({ theme, lang, cover: true }); return; }
+      void hideOverlay({ theme, lang, cover: false }).finally(() => { if (seq === returnSeq.current) enterCover(); });
+    };
+    if (prefersReturnReducedMotion()) { setPhase("returning"); finishHide(); return; }
+    setStageLeaving(true); setPhase("returning");
+    void playStageExit(desktopHost()).then(finishHide);
   }, [enterCover, lang, theme]);
 
   const toggleTheme = useCallback(() => {

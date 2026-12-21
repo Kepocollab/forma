@@ -129,6 +129,7 @@ export function NativeDesktopStage({
         id: nextTaskId(), prompt: brief, extraContext: typeof detail.context === "string" ? detail.context : undefined,
         mode: detail.mode ?? (isNotebookIntent(brief) ? "notebook" : "auto"),
         targetToolId: detail.targetToolId,
+        ...(detail.prebuiltCode ? { prebuiltCode: detail.prebuiltCode } : {}),
       });
     };
     window.addEventListener(LINK_DRAW_EVENT, onLinkDraw);

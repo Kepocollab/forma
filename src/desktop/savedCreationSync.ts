@@ -18,8 +18,8 @@ function hasNonEmptyState(value: unknown): boolean {
   return value !== undefined && value !== null;
 }
 
-function collectScopedState(code: string, state: Readonly<Record<string, unknown>>, toolId?: string): Record<string, unknown> {
-  if (!toolId) {
+function collectScopedState(code: string, state: Readonly<Record<string, unknown>>, scopeByCode: boolean): Record<string, unknown> {
+  if (!scopeByCode) {
     const next: Record<string, unknown> = {};
     for (const [key, raw] of Object.entries(state)) next[key] = unwrapStateVal(raw);
     return next;
@@ -43,6 +43,16 @@ function collectScopedState(code: string, state: Readonly<Record<string, unknown
   return scoped;
 }
 
+function resolveCreationTarget(creation: SavedCreation): { readonly compName?: string; readonly prefStateVar?: string } {
+  if (creation.toolId) return { compName: componentNameForToolId(creation.toolId) };
+  if (creation.kind !== "notebook") return {};
+  const fromCode = /NotebookBoard\s*\([^\r\n]*(\$[A-Za-z_][A-Za-z0-9_]*)/.exec(creation.code)?.[1]
+    ?? /^\s*(\$notebook\w*)\s*=/im.exec(creation.code)?.[1];
+  if (fromCode) return { compName: "NotebookBoard", prefStateVar: fromCode };
+  const fromState = Object.keys(creation.state).find((k) => /^\$?notebook\w*$/i.test(k));
+  return { compName: "NotebookBoard", prefStateVar: fromState ? (fromState.startsWith("$") ? fromState : `$${fromState}`) : undefined };
+}
+
 function snapshotSignature(code: string, state: Record<string, unknown>, toolSnapshot: unknown): string {
   try {
     return JSON.stringify({ code, state, toolSnapshot });
@@ -63,10 +73,10 @@ export function autosaveReopenedCreation({ creation, code, state }: AutosaveReop
   if (!existing) return null;
   const trimmed = code.trim();
   if (!trimmed) return null;
-  const compName = existing.toolId ? componentNameForToolId(existing.toolId) : undefined;
-  const isolatedCode = compName ? extractSingleToolProgram(trimmed, compName) : trimmed;
+  const { compName, prefStateVar } = resolveCreationTarget(existing);
+  const isolatedCode = compName ? extractSingleToolProgram(trimmed, compName, prefStateVar) : trimmed;
   if (compName && !isolatedCode.includes(`${compName}(`)) return null;
-  const scopedState = collectScopedState(isolatedCode, state, existing.toolId);
+  const scopedState = collectScopedState(isolatedCode, state, Boolean(existing.toolId || compName));
   const toolStateSnapshot = existing.toolId ? (loadLastToolState(existing.toolId) ?? existing.toolStateSnapshot) : undefined;
   const preview = buildCreationPreview({
     kind: existing.kind,
@@ -76,7 +86,7 @@ export function autosaveReopenedCreation({ creation, code, state }: AutosaveReop
     state: scopedState,
     ...(toolStateSnapshot !== undefined ? { toolStateSnapshot } : {}),
   });
-  return saveCreation({
+  const saved = saveCreation({
     id: existing.id,
     kind: existing.kind,
     ...(existing.toolId ? { toolId: existing.toolId } : {}),
@@ -86,14 +96,15 @@ export function autosaveReopenedCreation({ creation, code, state }: AutosaveReop
     state: scopedState,
     ...(toolStateSnapshot !== undefined ? { toolStateSnapshot } : {}),
     preview,
-  }).item;
+  });
+  return saved.refused ? null : saved.item;
 }
 
 function computeAutosaveSig(creation: SavedCreation, code: string, state: Readonly<Record<string, unknown>>): string {
   const trimmed = code.trim();
-  const compName = creation.toolId ? componentNameForToolId(creation.toolId) : undefined;
-  const isolatedCode = compName ? extractSingleToolProgram(trimmed, compName) : trimmed;
-  const scopedState = collectScopedState(isolatedCode, state, creation.toolId);
+  const { compName, prefStateVar } = resolveCreationTarget(creation);
+  const isolatedCode = compName ? extractSingleToolProgram(trimmed, compName, prefStateVar) : trimmed;
+  const scopedState = collectScopedState(isolatedCode, state, Boolean(creation.toolId || compName));
   const snap = creation.toolId ? (loadLastToolState(creation.toolId) ?? creation.toolStateSnapshot) : undefined;
   return snapshotSignature(isolatedCode, scopedState, snap);
 }

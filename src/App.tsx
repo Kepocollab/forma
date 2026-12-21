@@ -8,10 +8,10 @@ import { runThemeWave } from "@/components/studio/themeWave";
 import { triggerPhenix } from "@/components/companion/phenix/phenixTrigger";
 import { readLiveTraitCenter } from "@/desktop/companionOrigin";
 import { LassoLayer } from "@/desktop/lasso/LassoLayer";
-import { disarmLasso } from "@/desktop/lasso/lassoEvents";
+import { armLasso, disarmLasso } from "@/desktop/lasso/lassoEvents";
 import { LIVE_ERROR_EVENT, OPEN_LIVE_SETTINGS_EVENT, makeLiveErrorToastData } from "@/desktop/liveErrorNotice";
 import { SavedCreationsHost } from "@/components/creations/SavedFolderModal";
-import { DEFAULT_LIVE_STATUS, fetchLiveStatus } from "@/engine/liveClient";
+import { DEFAULT_LIVE_STATUS, fetchLiveStatus, hasSessionLiveKey } from "@/engine/liveClient";
 import { DEFAULT_GATEWAY_MODELS } from "@/engine/liveShared";
 import type { StreamMode } from "@/engine/types";
 import { useContextWorkspace } from "@/hooks/useContextWorkspace";
@@ -44,6 +44,7 @@ export function App() {
   const desktopExitTimerRef = useRef<number | null>(null);
   const desktopExitAnimRef = useRef<Animation | null>(null);
   const fallbackWaitRef = useRef<{ raf: number; done: (ok: boolean) => void } | null>(null);
+  const userOfflineRef = useRef(false);
 
   const pushToast = useCallback((message: string, undoable?: boolean, onUndo?: () => void, durationMs?: number, modelId?: string) => {
     setToastNotice({
@@ -58,7 +59,8 @@ export function App() {
   const dismissToast = useCallback(() => setToastNotice(null), []);
   const notify = useCallback((message: string) => pushToast(message), [pushToast]);
   const noop = useCallback(() => undefined, []);
-  const switchToLive = useCallback(() => setMode("live"), []);
+  const switchToLive = useCallback(() => { userOfflineRef.current = false; setMode("live"); }, []);
+  const useOfflineInstant = useCallback(() => { userOfflineRef.current = true; setMode("instant"); }, []);
 
   const { liveStatus, applyLiveStatus, selectLiveModel, connection } = useSessionConnection(notify, switchToLive, noop);
   const ctx = useContextWorkspace(notify);
@@ -73,11 +75,16 @@ export function App() {
     void fetchLiveStatus(controller.signal).catch(() => DEFAULT_LIVE_STATUS).then((status) => {
       if (controller.signal.aborted) return;
       applyLiveStatus(status);
-      if (status.available) setMode((cur) => (cur === "instant" ? cur : "live"));
+      if (status.available || hasSessionLiveKey()) { if (!userOfflineRef.current) setMode("live"); }
+      else setMode("instant");
     });
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!liveStatus.available && !hasSessionLiveKey()) setMode("instant");
+  }, [liveStatus.available]);
 
   useEffect(() => {
     const onNotify = (event: Event) => {
@@ -212,6 +219,14 @@ export function App() {
       fallbackWaitRef.current = { raf: window.requestAnimationFrame(check), done: resolve };
     });
   }, [cancelDesktopExit]);
+  const handleTryTrace = useCallback(() => armLasso("home-starter"), []);
+  const handleLinkTrait = useCallback(() => {
+    void openLassoFallbackDoc().then((ok) => {
+      if (ok && document.documentElement.dataset.formaDesktop === "on") {
+        window.dispatchEvent(new CustomEvent("forma:link-window", { detail: { id: "explorer" } }));
+      }
+    });
+  }, [openLassoFallbackDoc]);
 
   const sharedComposer = useMemo(() => buildComposerProps(ctx), [ctx]);
   const homeSources: HomeSourceProps = {
@@ -223,6 +238,7 @@ export function App() {
     onOpenMention: () => ctx.setMentionOpen(true),
   };
   const liveModels = liveStatus.models.length ? liveStatus.models : DEFAULT_GATEWAY_MODELS;
+  const effectiveOffline = mode === "instant" || (!liveStatus.available && !hasSessionLiveKey());
 
   return (
     <div className="forma-app-shell flex h-dvh flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--fg)]">
@@ -239,8 +255,8 @@ export function App() {
       <div className="forma-arrive-stage min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <main className="forma-main-stage mx-auto w-full max-w-[1220px] px-3.5 pt-2.5 pb-7 sm:px-6 sm:pt-3 sm:pb-5">
           <HomeCanvas
-            onLaunchDesktopPrompt={launchDesktopPrompt} desktopActive={desktopMode && desktopAvatarMounted} isStreaming={false}
-            lang={ctx.lang} offline={mode === "instant"} workspaces={[]} liveAvailable={liveStatus.available}
+            onLaunchDesktopPrompt={launchDesktopPrompt} onTryTrace={handleTryTrace} onLinkTrait={handleLinkTrait} desktopActive={desktopMode && desktopAvatarMounted} isStreaming={false}
+            lang={ctx.lang} offline={effectiveOffline} workspaces={[]} liveAvailable={liveStatus.available}
             connectOpen={connectOpen} onOpenConnect={openConnect} sourceSlot={homeSources}
           />
         </main>
@@ -250,7 +266,7 @@ export function App() {
         <Suspense fallback={null}>
           <LiveConnectModal
             lang={ctx.lang} open={connectOpen} isLiveMode={mode === "live"} liveAvailable={liveStatus.available}
-            onUseOfflineInstant={() => setMode("instant")} onSwitchToLive={switchToLive}
+            onUseOfflineInstant={useOfflineInstant} onSwitchToLive={switchToLive}
             connected={liveStatus.source === "browser" || liveStatus.source === "session"} onClose={closeConnect}
             onConnect={(config) => connection.connectLiveKey(config, ctx.lang)}
             onDisconnect={() => void connection.disconnectLiveKey(ctx.lang)}
@@ -265,7 +281,7 @@ export function App() {
       {desktopMounted ? (
         <Suspense fallback={null}>
           <WindowsDesktopStage
-            lang={ctx.lang} theme={theme} offline={mode === "instant"} onToggleTheme={toggleTheme}
+            lang={ctx.lang} theme={theme} offline={effectiveOffline} onToggleTheme={toggleTheme}
             skipBurn={desktopSkipBurn} entryOrigin={desktopOrigin} initialPrompt={desktopPrompt}
             onClearInitialPrompt={clearDesktopPrompt} initialCreation={desktopCreation}
             onClearInitialCreation={clearDesktopCreation} fallbackDocSeq={desktopFallbackDocSeq}
@@ -274,10 +290,7 @@ export function App() {
         </Suspense>
       ) : null}
 
-      <LassoLayer
-        lang={ctx.lang} isNative={false} hasTopBar={!desktopMode}
-        hasLiveKey={mode === "live" && liveStatus.available} onOpenWebFallbackDoc={openLassoFallbackDoc}
-      />
+      <LassoLayer lang={ctx.lang} isNative={false} hasTopBar={!desktopMode} hasLiveKey={mode === "live" && (liveStatus.available || hasSessionLiveKey())} onOpenWebFallbackDoc={openLassoFallbackDoc} />
       <SavedCreationsHost lang={ctx.lang} onLaunchCreation={desktopMode ? undefined : launchDesktopCreation} />
       <GoogleCloudChecklistHost lang={ctx.lang} />
       <FormaToast toast={connectOpen || desktopMode ? null : toastNotice} lang={ctx.lang} onDismiss={dismissToast} />

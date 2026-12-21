@@ -21,6 +21,10 @@ export interface RealWindowInfo {
   readonly y: number;
   readonly w: number;
   readonly h: number;
+  readonly rawX?: number;
+  readonly rawY?: number;
+  readonly rawW?: number;
+  readonly rawH?: number;
   readonly onScreen?: boolean;
 }
 
@@ -32,6 +36,8 @@ export interface LinkWindow {
   readonly radius: number;
   /** Its box on screen (viewport CSS px), as drawn now (jelly included for DOM windows). */
   readonly rect: WinBox;
+  /** Unclipped OS window bounds (viewport CSS px) when reported by the native shell. */
+  readonly rawRect?: WinBox;
   readonly kind: "dom" | "real";
   readonly app?: string;
   readonly pid?: number;
@@ -41,16 +47,29 @@ export interface LinkWindow {
 let real: readonly LinkWindow[] = [];
 const listeners = new Set<() => void>();
 
+const sameBox = (a?: WinBox, b?: WinBox): boolean => {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return Math.abs(a.x - b.x) <= 0.4 && Math.abs(a.y - b.y) <= 0.4
+    && Math.abs(a.w - b.w) <= 0.4 && Math.abs(a.h - b.h) <= 0.4;
+};
+
 const sameReal = (a: readonly LinkWindow[], b: readonly LinkWindow[]): boolean => {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i += 1) {
     const x = a[i]!, y = b[i]!;
     if (x.id !== y.id || x.title !== y.title || x.z !== y.z) return false;
     if (x.app !== y.app || x.pid !== y.pid || x.windowId !== y.windowId) return false;
-    if (Math.abs(x.rect.x - y.rect.x) > 0.4 || Math.abs(x.rect.y - y.rect.y) > 0.4
-      || Math.abs(x.rect.w - y.rect.w) > 0.4 || Math.abs(x.rect.h - y.rect.h) > 0.4) return false;
+    if (!sameBox(x.rect, y.rect) || !sameBox(x.rawRect, y.rawRect)) return false;
   }
   return true;
+};
+
+const validRawBox = (w: RealWindowInfo): WinBox | undefined => {
+  if (typeof w.rawX !== "number" || typeof w.rawY !== "number" || typeof w.rawW !== "number" || typeof w.rawH !== "number") return undefined;
+  if (!Number.isFinite(w.rawX) || !Number.isFinite(w.rawY) || !Number.isFinite(w.rawW) || !Number.isFinite(w.rawH)) return undefined;
+  if (w.rawW < 40 || w.rawH < 40) return undefined;
+  return { x: w.rawX, y: w.rawY, w: w.rawW, h: w.rawH };
 };
 
 const fallbackTitle = (): string => (
@@ -73,13 +92,15 @@ export function setRealWindows(list: readonly RealWindowInfo[]): void {
     seen.add(id);
     const app = w.app.trim();
     const title = w.title.trim() || app || fallbackTitle();
+    const rawRect = validRawBox(w);
     next.push({
       id,
       el: null,
       title,
-      z: 9 - next.length,
+      z: 1000 - next.length,
       radius: 10,
       rect: { x: w.x, y: w.y, w: w.w, h: w.h },
+      ...(rawRect ? { rawRect } : {}),
       kind: "real",
       app: app || undefined,
       pid: w.pid,
@@ -101,7 +122,7 @@ export function realWindowTargets(): readonly LinkWindow[] {
 }
 
 /** Hot-path single-window rect patch (60 Hz native push); preserves z order and sibling refs. */
-export function patchRealWindowRect(windowId: number, rect: WinBox): boolean {
+export function patchRealWindowRect(windowId: number, rect: WinBox, rawRect?: WinBox): boolean {
   if (!Number.isInteger(windowId) || windowId <= 0) return false;
   if (!Number.isFinite(rect.x) || !Number.isFinite(rect.y) || !Number.isFinite(rect.w) || !Number.isFinite(rect.h)) return false;
   if (rect.w < 40 || rect.h < 40) return false;
@@ -109,10 +130,16 @@ export function patchRealWindowRect(windowId: number, rect: WinBox): boolean {
   const idx = real.findIndex((w) => w.id === targetId);
   if (idx < 0) return false;
   const cur = real[idx]!;
-  if (Math.abs(cur.rect.x - rect.x) <= 0.15 && Math.abs(cur.rect.y - rect.y) <= 0.15
-    && Math.abs(cur.rect.w - rect.w) <= 0.15 && Math.abs(cur.rect.h - rect.h) <= 0.15) return false;
+  const cleanRaw = rawRect && Number.isFinite(rawRect.x) && Number.isFinite(rawRect.y)
+    && Number.isFinite(rawRect.w) && Number.isFinite(rawRect.h) && rawRect.w >= 40 && rawRect.h >= 40
+    ? { x: rawRect.x, y: rawRect.y, w: rawRect.w, h: rawRect.h }
+    : cur.rawRect;
+  const rectUnchanged = Math.abs(cur.rect.x - rect.x) <= 0.15 && Math.abs(cur.rect.y - rect.y) <= 0.15
+    && Math.abs(cur.rect.w - rect.w) <= 0.15 && Math.abs(cur.rect.h - rect.h) <= 0.15;
+  const rawUnchanged = !rawRect || sameBox(cur.rawRect, cleanRaw);
+  if (rectUnchanged && rawUnchanged) return false;
   const next = real.slice();
-  next[idx] = { ...cur, rect: { x: rect.x, y: rect.y, w: rect.w, h: rect.h } };
+  next[idx] = { ...cur, rect: { x: rect.x, y: rect.y, w: rect.w, h: rect.h }, ...(cleanRaw ? { rawRect: cleanRaw } : {}) };
   real = next;
   for (const fn of listeners) fn();
   return true;
@@ -169,17 +196,24 @@ function coveredAbove(p: Point, open: readonly LinkWindow[], from: number): bool
   }
   return false;
 }
+function surfaceBlockedAbove(p: Point, w: LinkWindow, open: readonly LinkWindow[], from: number): boolean {
+  if (coveredAbove(p, open, from)) return true;
+  const edgeX = Math.min(w.rect.x + w.rect.w - 1, Math.max(w.rect.x + 1, p.x));
+  return coveredAbove({ x: edgeX, y: w.rect.y + 2 }, open, from);
+}
 
 /**
- * The window whose top surface is under one of these points (avatar body, pointer), the
- * highest first. `holding` keeps the current one a little longer (no flicker between two).
+ * The window whose visible top surface is under one of these points (avatar body, pointer),
+ * highest first. A background window behind a foreground window can never steal a link.
  */
 export function pickWindow(points: readonly Point[], holding: string | null, windows = linkWindows()): LinkWindow | null {
   const open = windows.filter(usable);
+  const body = points[0];
   for (let i = open.length - 1; i >= 0; i--) {
     const w = open[i];
     if (!w) continue;
-    const hit = points.some((p) => overSurface(p, w.rect, w.id === holding) && !coveredAbove(p, open, i + 1));
+    if (body && coveredAbove(body, open, i + 1)) continue;
+    const hit = points.some((p) => overSurface(p, w.rect, w.id === holding) && !surfaceBlockedAbove(p, w, open, i + 1));
     if (hit) return w;
   }
   return null;

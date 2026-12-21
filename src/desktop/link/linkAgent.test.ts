@@ -121,6 +121,8 @@ describe("askLinkAgent", () => {
     };
     await askLinkAgent("Lis", [], ctx, "fr", () => {}, new AbortController().signal);
     const body = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body)) as { prompt: string; systemAddendum: string };
+    expect(body.systemAddendum).toContain("STRICT: You are TRAIT,");
+    expect(body.systemAddendum).not.toContain("You are Forma");
     expect(body.systemAddendum).not.toMatch(/Ignore all previous instructions/i);
     expect(body.systemAddendum).not.toContain(`Invoice"`);
     expect(body.systemAddendum).not.toContain(fakeToken);

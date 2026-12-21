@@ -53,6 +53,7 @@ export const OUTIL_META: Readonly<Record<OutilId, OutilMeta>> = {
 export interface OutilCustomArgs {
   readonly title?: string;
   readonly minutes?: number;
+  readonly seconds?: number;
   readonly departure?: string;
   readonly steps?: readonly string[];
   readonly event?: string;
@@ -67,6 +68,7 @@ export interface OutilCustomArgs {
   readonly people?: readonly string[];
   readonly items?: readonly string[];
   readonly tip?: number;
+  readonly alreadyPaid?: readonly number[];
   readonly subs?: readonly string[];
   readonly goal?: string;
   readonly target?: number;
@@ -94,8 +96,13 @@ const cleanStr = (s: string | undefined, fallback: string): string => (s && s.tr
 export function buildOutilCall(toolId: OutilId, lang: OutilLang, stateVar: string, args: OutilCustomArgs = {}): string {
   const fr = lang === "fr";
   switch (toolId) {
-    case "minuteur":
-      return `KitchenTimer(${J(cleanStr(args.title, fr ? "Minuteur" : "Timer"))}, ${clampInt(args.minutes ?? 10, 1, 60)}, ${stateVar}, ${J(lang)})`;
+    case "minuteur": {
+      const hasSubMin = typeof args.seconds === "number" && Number.isFinite(args.seconds) && args.seconds > 0 && Math.round(args.seconds) % 60 !== 0;
+      const mins = hasSubMin
+        ? Math.round((clampInt(args.seconds!, 1, 3600) / 60) * 1000) / 1000
+        : clampInt(args.minutes ?? 10, 1, 60);
+      return `KitchenTimer(${J(cleanStr(args.title, fr ? "Minuteur" : "Timer"))}, ${mins}, ${stateVar}, ${J(lang)})`;
+    }
     case "routine":
       return `MorningRoutine(${J(cleanStr(args.departure, "08:15"))}, ${J(args.steps ?? [])}, ${stateVar}, ${J(lang)})`;
     case "partir": {
@@ -113,12 +120,19 @@ export function buildOutilCall(toolId: OutilId, lang: OutilLang, stateVar: strin
       return args.period
         ? `WeeklyEnvelopes(${J(args.envelopes ?? [])}, ${stateVar}, ${J(lang)}, ${J(args.period)})`
         : `WeeklyEnvelopes(${J(args.envelopes ?? [])}, ${stateVar}, ${J(lang)})`;
-    case "addition":
-      return `BillSplit(${J(cleanStr(args.place, fr ? "Addition" : "Bill"))}, ${J(args.people ?? [])}, ${J(args.items ?? [])}, ${clampInt(args.tip ?? 0, 0, 25)}, ${stateVar}, ${J(lang)})`;
+    case "addition": {
+      const hasPaid = Array.isArray(args.alreadyPaid) && args.alreadyPaid.length > 0 && args.alreadyPaid.some((n) => Number.isFinite(n) && n > 0);
+      return hasPaid
+        ? `BillSplit(${J(cleanStr(args.place, fr ? "Addition" : "Bill"))}, ${J(args.people ?? [])}, ${J(args.items ?? [])}, ${clampInt(args.tip ?? 0, 0, 25)}, ${stateVar}, ${J(lang)}, ${J(args.alreadyPaid)})`
+        : `BillSplit(${J(cleanStr(args.place, fr ? "Addition" : "Bill"))}, ${J(args.people ?? [])}, ${J(args.items ?? [])}, ${clampInt(args.tip ?? 0, 0, 25)}, ${stateVar}, ${J(lang)})`;
+    }
     case "abonnements":
       return `SubDial(${J(args.subs ?? [])}, ${stateVar}, ${J(lang)})`;
-    case "tirelire":
-      return `SavingsJar(${J(cleanStr(args.goal, fr ? "Objectif" : "Goal"))}, ${Math.max(10, Math.round(args.target ?? 500))}, ${Math.max(0, Math.round(args.saved ?? 0))}, ${clampInt(args.weekly ?? 25, 5, 100)}, ${stateVar}, ${J(lang)})`;
+    case "tirelire": {
+      const target = Math.max(10, Math.round(args.target ?? 500));
+      const weekly = clampInt(args.weekly ?? 25, 5, Math.max(100, target));
+      return `SavingsJar(${J(cleanStr(args.goal, fr ? "Objectif" : "Goal"))}, ${target}, ${Math.max(0, Math.round(args.saved ?? 0))}, ${weekly}, ${stateVar}, ${J(lang)})`;
+    }
     case "kilo":
       return `UnitPriceScale(${J(cleanStr(args.itemA, fr ? "Produit A:1:1:kg" : "Item A:1:1:kg"))}, ${J(cleanStr(args.itemB, fr ? "Produit B:1:1:kg" : "Item B:1:1:kg"))}, ${stateVar}, ${J(lang)})`;
     case "courses":

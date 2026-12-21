@@ -9,13 +9,11 @@ import { usePanelPresence } from "@/components/studio/Popup";
 import type { LiquidPromptMorphProps } from "@/components/companion/LiquidPromptMorph";
 import { followDesktopTrait } from "@/components/companion/followTrait";
 import { TraitCompanion } from "@/components/companion/trait/TraitCompanion";
-import { TraitMemeHost } from "@/components/companion/memes/TraitMemeHost";
-import { matchTraitMemePrompt, triggerTraitMeme } from "@/components/companion/memes/memeTrigger";
 import type { TraitActor } from "@/components/companion/trait/traitActor";
 import { TraitSendActor } from "@/components/companion/trait/traitSendActor";
 import type { TraitBase, TraitCue, TraitCueKind } from "@/components/companion/trait/traitCues";
 import { playSendFx } from "@/components/companion/send/sendFx";
-import { AVATAR_ZOOM_EVENT, readZoom } from "@/components/companion/trait/avatarZoom";
+import { AVATAR_ZOOM_EVENT, bubbleScaleForZoom, readZoom } from "@/components/companion/trait/avatarZoom";
 import { subscribeTraitOutfit } from "@/components/companion/trait/accessories/traitOutfitStore";
 import { computeTraitSafeMargins, DESKTOP_TASKBAR_H } from "@/components/companion/trait/traitBounds";
 import { prewarmDrawActor, readCompanionSpot } from "@/openui/components/outils/cadre/traitHandoff";
@@ -54,9 +52,8 @@ export interface DesktopCompanionProps {
   homeOrigin?: { readonly x: number; readonly y: number }; nativeSafeBounds?: boolean;
   prewarm?: boolean; prewarmClip?: string | null; handoff?: boolean; offline?: boolean;
 }
-interface Point { x: number; y: number }
-interface Viewport { w: number; h: number }
-interface SpeechState { open: boolean; state: CompanionSpeechState; tone: CompanionSpeechTone; text: string; }
+interface Point { x: number; y: number } interface Viewport { w: number; h: number }
+interface SpeechState { open: boolean; state: CompanionSpeechState; tone: CompanionSpeechTone; text: string }
 
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 const CHAT_BEAT_MS = 80, GAP = 46, BUBBLE_WIDTH = 310, BUBBLE_EXIT_MS = 240;
@@ -67,10 +64,7 @@ const NOOP = () => {};
 const readViewport = (): Viewport => (typeof window === "undefined" ? { w: 1280, h: 800 } : { w: window.innerWidth, h: window.innerHeight });
 const centerSpot = (v: Viewport): Point => ({ x: Math.round(v.w / 2), y: Math.round(v.h / 2) });
 const prefersReduced = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-function hasDesktopDrag(data: DataTransfer | null): boolean {
-  if (!data) return false;
-  return Boolean(data.files?.length) || Array.from(data.types ?? []).some((t) => t === DESKTOP_FILE_MIME || t === "Files");
-}
+const hasDesktopDrag = (d: DataTransfer | null): boolean => Boolean(d?.files?.length) || Array.from(d?.types ?? []).some((t) => t === DESKTOP_FILE_MIME || t === "Files");
 
 export function DesktopCompanion({
   phase, lang, initialPrompt = null, onConsumePrompt, onOpenChromeSearch, onOpenExplorer, onRunOpenUiPrompt, onRoutingChange, cancelRef, openUiPhase = "idle", hasActiveSurface = false, activeSurfaceCodeRef, pulseRef, avoidRect = null, windowRects, sourceSlot, desktopNodes, onMountedChange, homeOrigin, nativeSafeBounds = false, prewarm = false, prewarmClip = null, handoff = false, offline = false,
@@ -81,7 +75,7 @@ export function DesktopCompanion({
   const originRef = useRef<Point>(homeOrigin ?? initialPrompt?.origin ?? centerSpot(readViewport()));
   if (homeOrigin) originRef.current = homeOrigin;
   else if (initialPrompt?.origin) originRef.current = initialPrompt.origin;
-  const reduced = useRef(prefersReduced());
+  const [reduced, setReduced] = useState(prefersReduced);
   const [leavingSpot, setLeavingSpot] = useState<Point | null>(null);
   const [base, setBase] = useState<TraitBase>("idle"), [cue, setCue] = useState<TraitCue | null>(null);
   const [speech, setSpeech] = useState<SpeechState>(CLOSED_SPEECH);
@@ -131,10 +125,7 @@ export function DesktopCompanion({
     else if (openUiPhase === "error") { setBase("idle"); fireCue("oops"); }
   }, [openUiPhase, fireCue]);
   useEffect(() => { if (!pulseRef) return; pulseRef.current = () => { actorRef.current?.pulse(); }; return () => { pulseRef.current = null; }; }, [pulseRef]);
-  const stableAvoid = useMemo<DesktopAvoidBox | null>(
-    () => (avoidRect ? { left: avoidRect.left, top: avoidRect.top, right: avoidRect.right, bottom: avoidRect.bottom } : null),
-    [avoidRect?.left, avoidRect?.top, avoidRect?.right, avoidRect?.bottom],
-  );
+  const stableAvoid = useMemo<DesktopAvoidBox | null>(() => (avoidRect ? { left: avoidRect.left, top: avoidRect.top, right: avoidRect.right, bottom: avoidRect.bottom } : null), [avoidRect?.left, avoidRect?.top, avoidRect?.right, avoidRect?.bottom]);
   const avoidSig = stableAvoid ? `${Math.round(stableAvoid.left)},${Math.round(stableAvoid.top)},${Math.round(stableAvoid.right)},${Math.round(stableAvoid.bottom)}` : "";
   const prevAvoidSig = useRef(avoidSig);
   const clampLiveOrb = useCallback(() => {
@@ -151,7 +142,13 @@ export function DesktopCompanion({
     if (Math.hypot(clamped.x - spot.x, clamped.y - spot.y) > 1) { actorRef.current.nudgeTo(clamped.x, clamped.y); return; }
     if (spotHitsAvoidRect(spot, stableAvoid, r, 20) || readActiveToastRects().some((b) => spotHitsAvoidRect(spot, b, r, 12))) actorRef.current.glideHome();
   }, [phase, linkActive, stableAvoid, bottomChrome, nativeSafeBounds]);
-  useEffect(() => { const onResize = () => setViewport(readViewport()); window.addEventListener("resize", onResize); return () => window.removeEventListener("resize", onResize); }, []);
+  useEffect(() => {
+    const onResize = () => setViewport(readViewport()); window.addEventListener("resize", onResize);
+    const mq = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    const onMotion = () => setReduced(mq?.matches === true); onMotion();
+    if (mq?.addEventListener) { mq.addEventListener("change", onMotion); return () => { window.removeEventListener("resize", onResize); mq.removeEventListener("change", onMotion); }; }
+    mq?.addListener?.(onMotion); return () => { window.removeEventListener("resize", onResize); mq?.removeListener?.(onMotion); };
+  }, []);
   useEffect(() => { const bump = () => setSafeTick((t) => t + 1); window.addEventListener(AVATAR_ZOOM_EVENT, bump); const unsub = subscribeTraitOutfit(bump); return () => { window.removeEventListener(AVATAR_ZOOM_EVENT, bump); unsub(); }; }, []);
   useEffect(() => { const raf = window.requestAnimationFrame(clampLiveOrb); return () => window.cancelAnimationFrame(raf); }, [viewport.w, viewport.h, linkActive, sheetTick, safeTick, clampLiveOrb]);
   useEffect(() => {
@@ -186,8 +183,8 @@ export function DesktopCompanion({
   useEffect(() => { if (docked && !wasDockedRef.current && phase === "ready" && actorRef.current instanceof TraitSendActor) actorRef.current.glideHome(); wasDockedRef.current = docked; }, [docked, phase]);
   useEffect(() => { if (chatOpen) { setChatMounted(true); dismissSpeech(); } }, [chatOpen, dismissSpeech]);
   const replyActive = speech.open || bubblePresent, chatActive = chatOpen || chatPresent;
-  useLayoutEffect(() => (chatActive ? followDesktopTrait(DESKTOP_TRAIT, chatSlotRef.current, 430, GAP, { docked, trackMs: 640, avoidRect: stableAvoid }) : undefined), [chatActive, docked, center.x, center.y, stableAvoid]);
-  useLayoutEffect(() => (replyActive ? followDesktopTrait(DESKTOP_TRAIT, replySlotRef.current, BUBBLE_WIDTH, GAP, { docked, trackMs: 640, avoidRect: stableAvoid }) : undefined), [replyActive, docked, center.x, center.y, stableAvoid]);
+  useLayoutEffect(() => (chatActive ? followDesktopTrait(DESKTOP_TRAIT, chatSlotRef.current, 430, GAP, { docked, trackMs: 640, avoidRect: stableAvoid }) : undefined), [chatActive, docked, stableAvoid]);
+  useLayoutEffect(() => (replyActive ? followDesktopTrait(DESKTOP_TRAIT, replySlotRef.current, BUBBLE_WIDTH, GAP, { docked, trackMs: 640, avoidRect: stableAvoid }) : undefined), [replyActive, docked, stableAvoid]);
   useEffect(() => { const orb = orbWrapRef.current?.querySelector<HTMLElement>(ORB_SELECTOR); if (!orb) return; if (dragOver) orb.setAttribute("data-drop-target", "true"); else orb.removeAttribute("data-drop-target"); }, [dragOver]);
   useEffect(() => {
     let raf = 0, lastSheet = document.documentElement.dataset.openuiCode ?? "";
@@ -201,7 +198,13 @@ export function DesktopCompanion({
     const mo = new MutationObserver(syncRoot); mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-link-active", "data-openui-code"] });
     return () => { mo.disconnect(); window.cancelAnimationFrame(raf); };
   }, [dismissSpeech]);
-
+  useEffect(() => {
+    if (!linkActive) return;
+    let raf = 0;
+    const onKey = (e: KeyboardEvent) => { if (e.key !== "Escape") return; window.cancelAnimationFrame(raf); raf = window.requestAnimationFrame(() => setLinkDockOpen(Boolean(document.querySelector('.rp-dock:not([data-closing="true"])')))); };
+    window.addEventListener("keydown", onKey, { capture: true, passive: true });
+    return () => { window.cancelAnimationFrame(raf); window.removeEventListener("keydown", onKey, { capture: true }); };
+  }, [linkActive]);
   const toggleChat = useCallback(() => {
     if (phase !== "ready") return;
     if (document.documentElement.dataset.linkActive === "true") {
@@ -211,18 +214,12 @@ export function DesktopCompanion({
     void loadLiquidPrompt(); setChatMounted(true); setChatOpen((open) => !open);
   }, [phase]);
   function submitChat(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    const value = chatText.trim();
-    if (!value) return;
-    const meme = matchTraitMemePrompt(value);
+    event.preventDefault(); const value = chatText.trim(); if (!value) return;
     const id = ++runId.current; clearTimers(); setSpeech((cur) => (cur.open ? { ...cur, open: false } : cur)); setChatText(""); setChatOpen(false);
-    if (meme && triggerTraitMeme(meme)) { cancelSpeechRun(); setBase("idle"); return; }
     playSendFx(chatInputRef.current, /^(?:burn the chat|br[uû]le(?:r|z)? le chat)[.!?…]*$/i.test(value) ? "burn" : undefined);
     after(CHAT_BEAT_MS, () => { if (runId.current === id) runPrompt(value); });
   }
-  function handlePaste(e: ReactClipboardEvent<HTMLTextAreaElement>): void {
-    if (sourceSlot?.onPasteImageBytes && !e.clipboardData.getData("text/plain") && e.clipboardData.files.length > 0) { e.preventDefault(); sourceSlot.composer.onAddFiles(e.clipboardData.files); }
-  }
+  const handlePaste = (e: ReactClipboardEvent<HTMLTextAreaElement>) => { if (sourceSlot?.onPasteImageBytes && !e.clipboardData.getData("text/plain") && e.clipboardData.files.length > 0) { e.preventDefault(); sourceSlot.composer.onAddFiles(e.clipboardData.files); } };
   function attachDroppedFiles(files: File[]): void {
     if (!files.length || !sourceSlot) return;
     if (typeof sourceSlot.onFiles === "function") { sourceSlot.onFiles(files); return; }
@@ -244,40 +241,40 @@ export function DesktopCompanion({
     fireCue("wink");
   }
 
-  const replyPos = computeCompanionSlotPos(center, viewport, BUBBLE_WIDTH, 64, GAP, docked, stableAvoid, orbR);
-  const chatPos = computeCompanionSlotPos(center, viewport, 430, viewport.w <= 639 ? 54 : 46, GAP, docked, stableAvoid, orbR);
+  const bubbleSc = viewport.w <= 639 ? 1 : bubbleScaleForZoom(readZoom());
+  const replyPos = computeCompanionSlotPos(center, viewport, BUBBLE_WIDTH, 64, GAP, docked, stableAvoid, orbR, bubbleSc);
+  const chatPos = computeCompanionSlotPos(center, viewport, 430, viewport.w <= 639 ? 54 : 46, GAP, docked, stableAvoid, orbR, bubbleSc);
   const halo = "var(--focus-ring-glow), 0 0 0 2px var(--focus-ring-edge)";
   const managedWidth = docked || Boolean(stableAvoid);
   useLayoutEffect(() => {
-    const el = replySlotRef.current;
-    if (!el) return;
-    if (!replyActive || !el.style.transform) el.style.transform = `translate3d(${replyPos.x}px, ${replyPos.y}px, 0) translate(-50%, ${replyPos.above ? "-100%" : "0"})`;
+    const el = replySlotRef.current; if (!el) return;
+    const ty = replyPos.above ? replyPos.y - (el.offsetHeight || 64) : replyPos.y;
+    if (!replyActive || !el.style.transform) el.style.transform = `translate3d(${replyPos.x}px, ${ty}px, 0) translate(-50%, 0)`;
     if (managedWidth && !el.style.width) el.style.width = `${replyPos.width}px`;
   }, [replyActive, replyPos.x, replyPos.y, replyPos.above, replyPos.width, managedWidth]);
   useLayoutEffect(() => {
-    const el = chatSlotRef.current;
-    if (!el) return;
-    if (!chatActive || !el.style.transform) el.style.transform = `translate3d(${chatPos.x}px, ${chatPos.y}px, 0) translate(-50%, ${chatPos.above ? "-100%" : "0"})`;
+    const el = chatSlotRef.current; if (!el) return;
+    const ty = chatPos.above ? chatPos.y - (el.offsetHeight || (viewport.w <= 639 ? 54 : 46)) : chatPos.y;
+    if (!chatActive || !el.style.transform) el.style.transform = `translate3d(${chatPos.x}px, ${ty}px, 0) translate(-50%, 0)`;
     if (managedWidth && !el.style.width) el.style.width = `${chatPos.width}px`;
-  }, [chatActive, chatPos.x, chatPos.y, chatPos.above, chatPos.width, managedWidth]);
+  }, [chatActive, chatPos.x, chatPos.y, chatPos.above, chatPos.width, managedWidth, viewport.w]);
 
   return createPortal(
     <div data-testid="desktop-companion-layer" data-prewarm={prewarm ? "true" : undefined} data-handoff={handoff ? "true" : undefined}
       inert={phase === "leaving" || prewarm ? true : undefined} aria-hidden={prewarm && !handoff ? true : undefined}
       style={{ position: "fixed", inset: 0, zIndex: 80, pointerEvents: "none", opacity: 1, clipPath: prewarm && prewarmClip ? prewarmClip : undefined }}>
       <div className="wd-desktop-companion-bounds" data-native-bounds={nativeSafeBounds ? "true" : undefined} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
-        <div onTransitionEnd={(e) => { if (e.target === e.currentTarget && e.propertyName === "transform") clampLiveOrb(); }}
-          style={{ position: "absolute", left: 0, top: 0, width: 0, height: 0, pointerEvents: "none", transform: `translate3d(${center.x}px, ${center.y}px, 0)`, transition: reduced.current ? undefined : `transform 560ms ${EASE}` }}>
+        <div data-companion-glide="" onTransitionEnd={(e) => { if (e.target === e.currentTarget && e.propertyName === "transform") clampLiveOrb(); }}
+          style={{ position: "absolute", left: 0, top: 0, width: 0, height: 0, pointerEvents: "none", transform: `translate3d(${center.x}px, ${center.y}px, 0)`, transition: reduced ? undefined : `transform 560ms ${EASE}` }}>
           <div ref={orbWrapRef} data-drop-target={dragOver ? "true" : undefined} onPointerEnter={() => { void loadLiquidPrompt(); }} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
             style={{ position: "absolute", left: 0, top: 0, display: "flex", transform: "translate3d(-50%, -50%, 0)", pointerEvents: "none", borderRadius: "50%" }}>
             <span aria-hidden="true"
               style={{ position: "absolute", inset: -3, borderRadius: "50%", pointerEvents: "none", boxShadow: halo,
                 opacity: dragOver ? 1 : 0, transform: dragOver ? "scale(1)" : "scale(0.92)",
-                transition: reduced.current ? undefined : `opacity 180ms ${EASE}, transform 180ms ${EASE}` }} />
+                transition: reduced ? undefined : `opacity 180ms ${EASE}, transform 180ms ${EASE}` }} />
             <TraitCompanion base={base} cue={cue} tether="stay" bounds=".wd-desktop-companion-bounds" prewarm={prewarm}
               label={fr ? "TRAIT — demander sur le bureau" : "TRAIT — ask on the desktop"} expanded={linkActive ? linkDockOpen : chatOpen}
               className="fm-companion-trait" testId="desktop-companion-orb" actorRef={actorRef} onActivate={toggleChat} />
-            <TraitMemeHost anchor={orbWrapRef} scope="desktop" portalTarget={desktopHost()} />
           </div>
         </div>
         <div ref={replySlotRef} style={{ position: "absolute", left: 0, top: 0, width: managedWidth ? undefined : `min(${BUBBLE_WIDTH}px, calc(100vw - 24px))`, pointerEvents: "none" }}>

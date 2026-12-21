@@ -1,5 +1,11 @@
-import { AVATAR_ZOOM_EVENT, readZoom } from "@/components/companion/trait/avatarZoom";
+import { AVATAR_ZOOM_EVENT, bubbleScaleForZoom, readZoom } from "@/components/companion/trait/avatarZoom";
+import { isNativeShell } from "@/components/companion/trait/traitBounds";
+import { readActiveToastRects } from "@/desktop/companionOrigin";
 import { computeCompanionSlotPos, type DesktopAvoidBox } from "@/desktop/desktopLayout";
+
+const SIDE_HYSTERESIS_PX = 36;
+const MICRO_DELTA_PX = 0.75;
+const GLIDE_TRACK_MS = 620;
 
 export interface FollowTraitOptions {
   docked?: boolean;
@@ -9,7 +15,7 @@ export interface FollowTraitOptions {
 
 /**
  * Follows a dragged `.trait-body` via GPU `translate3d` without React re-renders.
- * Sleeps automatically once settled; wakes on `.trait-body` style mutations, zoom, or resize.
+ * Sleeps automatically once settled; wakes on `.trait-body`/glide style mutations, zoom, or resize.
  */
 export function followDesktopTrait(
   selector: string,
@@ -23,19 +29,44 @@ export function followDesktopTrait(
   const avoidRect = opts?.avoidRect ?? null;
   const managedWidth = docked || Boolean(avoidRect);
   const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const trackUntil = opts?.trackMs && !reduced ? performance.now() + opts.trackMs : 0;
+  let trackUntil = opts?.trackMs && !reduced ? performance.now() + opts.trackMs : 0;
   const clearManagedWidth = () => {
     if (el.dataset.followW && el.style.width === el.dataset.followW) el.style.width = "";
     delete el.dataset.followW;
   };
   if (!managedWidth) clearManagedWidth();
-  let raf = 0, last = "", lastTime = 0, ready = false, stopped = false, cx = 0, cy = 0;
-  let cachedZoom = readZoom(), cachedH = el.offsetHeight || (window.innerWidth <= 639 ? 54 : 46), watched: HTMLElement | null = null;
-  const bodyMo = new MutationObserver(() => wake());
+  let raf = 0, last = "", lastTime = 0, ready = false, settling = false, stopped = false;
+  let cx = 0, cy = 0, lastTx = 0, lastTy = 0, lastAnchorX = Number.NaN, lastAnchorY = Number.NaN;
+  let lockedAbove: boolean | null = null;
+  let cachedZoom = readZoom(), cachedH = el.offsetHeight || (window.innerWidth <= 639 ? 54 : 46), lastUsedH = cachedH;
+  let watched: HTMLElement | null = null, watchedGlide: HTMLElement | null = null;
+  const wake = () => { if (!stopped && !raf) raf = window.requestAnimationFrame(step); };
+  const trackGlide = () => { if (!reduced) trackUntil = Math.max(trackUntil, performance.now() + GLIDE_TRACK_MS); wake(); };
+  const onGlideTransition = (e: Event) => {
+    if (e.target !== watchedGlide || (e as TransitionEvent).propertyName !== "transform") return;
+    if (e.type === "transitionstart") trackGlide(); else wake();
+  };
+  const bodyMo = new MutationObserver((records) => {
+    if (watchedGlide && records.some((rec) => rec.target === watchedGlide)) trackGlide(); else wake();
+  });
+  const detachGlide = () => {
+    if (!watchedGlide) return;
+    watchedGlide.removeEventListener("transitionstart", onGlideTransition);
+    watchedGlide.removeEventListener("transitionend", onGlideTransition);
+    watchedGlide = null;
+  };
   const observeBody = (body: HTMLElement | null) => {
-    if (!body || body === watched) return;
-    bodyMo.disconnect(); watched = body;
+    if (!body) return;
+    const glide = body.closest<HTMLElement>("[data-companion-glide]");
+    if (body === watched && glide === watchedGlide) return;
+    bodyMo.disconnect(); detachGlide();
+    watched = body; watchedGlide = glide;
     bodyMo.observe(body, { attributes: true, attributeFilter: ["style"] });
+    if (glide) {
+      bodyMo.observe(glide, { attributes: true, attributeFilter: ["style"] });
+      glide.addEventListener("transitionstart", onGlideTransition);
+      glide.addEventListener("transitionend", onGlideTransition);
+    }
   };
   const step = (now: number) => {
     raf = 0;
@@ -51,20 +82,40 @@ export function followDesktopTrait(
         const g = Math.round(gap * (0.45 + 0.55 * cachedZoom));
         const vw = window.innerWidth, vh = window.innerHeight;
         const orbR = Math.round((vw <= 639 ? 26 : 30) * cachedZoom);
-        const pos = computeCompanionSlotPos({ x: r.left, y: r.top }, { w: vw, h: vh }, width, cachedH, g, docked, avoidRect, orbR);
-        if (managedWidth) {
+        const sc = vw <= 639 ? 1 : bubbleScaleForZoom(cachedZoom);
+        const visH = cachedH * sc, extraH = Math.max(0, visH - cachedH);
+        const pos = computeCompanionSlotPos({ x: r.left, y: r.top }, { w: vw, h: vh }, width, cachedH, g, docked, avoidRect, orbR, sc);
+        if (managedWidth || pos.width < width) {
           const nextW = `${pos.width}px`;
           if (el.style.width !== nextW) { el.style.width = nextW; el.dataset.followW = nextW; }
+        } else if (el.dataset.followW) clearManagedWidth();
+        const bottomPad = isNativeShell() ? 12 : 56;
+        const hasToasts = readActiveToastRects().length > 0;
+        let above = pos.above, side = pos.side, slotY = pos.y;
+        if (!managedWidth && !hasToasts && (pos.side === "above" || pos.side === "below")) {
+          if (lockedAbove === null) lockedAbove = pos.above;
+          else if (lockedAbove !== pos.above) {
+            const withinBand = lockedAbove ? r.top >= vh / 2 - SIDE_HYSTERESIS_PX : r.top <= vh / 2 + SIDE_HYSTERESIS_PX;
+            const lockedFits = lockedAbove ? r.top - g - visH >= 12 : r.top + g + visH <= vh - bottomPad;
+            if (withinBand && lockedFits) { above = lockedAbove; side = above ? "above" : "below"; slotY = above ? r.top - g : r.top + g; }
+            else lockedAbove = pos.above;
+          }
+        } else if (pos.side === "above" || pos.side === "below") {
+          lockedAbove = pos.above;
         }
         const tx = pos.x;
-        const rawTy = pos.above ? pos.y - cachedH : pos.y;
-        const ty = managedWidth ? rawTy : (pos.above ? Math.max(12, rawTy) : Math.min(vh - cachedH - 56, rawTy));
-        const side = pos.side;
-        if (!ready || reduced) { cx = tx; cy = ty; ready = true; }
-        else {
+        const rawTy = above ? slotY - cachedH : slotY;
+        const ty = managedWidth ? rawTy : (above ? Math.max(12 + extraH, rawTy) : Math.min(vh - visH - bottomPad, rawTy));
+        const anchorDelta = Number.isFinite(lastAnchorX) ? Math.hypot(r.left - lastAnchorX, r.top - lastAnchorY) : 99;
+        const heightOnly = ready && Math.abs(cachedH - lastUsedH) >= 0.5 && anchorDelta < 0.5;
+        lastAnchorX = r.left; lastAnchorY = r.top; lastUsedH = cachedH;
+        if (!ready || reduced) { cx = tx; cy = ty; lastTx = tx; lastTy = ty; ready = true; settling = false; }
+        else if (heightOnly) { cy = ty; lastTy = ty; }
+        else if (settling || Math.abs(tx - lastTx) >= MICRO_DELTA_PX || Math.abs(ty - lastTy) >= MICRO_DELTA_PX) {
+          lastTx = tx; lastTy = ty; settling = true;
           const k = 1 - Math.exp(-dt * 16);
           cx += (tx - cx) * k; cy += (ty - cy) * k;
-          if (Math.abs(tx - cx) < 0.25 && Math.abs(ty - cy) < 0.25) { cx = tx; cy = ty; }
+          if (Math.abs(tx - cx) < 0.25 && Math.abs(ty - cy) < 0.25) { cx = tx; cy = ty; settling = false; }
           else moving = true;
         }
         el.dataset.side = side;
@@ -74,28 +125,28 @@ export function followDesktopTrait(
     }
     if (moving) raf = window.requestAnimationFrame(step); else lastTime = 0;
   };
-  const wake = () => { if (!stopped && !raf) raf = window.requestAnimationFrame(step); };
   const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => { cachedH = el.offsetHeight || cachedH; wake(); }) : null;
   ro?.observe(el);
   const onZoom = () => { cachedZoom = readZoom(); wake(); };
   window.addEventListener("resize", wake);
   window.addEventListener(AVATAR_ZOOM_EVENT, onZoom);
-  window.addEventListener("pointermove", wake, { passive: true });
   wake();
   return () => {
     stopped = true; window.cancelAnimationFrame(raf);
-    bodyMo.disconnect(); ro?.disconnect();
+    bodyMo.disconnect(); detachGlide(); ro?.disconnect();
     window.removeEventListener("resize", wake);
     window.removeEventListener(AVATAR_ZOOM_EVENT, onZoom);
-    window.removeEventListener("pointermove", wake);
-    if (managedWidth) clearManagedWidth();
+    clearManagedWidth();
   };
 }
 
 export function followHomeTrait(root: HTMLElement | null): () => void {
   if (!root || typeof window === "undefined") return () => {};
-  let raf = 0, last = "", lastX = 0, lastY = 0, stopped = false, watched: HTMLElement | null = null, lastLq: HTMLElement | null = null;
+  let raf = 0, last = "", lastX = 0, lastY = 0, stopped = false;
+  let watched: HTMLElement | null = null, lastLq: HTMLElement | null = null, observedRo: HTMLElement | null = null;
+  const wake = () => { if (!stopped && !raf) raf = window.requestAnimationFrame(step); };
   const mo = new MutationObserver(() => wake());
+  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => wake()) : null;
   const step = () => {
     raf = 0;
     if (stopped) return;
@@ -103,6 +154,7 @@ export function followHomeTrait(root: HTMLElement | null): () => void {
     const body = slot?.querySelector<HTMLElement>(".trait-body") ?? null;
     if (body && body !== watched) { mo.disconnect(); watched = body; mo.observe(body, { attributes: true, attributeFilter: ["style"] }); }
     const lq = root.querySelector<HTMLElement>(".forma-lq");
+    if (lq && lq !== observedRo) { ro?.disconnect(); observedRo = lq; ro?.observe(lq); if (slot) ro?.observe(slot); }
     if (slot && body && lq) {
       if (lq !== lastLq) { lastLq = lq; lastX = 0; lastY = 0; last = ""; }
       const sr = slot.getBoundingClientRect(), br = body.getBoundingClientRect(), lr = lq.getBoundingClientRect();
@@ -119,14 +171,13 @@ export function followHomeTrait(root: HTMLElement | null): () => void {
       if (next !== last) { last = next; lastX = rx; lastY = ry; lq.style.transform = next; }
     }
   };
-  const wake = () => { if (!stopped && !raf) raf = window.requestAnimationFrame(step); };
-  window.addEventListener("pointermove", wake, { passive: true });
   window.addEventListener("resize", wake);
+  window.addEventListener(AVATAR_ZOOM_EVENT, wake);
   wake();
   return () => {
-    stopped = true; window.cancelAnimationFrame(raf); mo.disconnect();
-    window.removeEventListener("pointermove", wake);
+    stopped = true; window.cancelAnimationFrame(raf); mo.disconnect(); ro?.disconnect();
     window.removeEventListener("resize", wake);
+    window.removeEventListener(AVATAR_ZOOM_EVENT, wake);
     const lq = root.querySelector<HTMLElement>(".forma-lq");
     if (lq) lq.style.transform = "";
   };

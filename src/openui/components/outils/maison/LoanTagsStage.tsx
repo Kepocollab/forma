@@ -39,6 +39,7 @@ export function LoanTagsStage({
               key={it.id}
               ref={(el) => { tagBtnRefs.current[it.id] = el; }}
               type="button"
+              data-no-drag=""
               className={`ln-tag ${late ? "is-late" : ""}${droppingId === it.id ? " is-dropping" : ""}`}
               aria-pressed={pressed}
               data-selected={selected ? "true" : undefined}
@@ -88,12 +89,12 @@ export function LoanBarInfoPanes({
   return (
     <>
       {activePresent && shownActive ? (
-        <div className="ln-bar-pane" data-closing={!activeOpen || undefined} inert={!activeOpen}>
+        <div className="ln-bar-pane" data-closing={!activeOpen || undefined} inert={!activeOpen || undefined}>
           <span className="ln-sum">
             <b>{shownActive.item}</b> · {shownActive.dir === "out" ? (fr ? `chez ${shownActive.person}` : `with ${shownActive.person}`) : (fr ? `à rendre à ${shownActive.person}` : `return to ${shownActive.person}`)} {fr ? "depuis " : "for "}<LiquidTime text={String(shownActive.days)} running={false} done={false} />{fr ? " j" : " d"}
           </span>
           {remindPresent && shownRemind ? (
-            <button type="button" className="chip ln-remind" data-closing={!remindOpen || undefined} data-copied={copied ? "true" : undefined} inert={!remindOpen} onClick={() => onCopyReminder(shownRemind)}>
+            <button type="button" className="chip ln-remind" data-closing={!remindOpen || undefined} data-copied={copied ? "true" : undefined} inert={!remindOpen || undefined} onClick={() => onCopyReminder(shownRemind)}>
               <CopyMorphIcon /><span>{fr ? "Copier un rappel" : "Copy reminder"}</span>
             </button>
           ) : null}
@@ -101,7 +102,7 @@ export function LoanBarInfoPanes({
         </div>
       ) : null}
       {idlePresent ? (
-        <div className="ln-bar-pane" data-closing={!idleOpen || undefined} inert={!idleOpen}>
+        <div className="ln-bar-pane" data-closing={!idleOpen || undefined} inert={!idleOpen || undefined}>
           <span className="ln-sum">
             <LiquidTime text={String(outCount)} running={false} done={false} />{fr ? ` prêté${outCount > 1 ? "s" : ""} · ` : " lent · "}<LiquidTime text={String(inCount)} running={false} done={false} />{fr ? ` emprunté${inCount > 1 ? "s" : ""}` : " borrowed"}
           </span>

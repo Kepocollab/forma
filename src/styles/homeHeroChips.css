@@ -38,7 +38,7 @@
     transform: translate3d(0, -1px, 0); border-color: var(--control-edge); background: var(--surface);
   }
   .fm-starter-chip:enabled:hover .fm-starter-chip-arrow {
-    transform: translate3d(2px, -1px, 0); opacity: 1; color: var(--fg);
+    transform: translate3d(0, -0.5px, 0); opacity: 1; color: var(--fg);
   }
 }
 .fm-starter-chip:enabled:active { transform: scale(0.97); transition-duration: 90ms; }

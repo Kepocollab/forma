@@ -1,0 +1,78 @@
+/* Everyday 4-in-1 Warm Vellum showcase sheet — strict 2x2 grid (0 orphan tiles), container-responsive. */
+.wd-daily-sheet-host {
+  container-type: inline-size;
+  width: 100%;
+  min-height: 100%;
+  background: var(--bg-canvas);
+  box-sizing: border-box;
+}
+
+.wd-daily-sheet {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 10px;
+  padding: 12px;
+  min-height: 100%;
+  background: var(--bg-canvas);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+
+.wd-daily-card {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-top: 2.5px solid var(--daily-ink, var(--ink-steel));
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wd-daily-card[data-block="01"] { --daily-ink: var(--ink-steel); }
+.wd-daily-card[data-block="02"] { --daily-ink: var(--ink-amber); }
+.wd-daily-card[data-block="03"] { --daily-ink: var(--ink-teal); }
+.wd-daily-card[data-block="04"] { --daily-ink: var(--ink-coral); gap: 7px; }
+
+.wd-daily-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.wd-daily-k { font-size: 12px; font-weight: 700; color: var(--daily-ink); letter-spacing: 0.02em; }
+.wd-daily-unit { font-size: 12px; font-weight: 600; color: var(--fg); white-space: nowrap; }
+.wd-daily-text { margin: 0; font-size: 13px; line-height: 1.44; color: var(--fg); }
+
+.wd-daily-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.wd-daily-table thead tr { color: var(--fg-muted); border-bottom: 1px solid var(--line); }
+.wd-daily-table tbody tr { border-bottom: 1px solid var(--line); }
+.wd-daily-table tbody tr:last-child { border-bottom: 0; }
+.wd-daily-table th { padding: 3px 4px; font-weight: 600; text-align: right; }
+.wd-daily-table td { padding: 3px 4px; text-align: right; }
+.wd-daily-table th:first-child, .wd-daily-table td:first-child { text-align: left; padding-left: 0; }
+.wd-daily-table th:last-child, .wd-daily-table td:last-child { padding-right: 0; }
+.wd-daily-table td:first-child { font-weight: 560; }
+
+.wd-daily-trip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.wd-daily-opt { background: var(--surface-alt); border-radius: 8px; padding: 7px 8px; font-size: 12px; min-width: 0; }
+.wd-daily-opt-name { font-weight: 640; color: var(--fg); }
+.wd-daily-opt-meta { color: var(--fg-muted); }
+
+.wd-daily-clause {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--fg-muted);
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+
+@container (max-width: 460px) {
+  .wd-daily-sheet { gap: 8px; padding: 10px; }
+  .wd-daily-card { padding: 8px 10px; }
+  .wd-daily-trip { grid-template-columns: 1fr; gap: 6px; }
+}
+
+@container (max-width: 359px) {
+  .wd-daily-sheet { grid-template-columns: 1fr; }
+}

@@ -4,6 +4,9 @@ import type { DesktopAppId, DesktopWindowState } from "./desktopTypes";
 import { TASKBAR_H, currentTopWindowZ, dockTarget, initialWindows, launchFrom, nextWindowZ } from "./desktopLayout";
 
 const CLOSE_MS = 190;
+const isReducedMotion = (): boolean =>
+  typeof window !== "undefined" && typeof window.matchMedia === "function"
+  && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export interface DesktopWindows {
   windows: Record<DesktopAppId, DesktopWindowState>;
@@ -122,6 +125,15 @@ export function useDesktopWindows(fr: boolean, onActivate: () => void): DesktopW
 
   const close = useCallback((id: DesktopAppId) => {
     if (closeTimers.current[id] !== undefined) return;
+    if (isReducedMotion()) {
+      setState((prev) => {
+        const win = prev.windows[id];
+        if (!win.open) return prev;
+        const activeApp = prev.activeApp === id ? null : prev.activeApp;
+        return { windows: { ...prev.windows, [id]: { ...win, open: false, minimized: false, closing: false } }, activeApp };
+      });
+      return;
+    }
     setState((prev) => {
       const win = prev.windows[id];
       if (!win.open || win.closing) return prev;
@@ -163,8 +175,18 @@ export function useDesktopWindows(fr: boolean, onActivate: () => void): DesktopW
   const resize = useCallback((id: DesktopAppId, width: number, height: number) => {
     setState((prev) => {
       const win = prev.windows[id];
-      if (!win.open || (win.width === width && win.height === height)) return prev;
-      return { ...prev, windows: { ...prev.windows, [id]: { ...win, width, height } } };
+      if (!win.open) return prev;
+      let nextW = Math.round(width), nextH = Math.round(height);
+      if (typeof window !== "undefined") {
+        const bottomInset = typeof document !== "undefined" && document.documentElement.dataset.shell === "native" ? 0 : TASKBAR_H;
+        const maxW = Math.max(240, window.innerWidth - Math.max(0, win.x));
+        const maxH = Math.max(200, window.innerHeight - bottomInset - Math.max(0, win.y));
+        const minW = Math.min(280, maxW), minH = Math.min(220, maxH);
+        nextW = Math.max(minW, Math.min(nextW, maxW));
+        nextH = Math.max(minH, Math.min(nextH, maxH));
+      }
+      if (win.width === nextW && win.height === nextH) return prev;
+      return { ...prev, windows: { ...prev.windows, [id]: { ...win, width: nextW, height: nextH } } };
     });
   }, []);
 

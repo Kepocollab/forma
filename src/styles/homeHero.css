@@ -72,10 +72,10 @@
 
 .fm-home-headline {
   margin: 0;
-  font-family: var(--font-display, "Newsreader Variable", Georgia, serif);
+  font-family: var(--font-editorial);
   font-size: clamp(27px, 3.6vw, 40px);
   font-weight: 500;
-  line-height: 1.1;
+  line-height: 1.2;
   letter-spacing: -0.024em;
   color: var(--fg);
   text-wrap: balance;

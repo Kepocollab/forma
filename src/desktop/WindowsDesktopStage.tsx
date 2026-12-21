@@ -49,7 +49,7 @@ export interface WindowsDesktopStageProps {
   onClearInitialPrompt?: () => void;
   initialCreation?: SavedCreation | null;
   onClearInitialCreation?: () => void;
-  /** Incrementing D1 trigger: opens a real same-origin Explorer document (`Budget_Q4.csv`) for empty-stage "Tracé". */
+  /** Incrementing D1 trigger: opens the everyday 4-in-1 document (`Carnet_Jour.html` / `Daily_Notes.html`) for empty-stage "Tracé" / "Link Trait". */
   fallbackDocSeq?: number;
   skipBurn?: boolean; entryOrigin?: { readonly x: number; readonly y: number } | null;
   onReadyChange?: (ready: boolean) => void;
@@ -75,6 +75,11 @@ export function WindowsDesktopStage({
   const pulseRef = useRef<(() => void) | null>(null);
   const activeSurfaceGetterRef = useRef<(() => string) | null>(null);
   const companionCancelRef = useRef<(() => void) | null>(null);
+  const taskSeqRef = useRef(0);
+  const nextTaskId = useCallback((): number => {
+    taskSeqRef.current = (taskSeqRef.current + 1) % 1000;
+    return Date.now() * 1000 + taskSeqRef.current;
+  }, []);
   const [routingPrompt, setRoutingPrompt] = useState<string | null>(null);
   const [startOpen, setStartOpen] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(NONE);
@@ -117,7 +122,8 @@ export function WindowsDesktopStage({
     if (!fallbackDocSeq || fallbackDocSeq === handledFallbackSeqRef.current || phase !== "ready") return;
     handledFallbackSeqRef.current = fallbackDocSeq;
     const nodes = explorerNodesRef.current;
-    const doc = nodes.find((n) => n.id === "doc-budget-csv" && n.parentId !== "trash")
+    const doc = nodes.find((n) => n.id === "doc-daily-notes" && n.parentId !== "trash")
+      ?? nodes.find((n) => n.id === "doc-budget-csv" && n.parentId !== "trash")
       ?? nodes.find((n) => n.kind === "file" && n.parentId !== "trash" && Boolean(n.content));
     if (doc?.parentId) {
       explorer.navigateTo(doc.parentId, "in");
@@ -164,7 +170,7 @@ export function WindowsDesktopStage({
   const handleCloseOpenUi = useCallback(() => { setOpenUiTask(null); setOpenUiPhase("idle"); setHasActiveSurface(false); }, []);
   const handleCancelGeneration = useCallback(() => { companionCancelRef.current?.(); setRoutingPrompt(null); setOpenUiTask(null); setOpenUiPhase("idle"); setHasActiveSurface(false); }, []);
   const handleChunkOpenUi = useCallback(() => { pulseRef.current?.(); }, []);
-  const handleRunOpenUi = useCallback((text: string, extraContext?: string, mode?: DesktopOpenUiMode, targetToolId?: DrawableToolId, attachments?: readonly LiveAttachmentPart[], liveError?: LiveErrorInfo) => { setRoutingPrompt(null); setOpenUiTask({ id: Date.now(), prompt: text, extraContext, mode, targetToolId, attachments, liveError }); }, []);
+  const handleRunOpenUi = useCallback((text: string, extraContext?: string, mode?: DesktopOpenUiMode, targetToolId?: DrawableToolId, attachments?: readonly LiveAttachmentPart[], liveError?: LiveErrorInfo) => { setRoutingPrompt(null); setOpenUiTask({ id: nextTaskId(), prompt: text, extraContext, mode, targetToolId, attachments, liveError }); }, [nextTaskId]);
   const handleChromeSearch = useCallback((q: string) => { chrome.navigateActive(q); openApp("chrome"); }, [chrome, openApp]);
   const handleOpenExplorer = useCallback(() => openExplorerFolder("home"), [openExplorerFolder]);
 
@@ -226,7 +232,7 @@ export function WindowsDesktopStage({
         <WindowsTaskbar
           lang={lang} windows={wm.windows} activeApp={wm.activeApp} startOpen={startOpen}
           onToggleStart={() => { setMenuAt(null); setStartOpen((v) => !v); }} onCloseStart={() => setStartOpen(false)}
-          onTaskbarAppClick={wm.taskbarClick} onOpenApp={openApp} onExitDesktop={exitDesktop}
+          onTaskbarAppClick={wm.taskbarClick} onOpenApp={openApp} onOpenFolder={openExplorerFolder} onExitDesktop={exitDesktop}
           onToggleTheme={onToggleTheme} theme={theme} autoHide={wm.anyMaximized}
         />
         <DesktopContextMenu at={menuAt} items={menu} label={fr ? "Menu du bureau" : "Desktop menu"} onClose={closeMenu} />

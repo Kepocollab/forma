@@ -7,6 +7,7 @@ import { usePanelPresence } from "@/components/studio/Popup";
 import { LiquidTime } from "@/openui/components/outils/temps/LiquidTime";
 import { dispatchOpenUiCode } from "@/openui/openUiProofData";
 import { useSavedCreations } from "@/storage/savedCreations";
+import { formatShortcut, isApplePlatform } from "@/utils/platformShortcut";
 import type { DesktopAppId } from "../desktopTypes";
 import { armLasso } from "../lasso/lassoEvents";
 import { openLiveSettings } from "../liveErrorNotice";
@@ -15,11 +16,6 @@ import { NativeRovingGroup, prefersReducedMotion, useNativeRoving } from "./nati
 import { HIT_REGIONS_DIRTY_EVENT } from "./useNativeHitRegions";
 
 export { NativeRovingGroup, prefersReducedMotion, useNativeRoving };
-
-function isMacPlatform(): boolean {
-  if (typeof navigator === "undefined") return false;
-  return /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent || "");
-}
 
 const APP_ICON: Record<DesktopAppId, JSX.Element> = {
   chrome: <Globe size={15} strokeWidth={1.8} aria-hidden="true" />,
@@ -64,7 +60,7 @@ export function NativeDockPopover({
   const chromeWin = winById.get("chrome");
   const trashWin = winById.get("trash");
   const savedItems = useSavedCreations();
-  const isMac = isMacPlatform();
+  const lassoShortcut = formatShortcut({ mod: true, shift: true, key: "L" }, isApplePlatform());
   const themeLabel = theme === "dark" ? (fr ? "Clair" : "Light") : (fr ? "Sombre" : "Dark");
   const choose = (action: () => void) => () => onChoose(action);
   const handleArmLasso = onArmLasso ?? choose(() => armLasso("native-dock"));
@@ -73,7 +69,7 @@ export function NativeDockPopover({
     setView(next);
   };
   const appMeta = (win: NativeDockWindow | undefined) => (
-    win?.minimized ? <span className="ns-item-meta">{fr ? "réduite" : "min"}</span> : null
+    win?.minimized ? <>{" "}<span className="ns-item-meta">{fr ? "réduite" : "min"}</span></> : null
   );
   useLayoutEffect(() => {
     const prev = prevViewRef.current;
@@ -117,16 +113,19 @@ export function NativeDockPopover({
             <NativeRovingGroup className="ns-list" role="menu" ariaLabel={fr ? "Applications TRAIT" : "TRAIT apps"} itemsKey="apps">
               <button type="button" role="menuitem" className="ns-item forma-press forma-focus-glow" data-testid="native-dock-lasso" onClick={handleArmLasso}>
                 <Lasso size={15} strokeWidth={1.8} aria-hidden="true" />
-                <span className="ns-item-label">{fr ? "Tracé" : "Trace"}</span>
-                <span className="ns-item-meta">{isMac ? "⌘⇧L" : "Ctrl+Shift+L"}</span>
+                <span className="ns-item-label">{fr ? "Tracé" : "Trace"}</span>{" "}
+                <span className="ns-item-meta">{lassoShortcut}</span>
               </button>
               <button type="button" role="menuitem" className="ns-item forma-press forma-focus-glow" onClick={choose(onOpenCreations)}>
                 <Layers size={15} strokeWidth={1.8} aria-hidden="true" />
                 <span className="ns-item-label">{fr ? "Créations" : "Saved"}</span>
                 {savedItems.length > 0 && (
-                  <span className="ns-item-meta" style={{ fontVariantNumeric: "tabular-nums" }}>
-                    <LiquidTime text={savedItems.length > 99 ? "99+" : String(savedItems.length)} running={false} done={false} />
-                  </span>
+                  <>
+                    {" "}
+                    <span className="ns-item-meta" style={{ fontVariantNumeric: "tabular-nums" }}>
+                      <LiquidTime text={savedItems.length > 99 ? "99+" : String(savedItems.length)} running={false} done={false} />
+                    </span>
+                  </>
                 )}
               </button>
               <button type="button" role="menuitem" className="ns-item forma-press forma-focus-glow"
@@ -183,7 +182,7 @@ export function NativeDockPopover({
                           onClick={choose(() => onOpenApp(win.id))}>
                           {APP_ICON[win.id]}
                           <span className="ns-item-label">{win.title}</span>
-                          {win.minimized && <span className="ns-item-meta">{fr ? "réduite" : "min"}</span>}
+                          {win.minimized && <>{" "}<span className="ns-item-meta">{fr ? "réduite" : "min"}</span></>}
                         </button>
                       ))}
                     </NativeRovingGroup>

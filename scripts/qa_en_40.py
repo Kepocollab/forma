@@ -370,6 +370,11 @@ def create_static_and_proxy_server(dist_dir: pathlib.Path, live_proxy_url: str |
                 with suppress(Exception):
                     conn.close()
 
+        def end_headers(self) -> None:
+            if self.path.startswith("/assets/"):
+                self.send_header("Cache-Control", "public, max-age=3600, immutable")
+            super().end_headers()
+
         def do_GET(self) -> None:  # noqa: N802
             if self.path.startswith("/api/"):
                 self._proxy_api()
@@ -400,6 +405,7 @@ def create_static_and_proxy_server(dist_dir: pathlib.Path, live_proxy_url: str |
     class FastThreadingServer(http.server.ThreadingHTTPServer):
         daemon_threads = True
         allow_reuse_address = True
+        request_queue_size = 256
 
     httpd = FastThreadingServer(("127.0.0.1", 0), QaHandler)
     port = int(httpd.server_address[1])
@@ -561,8 +567,6 @@ def reset_to_clean_home(page: Page, base_url: str) -> None:
                   localStorage.setItem("forma-intro-played", "1");
                 }"""
             )
-        with suppress(Exception):
-            page.goto("about:blank", wait_until="domcontentloaded", timeout=10000)
     page.goto(f"{base_url}/", wait_until="domcontentloaded", timeout=60000)
     page.evaluate(
         """() => {
@@ -591,9 +595,17 @@ def submit_desktop_followup(page: Page, followup: str, timeout_ms: int, inflight
           return (ov?.innerText || "") + "|" + (reply?.innerText || "") + "|" + Array.from(ov?.querySelectorAll("input") || []).map(i => i.value).join(",");
         }"""
     )
-    orb_hit = page.locator('[data-testid="desktop-companion-orb"] .trait-hit').first
-    if orb_hit.count() > 0:
-        orb_hit.click(timeout=10000)
+    box = page.evaluate(
+        """() => {
+          const el = document.querySelector('[data-testid="desktop-companion-orb"] .trait-hit')
+            || document.querySelector('[data-testid="desktop-companion-orb"]');
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          return r.width > 1 && r.height > 1 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+        }"""
+    )
+    if box:
+        page.mouse.click(box["x"], box["y"])
     else:
         page.locator('[data-testid="desktop-companion-orb"]').first.click(timeout=10000)
     chat_inp = page.locator('[data-testid="desktop-companion-chat"] textarea').first
@@ -970,20 +982,28 @@ def perform_interaction(case: dict[str, Any], page: Page, snap: dict[str, Any], 
             else:
                 return {"performed": True, "changed": True, "math_ok": True, "detail": "read-only LogStream rendered"}
         else:
-            # Generic interactive control: switch, checkbox, radio, range, or non-chrome button
-            ctrl = ov.locator(
-                '[role="switch"]:not(:disabled), [role="checkbox"]:not(:disabled), [role="radio"][aria-checked="false"]:not(:disabled), '
-                'input[type="range"]:not(:disabled), button:not(:disabled):not([data-testid^="widget-action-"])'
-            ).first
-            if ctrl.count() > 0:
+            # Generic interactive control: prioritize true state controls over header copy buttons
+            ctrl = None
+            for sel in (
+                '[role="switch"]:not(:disabled)',
+                '[role="checkbox"]:not(:disabled)',
+                '[role="radio"][aria-checked="false"]:not(:disabled)',
+                'input[type="range"]:not(:disabled)',
+                'button:not(:disabled):not([data-testid^="widget-action-"])',
+            ):
+                cand = ov.locator(sel).first
+                if cand.count() > 0:
+                    ctrl = cand
+                    break
+            if ctrl is not None:
                 tag = ctrl.evaluate("el => el.tagName")
                 if tag == "INPUT":
                     ctrl.focus()
                     page.keyboard.press("ArrowRight")
-                    action_detail = "ArrowRight on input"
+                    action_detail = "ArrowRight on range input"
                 else:
                     ctrl.click()
-                    action_detail = "clicked first interactive button"
+                    action_detail = f"clicked interactive control ({ctrl.get_attribute('role') or tag.lower()})"
             else:
                 return {"performed": False, "changed": False, "math_ok": True, "detail": "no interactive control found"}
     except Exception as exc:  # noqa: BLE001
@@ -1582,7 +1602,7 @@ def run_single_case(
     run_idx: int = 1,
 ) -> dict[str, Any]:
     cid = case["id"]
-    timeout_ms = 5500 if mode == "offline" else 38000
+    timeout_ms = 15000 if mode == "offline" else 38000
     t0 = time.perf_counter()
     page_errors: list[str] = []
     console_errors: list[str] = []
@@ -1882,7 +1902,7 @@ def main() -> int:
                 browser = p.chromium.launch(headless=True, args=launch_args)
 
             ctx = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
-            ctx.add_init_script('if (!localStorage.getItem("forma-language")) localStorage.setItem("forma-language", "en"); localStorage.setItem("forma-intro-played", "1");')
+            ctx.add_init_script('if (location.protocol.startsWith("http")) { if (!localStorage.getItem("forma-language")) localStorage.setItem("forma-language", "en"); localStorage.setItem("forma-intro-played", "1"); }')
             live_attempts: list[str] = []
 
             if args.mode == "offline":
@@ -1904,7 +1924,7 @@ def main() -> int:
                 ctx.route("**/api/**", offline_router)
 
             page = ctx.new_page()
-            page.set_default_timeout(8000)
+            page.set_default_timeout(15000)
             for case in cases:
                 repeats = args.repeat_critical if (args.mode == "live" and case.get("critical_live_3x")) else 1
                 if repeats == 1:

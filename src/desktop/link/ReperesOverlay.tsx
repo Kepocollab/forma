@@ -8,6 +8,7 @@ import { ArrowUp, Check, Lock, Unlink, X } from "lucide-react";
 import { usePanelPresence } from "@/components/studio/Popup";
 import { traitActorOf } from "@/components/companion/trait/traitSendActor";
 import { LiquidTime } from "@/openui/components/outils/temps/LiquidTime";
+import { ACTIVE_DRAW_SEL, MENU_MODAL_SEL, RICH_STATUS_SEL } from "./linkPerch";
 import type { LinkedWindowInfo } from "./linkTypes";
 import { MarkCard } from "./RepereCard";
 import { useRepereSync, type SyncRefs } from "./useRepereSync";
@@ -15,9 +16,6 @@ import { useRealRepereSync } from "./useRealRepereSync";
 import { useReperes, type LiveMark } from "./useReperes";
 import "@/styles/reperes.css";
 
-const MENU_MODAL_SEL = ".sf-modal-backdrop, .fc-modal, .outil-ctx-menu, .ns-pop:not([data-closing='true']), .fs-popup:not([data-closing='true']), .outil-dp:not([data-closing='true']), .wd-menu, .fc-attach-menu-list:not([data-closing='true']), .av-size:not([data-closing='true'])";
-const ACTIVE_DRAW_SEL = "[data-drawing='true'], .sk-layer, .sk-recover, .tm-layer:not([data-closing='true']), .outil-frame[data-draw-state='pending'], .outil-frame[data-draw-state='drawing']";
-const RICH_STATUS_SEL = ".oui-sheet:not([data-closing='true']), .outil-status-card:not([data-closing='true']), .wd-sp-surface:not([data-closing='true']), .rich-draw-card:not([data-closing='true'])";
 const hasOpenNotebook = () => {
   const wrap = document.querySelector<HTMLElement>("[data-testid='openui-notebook-board'] .nb-board-wrap:not(.is-closing)");
   return Boolean(wrap && !wrap.closest("[data-closing='true']"));
@@ -83,12 +81,12 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
   const syncKey = (dockPresent ? 1 : 0) | (cardPresent ? 2 : 0);
   useRepereSync(win.id, state.marks, sel, refs, !realTarget, syncKey);
   useRealRepereSync(win.id, state.marks, sel, refs, realTarget, onRelBoundsResize, syncKey);
-  const lastCardRef = useRef<{ mark: LiveMark; index: number; count: number; streaming: boolean } | null>(null);
+  const lastCardRef = useRef<{ mark: LiveMark; index: number; count: number; streaming: boolean; canvasCode?: string } | null>(null);
   if (cardOpen && current) {
-    lastCardRef.current = { mark: current, index: sel, count: fresh.length, streaming: state.status === "thinking" };
+    lastCardRef.current = { mark: current, index: sel, count: fresh.length, streaming: state.status === "thinking", canvasCode: state.canvasCode };
   }
   const activeCard = cardOpen && current
-    ? { mark: current, index: sel, count: fresh.length, streaming: state.status === "thinking" }
+    ? { mark: current, index: sel, count: fresh.length, streaming: state.status === "thinking", canvasCode: state.canvasCode }
     : lastCardRef.current;
 
   // Truncate element ref arrays whenever mark count shrinks so detached nodes never linger.
@@ -126,7 +124,7 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
     notifyHits();
     if (focusTimer.current !== null) { window.clearTimeout(focusTimer.current); focusTimer.current = null; }
     if (!reopened) return undefined;
-    const raf = requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+    const raf = requestAnimationFrame(() => notifyHits());
     focusTimer.current = window.setTimeout(() => {
       focusTimer.current = null;
       refs.dock.current?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
@@ -255,8 +253,8 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
         );
       })}
       {cardPresent && activeCard ? (
-        <div ref={refs.card} className="rp-card" style={{ zIndex: z + 1 }} data-closing={cardClosing ? "true" : undefined} inert={cardClosing || undefined} data-testid="linked-chat" role="dialog" aria-label={fr ? `TRAIT, relié à ${win.title}` : `TRAIT, linked to ${win.title}`}>
-          <MarkCard lang={lang} mark={activeCard.mark} index={activeCard.index} count={activeCard.count} streaming={activeCard.streaming} onStep={(d) => select(sel + d)} onAct={() => act(sel)} onUndo={() => undo(sel)} onClose={dismiss} />
+        <div ref={refs.card} className="rp-card" style={{ zIndex: z + 1 }} data-has-canvas={activeCard.canvasCode ? "true" : undefined} data-closing={cardClosing ? "true" : undefined} inert={cardClosing || undefined} data-testid="linked-chat" role="dialog" aria-label={fr ? `TRAIT, relié à ${win.title}` : `TRAIT, linked to ${win.title}`}>
+          <MarkCard lang={lang} mark={activeCard.mark} index={activeCard.index} count={activeCard.count} streaming={activeCard.streaming} canvasCode={activeCard.canvasCode} onStep={(d) => select(sel + d)} onAct={() => act(sel)} onUndo={() => undo(sel)} onClose={dismiss} />
         </div>
       ) : null}
       {dockPresent ? (

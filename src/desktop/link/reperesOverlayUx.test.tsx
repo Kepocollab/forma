@@ -125,10 +125,11 @@ describe("ReperesOverlay UX & native focus recovery", () => {
     expect(realSync.trimEnd().split("\n").length).toBeLessThanOrEqual(300);
   });
 
-  it("refocuses clicked input after invokeFocus in createOverlayFocusController", () => {
+  it("refocuses clicked input after invokeFocus resolves in createOverlayFocusController", async () => {
     setupDomEnv(false);
     const phaseRef: { current: OverlayPhase } = { current: "open" };
-    const invokeFocus = vi.fn();
+    let resolveFocus!: () => void;
+    const invokeFocus = vi.fn(() => new Promise<void>((res) => { resolveFocus = res; }));
     const ctrl = createOverlayFocusController(phaseRef, invokeFocus);
     const input = new FakeEl("input");
     input.inDock = true;
@@ -136,11 +137,13 @@ describe("ReperesOverlay UX & native focus recovery", () => {
     expect(ctrl.requestForPointer(input as unknown as EventTarget)).toBe(true);
     expect(invokeFocus).toHaveBeenCalledTimes(1);
     expect(input.focusCalls).toHaveLength(0);
-    vi.advanceTimersByTime(40);
+    resolveFocus();
+    await Promise.resolve();
+    await Promise.resolve();
     expect(input.focusCalls).toEqual([{ preventScroll: true }]);
   });
 
-  it("refocuses .rp-dock field on dock click but skips buttons, disconnected, and closing targets", () => {
+  it("refocuses .rp-dock field on dock click but skips buttons, disconnected, and closing targets", async () => {
     setupDomEnv(false);
     const phaseRef: { current: OverlayPhase } = { current: "open" };
     const invokeFocus = vi.fn();
@@ -150,28 +153,32 @@ describe("ReperesOverlay UX & native focus recovery", () => {
     const dock = new FakeEl("dock");
     dock.dockField = field;
     expect(ctrl.requestForPointer(dock as unknown as EventTarget)).toBe(true);
-    vi.advanceTimersByTime(40);
+    await Promise.resolve();
+    await Promise.resolve();
     expect(field.focusCalls).toHaveLength(1);
 
     vi.advanceTimersByTime(200);
     const btn = new FakeEl("button");
     btn.inDock = true;
     expect(ctrl.requestForPointer(btn as unknown as EventTarget)).toBe(true);
-    vi.advanceTimersByTime(40);
+    await Promise.resolve();
+    await Promise.resolve();
     expect(btn.focusCalls).toHaveLength(0);
 
     vi.advanceTimersByTime(200);
     const closingInput = new FakeEl("input");
     expect(ctrl.requestForPointer(closingInput as unknown as EventTarget)).toBe(true);
     closingInput.closing = true;
-    vi.advanceTimersByTime(40);
+    await Promise.resolve();
+    await Promise.resolve();
     expect(closingInput.focusCalls).toHaveLength(0);
 
     vi.advanceTimersByTime(200);
     const detachedInput = new FakeEl("input");
     expect(ctrl.requestForPointer(detachedInput as unknown as EventTarget)).toBe(true);
     detachedInput.isConnected = false;
-    vi.advanceTimersByTime(40);
+    await Promise.resolve();
+    await Promise.resolve();
     expect(detachedInput.focusCalls).toHaveLength(0);
   });
 

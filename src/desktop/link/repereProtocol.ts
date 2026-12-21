@@ -12,6 +12,7 @@
  */
 import { isSafeSandboxPath } from "@/engine/openuiSanitize";
 import { proseOf } from "./aiPatch";
+import { formatLinkCanvasForHistory, parseLinkCanvas, stripLinkCanvas } from "./linkCanvasProtocol";
 import { isPrivateLinkPath } from "./windowPrivacy";
 
 export type RepereForm = "point" | "chiffre" | "faire" | "prive" | "reponse";
@@ -35,7 +36,7 @@ export interface Repere {
 }
 
 export interface Verdict { readonly tone: RepereTone; readonly label: string }
-export interface ReperesReply { readonly verdict: Verdict | null; readonly marks: readonly Repere[] }
+export interface ReperesReply { readonly verdict: Verdict | null; readonly marks: readonly Repere[]; readonly canvasCode?: string }
 
 const FORMS: readonly RepereForm[] = ["point", "chiffre", "faire", "prive", "reponse"];
 const TONES: readonly RepereTone[] = ["point", "ok", "warn", "err", "info"];
@@ -45,9 +46,8 @@ const OS_ROOT_PREFIX_RE = /^(?:etc|usr|var|proc|sys|dev|boot|root|sbin|bin|syste
 const ACTION_KIND_RE = /^(?:go|ask|fix:.+|draw:.+)$/i;
 const QUIET_VERDICT_RE = /^(?:rien(?:\s+[àa]\s+(?:signaler|noter|reporter)|[\s'-]+d['’]?anormal)|nothing\s+to\s+(?:flag|report)|all\s+good|ras)$/i;
 const URL_VALUE_RE = /^(?:https?:\/\/|www\.)/i;
+export const MAX_MARKS = 5, PROACTIVE_MAX_MARKS = 3;
 const MAX_FIX_PATH_CHARS = 200;
-export const MAX_MARKS = 5;
-export const PROACTIVE_MAX_MARKS = 3;
 
 /** Keeps a field short and clean: the card never has to wrap a paragraph. */
 export function clip(raw: string | undefined, max: number): string {
@@ -92,14 +92,9 @@ function markFields(f: readonly string[], form: RepereForm): {
   title: string | undefined; body: string | undefined; big: string | undefined;
   actionLabel: string | undefined; actionKind: string | undefined;
 } {
-  if (f.length === 8 && form !== "chiffre" && isActionKind(f[7] ?? "")) {
-    return { title: f[4], body: f[5], big: undefined, actionLabel: f[6], actionKind: f[7] };
-  }
-  if (f.length <= 9) {
-    return { title: f[4], body: f[5], big: f[6], actionLabel: f[7], actionKind: f[8] };
-  }
-  const n = f.length, last = (f[n - 1] ?? "").trim(), prev = (f[n - 2] ?? "").trim();
-  const hasBig = form === "chiffre";
+  if (f.length === 8 && form !== "chiffre" && isActionKind(f[7] ?? "")) return { title: f[4], body: f[5], big: undefined, actionLabel: f[6], actionKind: f[7] };
+  if (f.length <= 9) return { title: f[4], body: f[5], big: f[6], actionLabel: f[7], actionKind: f[8] };
+  const n = f.length, last = (f[n - 1] ?? "").trim(), prev = (f[n - 2] ?? "").trim(), hasBig = form === "chiffre";
   let kindIdx = -1;
   for (let i = 7; i < n; i += 1) {
     const cell = (f[i] ?? "").trim().toLowerCase();
@@ -109,13 +104,7 @@ function markFields(f: readonly string[], form: RepereForm): {
     const labelIdx = kindIdx - 1;
     let bodyEnd = hasBig || !(f[labelIdx - 1] ?? "").trim() ? labelIdx - 1 : labelIdx;
     while (bodyEnd > 5 && !(f[bodyEnd - 1] ?? "").trim()) bodyEnd -= 1;
-    return {
-      title: f[4],
-      body: f.slice(5, Math.max(5, bodyEnd)).join(" | "),
-      big: hasBig ? f[labelIdx - 1] : undefined,
-      actionLabel: f[labelIdx],
-      actionKind: f.slice(kindIdx).join(" | "),
-    };
+    return { title: f[4], body: f.slice(5, Math.max(5, bodyEnd)).join(" | "), big: hasBig ? f[labelIdx - 1] : undefined, actionLabel: f[labelIdx], actionKind: f.slice(kindIdx).join(" | ") };
   }
   if (isActionKind(last)) {
     let bodyEnd = hasBig || !(f[n - 3] ?? "").trim() ? n - 3 : n - 2;
@@ -123,9 +112,7 @@ function markFields(f: readonly string[], form: RepereForm): {
     return { title: f[4], body: f.slice(5, Math.max(5, bodyEnd)).join(" | "), big: hasBig ? f[n - 3] : undefined, actionLabel: f[n - 2], actionKind: last };
   }
   if (!last && !prev) {
-    if (hasBig && n === 10 && !(f[n - 3] ?? "").trim()) {
-      return { title: f[4], body: f[5], big: f[6], actionLabel: "", actionKind: "" };
-    }
+    if (hasBig && n === 10 && !(f[n - 3] ?? "").trim()) return { title: f[4], body: f[5], big: f[6], actionLabel: "", actionKind: "" };
     let bodyEnd = hasBig || !(f[n - 3] ?? "").trim() ? n - 3 : n - 2;
     while (bodyEnd > 5 && !(f[bodyEnd - 1] ?? "").trim()) bodyEnd -= 1;
     return { title: f[4], body: f.slice(5, Math.max(5, bodyEnd)).join(" | "), big: hasBig ? f[n - 3] : undefined, actionLabel: "", actionKind: "" };
@@ -177,10 +164,7 @@ function stripGatewayEnvelope(raw: string): string {
 }
 
 function stripFences(raw: string): string {
-  return raw
-    .replace(/^[ \t]*`{3,}[ \t]*[A-Za-z0-9_+.-]*[ \t]*(?:\n|$)/gm, "")
-    .replace(/`{3,}[ \t]*$/gm, "")
-    .replace(/`{3,}/g, "");
+  return raw.replace(/^[ \t]*`{3,}[ \t]*[A-Za-z0-9_+.-]*[ \t]*(?:\n|$)/gm, "").replace(/^[ \t]*`{3,}[ \t]*$/gm, "");
 }
 
 function splitProseCard(s: string): { title: string; body: string } {
@@ -212,15 +196,18 @@ function pickMarks(entries: readonly ParsedMark[], maxMarks: number): Repere[] {
  */
 export function parseReperes(text: string, known: (id: string) => boolean, final: boolean, maxMarks: number = MAX_MARKS): ReperesReply {
   const normalized = stripFences(stripGatewayEnvelope(text.replace(/\r\n|\r/g, "\n")));
-  const patchLine = normalized.search(/^[ \t]*<<<PATCH\b/m);
-  const gluedPatch = patchLine < 0 ? normalized.search(/\|<<<PATCH\b/) : -1;
+  const splitCanvas = stripLinkCanvas(normalized);
+  const canvasCode = splitCanvas.rawCanvas ? parseLinkCanvas(splitCanvas.rawCanvas, final || splitCanvas.closed) : undefined;
+  const withoutCanvas = splitCanvas.body;
+  const patchLine = withoutCanvas.search(/^[ \t]*<<<PATCH\b/m);
+  const gluedPatch = patchLine < 0 ? withoutCanvas.search(/\|<<<PATCH\b/) : -1;
   const at = patchLine >= 0 ? patchLine : gluedPatch >= 0 ? gluedPatch + 1 : -1;
-  const beforePatch = at < 0 ? normalized : normalized.slice(0, at);
-  const rawUiCut = beforePatch.search(/^[ \t]*root\s*=\s*[A-Za-z_]\w*\s*\(/m);
-  const declCut = beforePatch.search(/^[ \t]*(?:\$[A-Za-z_]\w*|[A-Za-z_]\w*)\s*=\s*(?:SurfaceHeader|NotebookBoard|WeightedMatrix|LogStream|MetricStrip|SectionGrid|Card|Surface)\s*\(/m);
+  const protoText = at < 0 ? withoutCanvas : withoutCanvas.slice(0, at);
+  const rawUiCut = protoText.search(/^[ \t]*root\s*=\s*[A-Za-z_]\w*\s*\(/m);
+  const declCut = protoText.search(/^[ \t]*(?:\$[A-Za-z_]\w*\s*=|[A-Za-z_]\w*\s*=\s*(?:SurfaceHeader|NotebookBoard|WeightedMatrix|LogStream|MetricStrip|SectionGrid|Card|Surface|TranslateCard|GlossCard|InkScene|InkPath|InkCallout|ScatterPlot|ScatterPoint|StepFlow|FlowNode|AnnotatedExcerpt|TextSpan|AxisCompare|AxisRow|LiveFormula|FormulaVar)\s*\()/m);
   const uiCut = rawUiCut >= 0 && declCut >= 0 ? Math.min(rawUiCut, declCut) : rawUiCut >= 0 ? rawUiCut : declCut;
-  const body = uiCut >= 0 ? beforePatch.slice(0, uiCut) : beforePatch;
-  const hasBoundary = (at >= 0 && (at === 0 || normalized[at - 1] === "\n")) || (uiCut >= 0 && (uiCut === 0 || beforePatch[uiCut - 1] === "\n"));
+  const body = uiCut >= 0 ? protoText.slice(0, uiCut) : protoText;
+  const hasBoundary = Boolean(splitCanvas.rawCanvas) || (at >= 0 && (at === 0 || withoutCanvas[at - 1] === "\n")) || (uiCut >= 0 && (uiCut === 0 || protoText[uiCut - 1] === "\n"));
   const lines = body.split("\n");
   if (!final && !hasBoundary) lines.pop();
   let verdict: Verdict | null = null;
@@ -262,7 +249,7 @@ export function parseReperes(text: string, known: (id: string) => boolean, final
       }
     }
   }
-  return { verdict, marks };
+  return canvasCode ? { verdict, marks, canvasCode } : { verdict, marks };
 }
 
 const escapeHistoryField = (raw: string): string => raw.replace(/[\r\n]+/g, " ").replace(/\|/g, "/").trim();
@@ -270,11 +257,11 @@ const escapeHistoryField = (raw: string): string => raw.replace(/[\r\n]+/g, " ")
 const FALLBACK_META_RE = /^(?:b\d+|win|point|chiffre|faire|prive|reponse|ok|warn|err|info|go|ask|(?:fix|draw):.*)$/i;
 /** Last-resort answer card when `parseReperes` yields no marks and no verdict. */
 export function fallbackReplyMark(raw: string): Repere | null {
-  const cleaned = stripFences(stripGatewayEnvelope(raw.replace(/\r\n|\r/g, "\n"))).replace(/\|?<<<PATCH[\s\S]*$/m, "");
+  const cleaned = stripLinkCanvas(stripFences(stripGatewayEnvelope(raw.replace(/\r\n|\r/g, "\n"))).replace(/\|?<<<PATCH[\s\S]*$/m, "")).body;
   const parts: string[] = [];
   for (const l of cleaned.split("\n")) {
     const trimmed = l.trim();
-    if (!trimmed || /^(?:root\s*=|(?:\$[A-Za-z_]\w*|[A-Za-z_]\w*)\s*=\s*[A-Z]\w*\s*\()/.test(trimmed)) continue;
+    if (!trimmed || /^(?:root\s*=|\$[A-Za-z_]\w*\s*=|[A-Za-z_]\w*\s*=\s*[A-Z]\w*\s*\()/.test(trimmed)) continue;
     const proto = /^(?:[-•]\s*)?(?:VERDICT|MARK|FACT)\s*\|(.*)$/i.exec(trimmed);
     const text = proto ? splitFields(proto[1] ?? "").map((s) => s.trim()).filter((s) => s && !FALLBACK_META_RE.test(s) && /[a-z0-9À-ÿ]{2}/i.test(s)).join(" — ") : trimmed;
     if (text) parts.push(text);
@@ -285,13 +272,15 @@ export function fallbackReplyMark(raw: string): Repere | null {
   return title ? { anchor: "win", form: "reponse", tone: "info", title, body } : null;
 }
 
-/** The reply as it goes back into the conversation history: compact, protocol only. */
+/** The reply as it goes back into the conversation history: compact protocol + bounded `<<<CANVAS` block. */
 export function replyForHistory(reply: ReperesReply): string {
   const v = reply.verdict ? [`VERDICT|${reply.verdict.tone}|${escapeHistoryField(reply.verdict.label)}`] : [];
-  return [...v, ...reply.marks.map((m) => {
+  const marks = reply.marks.map((m) => {
     const anchor = escapeHistoryField(m.anchor), title = escapeHistoryField(m.title), body = escapeHistoryField(m.body), big = escapeHistoryField(m.big ?? "");
     if (!m.action) return `MARK|${anchor}|${m.form}|${m.tone}|${title}|${body}|${big}||`;
     const kind = m.action.kind === "fix" ? `fix:${escapeHistoryField(m.action.path)}` : m.action.kind === "draw" ? `draw:${escapeHistoryField(m.action.brief)}` : m.action.kind;
     return `MARK|${anchor}|${m.form}|${m.tone}|${title}|${body}|${big}|${escapeHistoryField(m.action.label)}|${kind}`;
-  })].join("\n");
+  });
+  const canvas = formatLinkCanvasForHistory(reply.canvasCode);
+  return [...v, ...marks, ...(canvas ? [canvas] : [])].join("\n");
 }

@@ -208,6 +208,7 @@ fn reset_overlay_state(state: &OverlayState) {
     if let Ok(mut slot) = state.pending.lock() { *slot = None; }
     if let Ok(mut slot) = state.cover.lock() { *slot = None; }
     state.hit.clear_all_regions();
+    state.linked_window_id.store(0, Ordering::Relaxed);
     state.visible.store(false, Ordering::SeqCst);
     state.hit.ignoring.store(true, Ordering::Relaxed);
     state.hit.over_hit.store(false, Ordering::Relaxed);
@@ -223,6 +224,12 @@ fn show_main(app: &AppHandle, focus: bool) {
         if !focus {
             if let Some(ov) = overlay_window(&app_h) {
                 if crate::overlay_macos::order_main_below(&window, &ov) { return; }
+            }
+        }
+        #[cfg(target_os = "windows")]
+        if !focus {
+            if let Some(ov) = overlay_window(&app_h) {
+                if crate::windows_win32::order_main_below_overlay(&window, &ov) { return; }
             }
         }
         if focus && !no_focus {

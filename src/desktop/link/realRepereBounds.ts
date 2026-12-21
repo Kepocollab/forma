@@ -19,7 +19,7 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
 export interface RealZLayers { readonly mark: number; readonly pin: number; readonly card: number; readonly dock: number }
 export interface RealBoundsBase {
   readonly seq: number; readonly w: number; readonly h: number; readonly app?: string;
-  boxes?: readonly (WinBox | undefined)[];
+  readonly dx: number; readonly dy: number; readonly boxes: Map<string, WinBox>;
 }
 
 /** AX controls/media use element frames; split `AXTextArea` lines stay `"line"` / `"zone"`. */
@@ -35,26 +35,31 @@ export function realHeadOffset(app?: string): number {
   if (TOOLBAR_RE.test(app)) return 56;
   return /\bfinder\b/i.test(app) ? 52 : HEAD;
 }
-/** Translates a window-relative AX block, clipping X cleanly and rejecting off-window X spans. */
-export function clipRealBlock(rel: Box, W: Box): Box | null {
+/** Translates a window-relative AX block, clipping X and partial-Y overflows while preserving off-window Y for edge pins. */
+export function clipRealBlock(rel: Box, W: Box, origin?: { readonly x: number; readonly y: number }): Box | null {
   if (!Number.isFinite(rel.x) || !Number.isFinite(rel.y) || !Number.isFinite(rel.w) || !Number.isFinite(rel.h)) return null;
   if (rel.w <= 0 || rel.h <= 0 || W.w <= 4 || W.h <= 4) return null;
-  const rawX = W.x + rel.x, rawY = W.y + rel.y;
+  const ox = origin ? origin.x : W.x, oy = origin ? origin.y : W.y;
+  const rawX = ox + rel.x, rawY = oy + rel.y;
   if (rawX + rel.w <= W.x + 2 || rawX >= W.x + W.w - 2) return null;
   const x0 = Math.max(W.x + 2, rawX), x1 = Math.min(W.x + W.w - 2, rawX + rel.w);
   const w = x1 - x0;
-  return w > 0 ? { x: x0, y: rawY, w, h: rel.h } : null;
+  if (w <= 0) return null;
+  if (rawY + rel.h <= W.y || rawY >= W.y + W.h) return { x: x0, y: rawY, w, h: rel.h };
+  const y0 = Math.max(W.y, rawY), y1 = Math.min(W.y + W.h, rawY + rel.h);
+  const h = y1 - y0;
+  return h > 0 ? { x: x0, y: y0, w, h } : null;
 }
 /** Layer stack: portaled overlay uses unified `140..143` band above `wd-stage` (`z:60`). */
 export function realZLayers(inPortal: boolean, winZ: number): RealZLayers {
   return inPortal ? { mark: 140, pin: 141, card: 142, dock: 143 } : { mark: winZ + 1, pin: winZ + 2, card: winZ + 3, dock: winZ + 4 };
 }
 /** Projects real-window marks onto clipped AX boxes within the live OS window frame. */
-export function buildRealMarkLayouts(list: readonly LiveMark[], W: Box, headOffset: number): (MarkLayout | null)[] {
+export function buildRealMarkLayouts(list: readonly LiveMark[], W: Box, headOffset: number, origin?: { readonly x: number; readonly y: number }): (MarkLayout | null)[] {
   return list.map((m) => {
     if (!m) return null;
     if (m.anchor === "win" || !m.relBox) return markLayout("win", W, W, headOffset);
-    const clipped = clipRealBlock(m.relBox, W);
+    const clipped = clipRealBlock(m.relBox, W, origin);
     return clipped ? markLayout(markKind(false, clipped, W, isRealFieldRole(markRoleOf(m))), clipped, W, headOffset) : null;
   });
 }
@@ -77,11 +82,51 @@ export function rescaleRealRelBox(rel: WinBox, prev: { readonly w: number; reado
   }
   return { x, y, w, h };
 }
-/** Purely updates `relBox` on active real-window marks from their pristine capture boxes. */
-export function reanchorRealMarks(marks: readonly LiveMark[], baseBoxes: readonly (WinBox | undefined)[], prev: { readonly w: number; readonly h: number }, next: { readonly w: number; readonly h: number }, app?: string): LiveMark[] {
+const markBoxKey = (m: LiveMark, i: number): string => m.uid ?? `${m.anchor}-${i}`;
+/** Records pristine `rawRect`-aligned capture boxes by `uid` and projects marks onto the current size. */
+export function recordRealMarkBases(
+  base: RealBoundsBase,
+  marks: readonly LiveMark[],
+  curSize?: { readonly w: number; readonly h: number } | null,
+): LiveMark[] {
+  const target = curSize && curSize.w > 4 && curSize.h > 4 ? curSize : base;
   return marks.map((m, i) => {
-    const base = baseBoxes[i] ?? m.relBox;
+    if (!m.relBox || m.stale || m.anchor === "win") return m;
+    const key = markBoxKey(m, i);
+    let orig = base.boxes.get(key);
+    if (!orig) {
+      orig = base.dx || base.dy ? { ...m.relBox, x: m.relBox.x + base.dx, y: m.relBox.y + base.dy } : m.relBox;
+      base.boxes.set(key, orig);
+    }
+    return { ...m, relBox: rescaleRealRelBox(orig, base, target, base.app) };
+  });
+}
+/** Purely updates `relBox` on active real-window marks from their pristine capture boxes. */
+export function reanchorRealMarks(
+  marks: readonly LiveMark[],
+  baseBoxes: ReadonlyMap<string, WinBox> | readonly (WinBox | undefined)[],
+  prev: { readonly w: number; readonly h: number },
+  next: { readonly w: number; readonly h: number },
+  app?: string,
+): LiveMark[] {
+  return marks.map((m, i) => {
+    const key = markBoxKey(m, i);
+    const base = baseBoxes instanceof Map ? baseBoxes.get(key) ?? m.relBox : (baseBoxes as readonly (WinBox | undefined)[])[i] ?? m.relBox;
     if (!base || m.stale || m.anchor === "win") return m;
     return { ...m, relBox: rescaleRealRelBox(base, prev, next, app) };
   });
+}
+
+/** Strips volatile notification counts, dirty dots, and terminal spinners from real OS window titles. */
+export function normalizeRealTitle(raw: string): string {
+  const trimmed = raw.replace(/\s+/g, " ").trim();
+  if (!trimmed) return "";
+  return trimmed
+    .replace(/^[\u2800-\u28FF\u25CF\u25CB\u25E6\u2022]+\s*/, "")
+    .replace(/^[*·|/\\-]\s+/, "")
+    .replace(/^(?:\(\d+\+?\)|\[\d+\+?\])\s+/, "")
+    .replace(/\s+(?:\(\d+\+?\)|\[\d+\+?\])(?=\s*(?:[-—–|·]|$))/g, "")
+    .replace(/\s+[\u2800-\u28FF\u25CF\u25CB\u25E6\u2022*·]+$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }

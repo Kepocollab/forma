@@ -13,6 +13,12 @@ const toneClass: Record<Tone, string> = {
   warning: "text-[var(--warning)]",
 };
 
+const COMPACT_METRIC_RE = /^[+−-]?[$€£¥]?\s*\d[\d\s\u00a0\u202f.,]*\s*(?:[%€£¥$]|EUR|USD|GBP|CHF|CAD|AUD|ms|s|h|min|k|M|B|x|\/[a-zA-Z]+)?$/i;
+
+function isCompactMetricFigure(text: string): boolean {
+  return text.length > 0 && text.length <= 18 && COMPACT_METRIC_RE.test(text);
+}
+
 export const MetricTile = defineComponent({
   name: "MetricTile",
   description:
@@ -38,6 +44,7 @@ export const MetricTile = defineComponent({
     const openProv = (el: HTMLElement | null) => {
       if (interactive && host?.context) host.context.inspectProvenance(sourceRef, el);
     };
+    const compactFigure = isCompactMetricFigure(valueText);
     return (
       <div
         {...bind}
@@ -45,10 +52,10 @@ export const MetricTile = defineComponent({
         data-source-ref={sourceRef || undefined}
         data-metric-tile=""
         data-interactive={interactive ? "true" : "false"}
-        className={`relative flex min-w-0 cursor-default flex-col justify-start gap-1.5 bg-[var(--surface)] px-3.5 py-3 sm:px-4 sm:py-3.5 only:flex-row only:flex-wrap only:items-center only:justify-between only:gap-x-4 ${patchClass(isPatched, pulseKey)}`}
+        className={`relative flex min-w-0 cursor-default flex-col justify-start gap-1.5 bg-[linear-gradient(180deg,var(--surface)_0%,color-mix(in_srgb,var(--surface-alt)_32%,var(--surface))_100%)] px-3.5 py-3 sm:px-4 sm:py-3.5 only:flex-row only:flex-wrap only:items-center only:justify-between only:gap-x-4 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex items-center justify-between gap-1.5">
-          <span className="min-w-0 whitespace-normal break-words text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
+          <span className="min-w-0 whitespace-normal break-normal [overflow-wrap:normal] text-[12px] font-medium leading-4 tracking-[-0.005em] text-[var(--fg-muted)]">
             {labelText}
           </span>
           {interactive ? (
@@ -65,12 +72,19 @@ export const MetricTile = defineComponent({
         </div>
         <span
           data-metric-figure=""
-          className="min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] text-[clamp(0.98rem,3.6vw,1.125rem)] font-semibold leading-[1.25] tracking-[-0.024em] tabular-nums text-[var(--fg)] sm:text-[clamp(1.0625rem,1.55vw,1.375rem)] sm:leading-[1.28]"
+          data-numeric={compactFigure ? "true" : undefined}
+          className="min-w-0 whitespace-normal break-normal [overflow-wrap:normal] text-[clamp(1.02rem,1.45vw,1.3125rem)] font-semibold leading-[1.24] tracking-[-0.025em] tabular-nums text-[var(--fg)] @[460px]:text-[clamp(1.0625rem,1.5vw,1.35rem)]"
         >
-          <LiquidValue text={valueText} numericOnly />
+          {compactFigure ? (
+            <span className="inline-block whitespace-nowrap">
+              <LiquidValue text={valueText} numericOnly />
+            </span>
+          ) : (
+            <LiquidValue text={valueText} numericOnly />
+          )}
         </span>
         {deltaText ? (
-          <span className={`min-w-0 whitespace-normal break-words text-[12px] font-medium leading-4 tabular-nums ${toneClass[tone]}`}>
+          <span className={`min-w-0 whitespace-normal break-normal [overflow-wrap:normal] text-[12px] font-medium leading-4 tabular-nums ${toneClass[tone]}`}>
             {deltaText}
           </span>
         ) : null}
@@ -80,12 +94,12 @@ export const MetricTile = defineComponent({
 });
 
 function gridClass(count: number): string {
-  if (count <= 1) return "grid grid-cols-1";
-  if (count === 2) return "grid grid-cols-2";
-  if (count === 3) return "grid grid-cols-2 sm:grid-cols-3 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1";
-  if (count === 5) return "grid grid-cols-2 sm:grid-cols-3 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child]:col-span-2";
-  if (count === 6) return "grid grid-cols-2 sm:grid-cols-3";
-  return "grid grid-cols-2 sm:grid-cols-4 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1";
+  if (count <= 1) return "grid-cols-1";
+  if (count === 2) return "grid-cols-2";
+  if (count === 3) return "grid-cols-2 @[340px]:grid-cols-3 [&>*:last-child:nth-child(odd)]:col-span-2 @[340px]:[&>*:last-child:nth-child(odd)]:col-span-1";
+  if (count === 5) return "grid-cols-2 @[380px]:grid-cols-3 [&>*:last-child:nth-child(odd)]:col-span-2 @[380px]:[&>*:last-child]:col-span-2";
+  if (count === 6) return "grid-cols-2 @[380px]:grid-cols-3";
+  return "grid-cols-2 @[460px]:grid-cols-4 [&>*:last-child:nth-child(odd)]:col-span-2 @[460px]:[&>*:last-child:nth-child(odd)]:col-span-1";
 }
 
 export const MetricStrip = defineComponent({
@@ -101,9 +115,11 @@ export const MetricStrip = defineComponent({
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
         data-metric-strip=""
-        className={`forma-reveal overflow-hidden rounded-[18px] border border-[color:var(--line)] bg-[var(--line)] shadow-[var(--shadow-card)] gap-px ${gridClass(items.length)} ${patchClass(isPatched, pulseKey)}`}
+        className={`@container forma-reveal overflow-hidden rounded-[18px] border border-[color:var(--line)] bg-[var(--line)] shadow-[var(--shadow-card)] ${patchClass(isPatched, pulseKey)}`}
       >
-        {renderNode(items)}
+        <div className={`grid gap-px ${gridClass(items.length)}`}>
+          {renderNode(items)}
+        </div>
       </div>
     );
   },

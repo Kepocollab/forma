@@ -10,9 +10,10 @@ import { getTraitOutfit } from "@/components/companion/trait/accessories/traitOu
 import type { AccessoryAction } from "@/components/companion/trait/accessories/types";
 import type { TraitActor } from "@/components/companion/trait/traitActor";
 import type { TraitBase, TraitCueKind } from "@/components/companion/trait/traitCues";
-import { matchTraitMemePrompt, triggerTraitMeme } from "@/components/companion/memes/memeTrigger";
 import { HOME_STARTER_PROMPTS } from "@/components/HomeHeroStarters";
 import { isMonidToolId, routeMonidPrompt } from "@/engine/monidIntent";
+import { buildOfflineRichProgram } from "@/engine/offlineRichBuilders";
+import { isZeroPeopleContradiction } from "@/engine/outilsIntent";
 import { routeSystemPrompt } from "@/engine/systemOutilsIntent";
 import { isNotebookIntent } from "@/engine/notebookIntent";
 import type { DrawableToolId } from "@/engine/toolCatalog";
@@ -29,14 +30,15 @@ const THINK_MS = 40, WORK_MS = 120, CANNOT_BEAT_MS = 60;
 const MULTI_BLOCK_RE = /\b(?:dashboard|tableau de bord|breakdown|r[ée]partition|multi[- ]?(?:bloc|block|panel|section|view|widget)|overview|vue d['’]ensemble)\b/i;
 const COMPARE_WORD_RE = /\b(?:compar(?:e|er|atif|aison|ison)|vs\.?|versus|contre)\b/i;
 const normStarter = (raw: string): string => raw.trim().toLowerCase().replace(/\s+/g, " ");
-const STARTER_ROUTE_BY_INDEX: ReadonlyArray<{ mode: DesktopOpenUiMode; toolId?: DrawableToolId }> = [
-  { mode: "auto", toolId: "addition" },
-  { mode: "auto", toolId: "habitudes" },
-  { mode: "notebook" },
-];
 const STARTER_ROUTES = new Map<string, { mode: DesktopOpenUiMode; toolId?: DrawableToolId }>([
-  ...HOME_STARTER_PROMPTS.en.map((p, i) => [normStarter(p), STARTER_ROUTE_BY_INDEX[i]!] as const),
-  ...HOME_STARTER_PROMPTS.fr.map((p, i) => [normStarter(p), STARTER_ROUTE_BY_INDEX[i]!] as const),
+  ["split a $78.10 dinner between 4 friends with editable names", { mode: "auto", toolId: "addition" }],
+  ["partage une addition de 78,10 € entre 4 amis avec prénoms modifiables", { mode: "auto", toolId: "addition" }],
+  ["daily focus & habit dashboard for this week", { mode: "auto", toolId: "habitudes" }],
+  ["tableau d'habitudes et focus de la semaine", { mode: "auto", toolId: "habitudes" }],
+  ["plan my 3 priorities for tomorrow with time blocks", { mode: "notebook" }],
+  ["planifie mes 3 priorités de demain par créneaux", { mode: "notebook" }],
+  ...HOME_STARTER_PROMPTS.en.map((p) => [normStarter(p), { mode: "notebook" as DesktopOpenUiMode }] as const),
+  ...HOME_STARTER_PROMPTS.fr.map((p) => [normStarter(p), { mode: "notebook" as DesktopOpenUiMode }] as const),
 ]);
 
 export interface CompanionRunOps {
@@ -99,6 +101,8 @@ function dispatchOfflineFallback(
         ? { kind: "draw" as const }
         : { kind: "notebook" as const })
       : null);
+  if (isZeroPeopleContradiction(text)) { markOfflinePromptHint(text); env.setBase("idle"); env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "clarify", undefined, att); return; }
+  if (!hasAtt && buildOfflineRichProgram(text, env.lang)) { markOfflinePromptHint(text); env.setBase("idle"); env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "rich", undefined, att); return; }
   if (fb?.kind === "tool") { markOfflinePromptHint(text); env.setBase("idle"); env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", fb.toolId, att); return; }
   if (fb?.kind === "multi") { markOfflinePromptHint(text); env.setBase("idle"); env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "multi", undefined, att); return; }
   if (fb?.kind === "clarify") { markOfflinePromptHint(text); env.setBase("idle"); env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "clarify", undefined, att); return; }
@@ -122,8 +126,6 @@ export function executeDesktopPrompt(text: string, extraContext: string, env: Co
   const att = env.attachments?.length ? env.attachments : undefined;
   const hasAtt = Boolean(extraContext.trim() || att);
   const hasUserAtt = Boolean(att?.length || env.hasAttachedSources);
-  const meme = matchTraitMemePrompt(text);
-  if (meme && triggerTraitMeme(meme)) { env.setBase("idle"); return; }
   const intent = classifyDesktopPrompt(text, env.lang, { hasActiveSurface: surfaceActive });
   if (intent.kind === "logs") { env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", undefined, att); return; }
   if (intent.kind === "accessory") { handleStyleAction(intent.action, env); return; }
@@ -172,64 +174,43 @@ export function executeDesktopPrompt(text: string, extraContext: string, env: Co
   }
 
   const fb = intent.kind === "chat" ? offlineFallbackDesktopIntent(text, env.lang) : null;
+  const runUi = (mode: DesktopOpenUiMode, toolId?: DrawableToolId, markHint = Boolean(env.offline)) => {
+    if (markHint) markOfflinePromptHint(text);
+    env.setBase("idle");
+    env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, mode, toolId, att);
+  };
+  if (intent.kind === "chat" && !surfaceActive && isZeroPeopleContradiction(text)) { runUi("clarify"); return; }
+  if (intent.kind === "chat" && !surfaceActive && fb?.kind === "cannot") { env.setBase("idle"); env.showCannot(fb.reply, "cannot"); env.fireCue("oops"); return; }
   // Deterministic fast-path for /boost, /disk, and unmistakable system/disk asks (exact 1:1 or combined multi-tool).
   if (intent.kind === "chat" && !hasUserAtt) {
     const sysHit = routeSystemPrompt(text, env.lang);
     if (sysHit) {
-      markOfflinePromptHint(text);
-      env.setBase("idle");
-      if (fb?.kind === "multi" || sysHit.toolIds.length >= 2) {
-        env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "multi", undefined, att);
-      } else {
-        env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", sysHit.toolIds[0], att);
-      }
+      if (fb?.kind === "multi" || sysHit.toolIds.length >= 2) runUi("multi", undefined, true);
+      else runUi("auto", sysHit.toolIds[0], true);
       return;
     }
   }
-  // Explicit notebook / meeting-prep / brain-dump asks open the notebook locally first:
-  // unless another tool is also requested in the same sentence ("carnet et minuteur").
+  // Explicit notebook / meeting-prep / brain-dump asks open the notebook locally first unless combined with another tool.
   if (intent.kind === "chat" && isNotebookIntent(text) && fb?.kind !== "multi") {
     if (env.offline) markOfflinePromptHint(text);
     env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "notebook", undefined, att);
     return;
   }
-  // Active OpenUI surface on Desktop: send follow-ups straight to the live OpenUI model
-  // with currentCode + full componentGroups, bypassing the single-tag action router.
-  if (intent.kind === "chat" && surfaceActive) {
-    if (env.offline) markOfflinePromptHint(text);
-    env.setBase("idle");
-    env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", undefined, att);
-    return;
-  }
+  // Active OpenUI surface on Desktop: send follow-ups straight to OpenUI with currentCode.
+  if (intent.kind === "chat" && surfaceActive) { runUi("auto"); return; }
   // Bypass the 1st LLM router for unambiguous prompts (zero extra /api/live call, no offline hint in live mode).
   if (intent.kind === "chat" && !hasAtt) {
     const starter = STARTER_ROUTES.get(normStarter(text));
-    if (starter) {
-      if (env.offline) markOfflinePromptHint(text);
-      env.setBase("idle");
-      env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, starter.mode, starter.toolId, att);
-      return;
-    }
+    if (starter) { runUi(starter.mode, starter.toolId); return; }
     const explicitTool = fb?.kind === "tool" && (!isMonidToolId(fb.toolId) || routeMonidPrompt(text)?.confidence === "explicit") ? fb.toolId : undefined;
+    const isRich = buildOfflineRichProgram(text, env.lang) !== null;
     const isCompare = buildDesktopCompareFallback(text, env.lang) !== null;
-    if (isCompare && !explicitTool) {
-      if (env.offline) markOfflinePromptHint(text);
-      env.setBase("idle");
-      env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "rich", undefined, att);
-      return;
-    }
+    if (isRich || (isCompare && !explicitTool)) { runUi("rich"); return; }
+    if (fb?.kind === "multi") { runUi("multi"); return; }
     const compareBlocked = COMPARE_WORD_RE.test(text) && explicitTool !== "kilo";
-    if (explicitTool && (env.offline || (!MULTI_BLOCK_RE.test(text) && !compareBlocked))) {
-      if (env.offline) markOfflinePromptHint(text);
-      env.setBase("idle");
-      env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", explicitTool, att);
-      return;
-    }
+    if (explicitTool && (env.offline || (!MULTI_BLOCK_RE.test(text) && !compareBlocked))) { runUi("auto", explicitTool); return; }
   }
-  if (env.offline) {
-    dispatchOfflineFallback(text, extraContext, hasAtt, att, env, fb);
-    return;
-  }
+  if (env.offline) { dispatchOfflineFallback(text, extraContext, hasAtt, att, env, fb); return; }
 
   // Broad / ambiguous prompt: think SILENTLY (native thought dots only, ZERO speech bubble!),
   // then execute the visual action directly. Speak ONLY if [CANNOT] / truly impossible.

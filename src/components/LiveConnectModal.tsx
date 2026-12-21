@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { X } from "lucide-react";
+import { Laptop, X } from "lucide-react";
 import { useTravelLens } from "@/hooks/useTravelLens";
 import { DEFAULT_GATEWAY_MODELS, PROVIDER_PRESETS, presetById, presetForBaseUrl, presetForModels, type ProviderPreset } from "@/engine/providerCatalog";
 import { ApiKeyField, KEY_COMMAND, LIVE_FIELD_CLASS, LIVE_LABEL_CLASS, LiveModalRow, ProviderGrid } from "./LiveConnectFields";
@@ -123,7 +123,10 @@ export function LiveConnectModal({
     else dialogRef.current?.querySelector<HTMLElement>("#live-api-key")?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || event.defaultPrevented) return;
-      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); requestClose(); return; }
+      if (event.key === "Escape") {
+        if (document.querySelector('.forma-select-menu:not([data-closing="true"]), .fs-popup:not([data-closing="true"])')) return;
+        event.preventDefault(); event.stopPropagation(); requestClose(); return;
+      }
       if (event.key !== "Tab" || !dialogRef.current) return;
       const focusable = [...dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0 && !el.closest("[inert]"));
       if (focusable.length === 0) return;
@@ -132,8 +135,8 @@ export function LiveConnectModal({
       else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus({ preventScroll: true }); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus({ preventScroll: true }); }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => { window.removeEventListener("keydown", onKeyDown); previouslyFocused?.focus({ preventScroll: true }); };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => { window.removeEventListener("keydown", onKeyDown, true); previouslyFocused?.focus({ preventScroll: true }); };
   }, [open, liveAvailable, startWithKeyForm]);
 
   useEffect(() => () => {
@@ -188,7 +191,7 @@ export function LiveConnectModal({
       <button type="button" aria-hidden="true" tabIndex={-1} onClick={requestClose} data-closing={closing ? "true" : "false"} className="forma-scrim forma-backdrop-scrim absolute inset-0 cursor-default" />
       <form ref={dialogRef} onSubmit={(event) => void handleConnect(event)} role="dialog" aria-modal="true"
         aria-label={fr ? "Paramètres du fournisseur IA" : "AI provider settings"}
-        data-closing={closing ? "true" : "false"} data-modal-panel="live" style={{ backgroundColor: "var(--glass-modal, var(--glass-surface))" }}
+        data-closing={closing ? "true" : "false"} data-modal-panel="live"
         className={`forma-modal-sheet forma-glass-modal relative flex max-h-[calc(100dvh-24px)] w-full max-w-[460px] flex-col overflow-y-auto overscroll-contain rounded-[24px] border border-[var(--line-strong)] p-5 ${closing ? "pointer-events-none" : ""}`}>
         <div className="-mt-1.5 -mr-1.5 mb-0.5 flex justify-end">
           <button type="button" onClick={requestClose} data-closing={closing ? "true" : "false"}
@@ -246,6 +249,19 @@ export function LiveConnectModal({
             {connected ? (fr ? "Changer ma clé" : "Change my key") : (fr ? "Utiliser ma clé" : "Use my key")}
           </button>
         </LiveModalRow>
+        {onUseOfflineInstant ? (
+          <LiveModalRow open={editKey}>
+            <button
+              type="button"
+              data-testid="live-use-offline"
+              className="forma-press inline-flex min-h-11 items-center gap-2 rounded-lg text-[13px] text-[var(--fg-muted)] underline underline-offset-4 hover:text-[var(--fg)]"
+              onClick={() => { onUseOfflineInstant(); requestClose(); }}
+            >
+              <Laptop size={14} strokeWidth={1.9} aria-hidden="true" />
+              <span>{fr ? "Sur cet appareil" : "On this device"}</span>
+            </button>
+          </LiveModalRow>
+        ) : null}
         <LiveOpenUiProofDisclosure
           open={proofOpen}
           lang={fr ? "fr" : "en"}
@@ -253,7 +269,7 @@ export function LiveConnectModal({
           onInspect={() => { onClose(); dispatchOpenUiCode(true); }}
         />
         <LiveModalRow open={Boolean(error)}>
-          <p role={error ? "alert" : undefined} className="rounded-[12px] bg-[var(--warning-soft)] px-2.5 py-1.5 text-[12px] leading-snug text-[var(--warning)]">{error ?? lastErrorRef.current}</p>
+          <p role={error ? "alert" : undefined} className="rounded-[12px] bg-[var(--warning-soft)] px-2.5 py-1.5 text-[12px] leading-snug text-[var(--warning-text)]">{error ?? lastErrorRef.current}</p>
         </LiveModalRow>
         <LiveConnectFooter
           open={open}

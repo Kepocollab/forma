@@ -126,7 +126,7 @@ export function WireframeArtwork(): JSX.Element {
         <rect x="308" y="236" width="28" height="6" rx="3" fill="var(--fg-muted, #5c554c)" opacity=".55" /><rect x="308" y="250" width="104" height="5" rx="2.5" fill="var(--line-strong, #d2c8ba)" opacity=".7" /><rect x="308" y="262" width="80" height="5" rx="2.5" fill="var(--line-strong, #d2c8ba)" opacity=".7" />
         <rect x="446" y="146" width="58" height="44" rx="7" fill="var(--warning-soft, rgba(180, 83, 9, 0.14))" stroke="var(--ink-amber, #b45309)" strokeWidth="2" /><path d="M458 160h34M458 170h24" stroke="var(--ink-amber, #b45309)" strokeWidth="2.5" strokeLinecap="round" />
         <g stroke="var(--fg-muted, #5c554c)" strokeWidth="1.5" fill="none"><path d="M0 -18h470M0 -24v12M470 -24v12" /><path d="M492 0v340M486 0h12M486 340h12" /></g>
-        <g fill="var(--fg-muted, #5c554c)" fontFamily="ui-monospace,monospace" fontSize="12" fontWeight="600"><text x="222" y="-26">1440</text><text x="504" y="174" transform="rotate(90 504 174)">960</text></g>
+        <g fill="var(--fg-muted, #5c554c)" fontFamily="var(--font-sans)" fontSize="12" fontWeight="600" style={{ fontVariantNumeric: "tabular-nums" }}><text x="222" y="-26">1440</text><text x="504" y="174" transform="rotate(90 504 174)">960</text></g>
       </g>
       <path d="M412 306l22 44 9-17 18-4-27-17z" fill="var(--fg, #181613)" stroke="var(--surface, #fffdf9)" strokeWidth="2.5" strokeLinejoin="round" />
     </svg>

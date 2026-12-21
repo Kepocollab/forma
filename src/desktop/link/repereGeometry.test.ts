@@ -121,7 +121,7 @@ describe("repère geometry", () => {
       for (const trait of traitSpots) {
         for (const s of [screen, phone420]) {
           const d = dockPlace({ x: 0, y: 0, w: s.vw, h: s.bottom }, s, trait, sc);
-          const vis = dockVisualBox(d, Math.max(s.vw < 640 ? 1 : 0.76, sc));
+          const vis = dockVisualBox(d, s.vw < 640 ? 1 : Math.max(0.76, sc));
           expect(vis.x).toBeGreaterThanOrEqual(EDGE - 0.5);
           expect(vis.x + vis.w).toBeLessThanOrEqual(s.vw - EDGE + 0.5);
           expect(vis.y).toBeGreaterThanOrEqual(EDGE - 0.5);
@@ -244,7 +244,7 @@ describe("repère geometry", () => {
       const sc = bubbleScaleForZoom(z), half = Math.round(28 * z);
       const pt: Box = { x: 170, y: 18, w: half * 2, h: half * 2 };
       const pd = dockPlace({ x: 50, y: 68, w: 320, h: 720 }, phone420, pt, sc);
-      const visDock = dockVisualBox(pd, Math.max(1, sc));
+      const visDock = dockVisualBox(pd, 1);
       expect(hits(visDock, traitHitBox(pt))).toBe(false);
       expect(visDock.x >= EDGE - 0.5 && visDock.x + visDock.w <= phone420.vw - EDGE + 0.5).toBe(true);
       const scard = cardPlace({ x: 50, y: 68, w: 320, h: 720 }, { x: 64, y: 220, w: 160, h: 60 }, 180, pd, phone420, [{ x: 240, y: 600 }], { dockScale: sc, trait: pt });

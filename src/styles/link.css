@@ -4,7 +4,8 @@
 
 /* The liquid: the window's own colour, only where it rises beyond its edges (clipped).
    No full-screen SVG filter:drop-shadow on animated <g> (avoids 60Hz 3K offscreen Metal blur). */
-.lk-skin { left: 0; top: 0; width: 0; height: 0; overflow: visible; will-change: translate; }
+.lk-skin { left: 0; top: 0; width: 0; height: 0; overflow: visible; }
+.lk-skin[data-phase="hover"], .lk-skin[data-phase="linked"] { will-change: translate; }
 .lk-skin path, .lk-skin circle { fill: var(--lk-fill, var(--wd-surface, #FAF8F4)); }
 .lk-skin path { stroke: color-mix(in srgb, var(--fg, #1B1916) 12%, transparent); stroke-width: 1; }
 .lk-skin[data-phase="linked"] path { stroke: color-mix(in srgb, var(--warning, #E9A84C) 60%, transparent); }
@@ -20,24 +21,34 @@
 
 /* Real OS windows cannot take a DOM outline: a static warm ring hugs their frame (GPU-cached). */
 .lk-ring {
-  left: 0; top: 0; will-change: translate;
+  left: 0; top: 0;
   opacity: 0; pointer-events: none; border-radius: 10px;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning, #B45309) 34%, transparent), 0 0 0 1px color-mix(in srgb, var(--fg) 18%, transparent), 0 0 8px color-mix(in srgb, var(--warning, #B45309) 28%, transparent);
   transition: opacity 180ms ease-out;
 }
-.lk-ring[data-phase="hover"] { opacity: 1; }
-.lk-ring[data-phase="linked"] { opacity: 1; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--warning, #E9A84C) 52%, transparent), 0 0 0 1px color-mix(in srgb, var(--fg) 18%, transparent), 0 0 12px color-mix(in srgb, var(--warning, #B45309) 40%, transparent); }
+.lk-ring[data-phase="hover"] { opacity: 1; will-change: translate, opacity; }
+.lk-ring[data-phase="linked"] { opacity: 1; will-change: translate, opacity; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--warning, #E9A84C) 52%, transparent), 0 0 0 1px color-mix(in srgb, var(--fg) 18%, transparent), 0 0 12px color-mix(in srgb, var(--warning, #B45309) 40%, transparent); }
+/* Native WKWebView: zero offscreen full-window blur shadow; crisp dual hairline over Light & Dark apps. */
+html[data-shell="native"] .lk-ring {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--warning, #B45309) 52%, transparent), 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent);
+}
+html[data-shell="native"] .lk-ring[data-phase="linked"] {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--warning, #E9A84C) 72%, transparent), 0 0 0 1px color-mix(in srgb, var(--fg) 24%, transparent);
+}
 
 /* "Drop to link" capsule, beside the avatar, while it hovers above a window. */
 .lk-hint {
-  left: 0; top: 0; transform-origin: 0 50%; will-change: translate, scale, opacity;
+  left: 0; top: 0; transform-origin: 0 50%;
   display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 999px;
   background: var(--fg, #1B1916); color: var(--surface, #FAF8F4); font: 600 13px/1 var(--font-sans);
   white-space: nowrap; box-shadow: var(--shadow-z2);
   opacity: 0; scale: .92; transition: opacity 180ms ease-out, scale 260ms cubic-bezier(.22, 1, .36, 1);
 }
+html[data-shell="native"] .lk-hint {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--surface) 18%, transparent), var(--shadow-z2);
+}
 .lk-hint[data-side="left"] { transform-origin: 100% 50%; transform: translateX(-100%); }
-.lk-hint[data-show] { opacity: 1; scale: 1; }
+.lk-hint[data-show] { opacity: 1; scale: 1; will-change: translate, scale, opacity; }
 
 /* The linked window says so with a quiet warm ring. */
 [data-link-window][data-link-state="linked"] { outline: 1.5px solid color-mix(in srgb, var(--warning, #E9A84C) 55%, transparent); outline-offset: -1px; }

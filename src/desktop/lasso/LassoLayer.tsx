@@ -1,5 +1,6 @@
 /* Top-level coordinator for Forma "Tracé" (Ink Lasso): events, shortcuts, Trait flight, Canvas, SVG, Surface & Toast. */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { FormaToast, type FormaToastData } from "@/components/studio/FormaToast";
 import { usePanelPresence } from "@/components/studio/Popup";
 import { setNativeLassoArmed } from "@/desktop/native/lassoBridge";
@@ -7,12 +8,7 @@ import { HIT_REGIONS_DIRTY_EVENT } from "@/desktop/native/useNativeHitRegions";
 import { LassoAnchoredSvg } from "./LassoAnchoredSvg";
 import { LassoCanvas2d } from "./LassoCanvas2d";
 import { LassoCaptureBar } from "./LassoCaptureBar";
-import {
-  emitLassoArmedChange,
-  isEditableEventTarget,
-  isLassoShortcut,
-  subscribeLassoEvents,
-} from "./lassoEvents";
+import { emitLassoArmedChange, isEditableEventTarget, isLassoShortcut, subscribeLassoEvents } from "./lassoEvents";
 import { computeLassoBounds } from "./lassoGeometry";
 import { computeLassoCardBox, LassoResultSurface } from "./LassoResultSurface";
 import { unionLassoRegions } from "./lassoSessionHelpers";
@@ -31,7 +27,7 @@ export interface LassoLayerProps {
 const LOOP_EXIT_MS = 200;
 
 export const HIGHER_ESC_OVERLAY_SELECTOR =
-  '.oui-sheet:not([data-closing="true"]), .fs-popup:not([data-closing="true"]), .outil-dp:not([data-closing="true"]), .outil-ctx-menu:not([data-closing]), .ns-pop:not([data-closing="true"]), .av-size:not([data-closing="true"]), .sf-modal-backdrop';
+  '.oui-sheet:not([data-closing="true"]), .fs-popup:not([data-closing="true"]), .forma-select-menu:not([data-closing="true"]), .outil-dp:not([data-closing="true"]), .outil-ctx-menu:not([data-closing]), .ns-pop:not([data-closing="true"]), .av-size:not([data-closing="true"]), .forma-modal-sheet:not([data-closing="true"]), .sf-modal-backdrop:not([data-closing="true"]), .lasso-surface[data-resizing="true"], .wd-menu:not([data-closing="true"]), .wd-start:not([data-closing="true"])';
 
 /** Returns true when a nested sheet, popover, date-picker, or modal owns Escape above LassoResultSurface. */
 export function hasHigherEscapeOverlay(): boolean {
@@ -64,14 +60,18 @@ export function resolveLassoKeyAction(e: KeyboardEvent, ctx: LassoKeyContext, pl
   return null;
 }
 
+export function extractRegionChipLabel(region: LassoRegionCapture | undefined): string | undefined {
+  if (!region) return undefined;
+  const first = region.textBlocks.find((b) => !b.private && b.text.trim().length > 0);
+  const firstTxt = first?.text.replace(/^\[b\d+\]\s*/i, "").replace(/[\t\r\n]+/g, " ").replace(/\s+/g, " ").trim() ?? "";
+  const raw = (first?.role === "heading" && firstTxt) || region.windowMeta?.title?.trim() || firstTxt || region.windowMeta?.app?.trim() || "";
+  const clean = raw.replace(/^[-•*#\s]+/, "").trim();
+  if (!clean) return undefined;
+  return clean.length > 22 ? `${clean.slice(0, 21).trimEnd()}…` : clean;
+}
+
 /** Mounts the complete "Tracé" experience across Web Desktop and Native Transparent Overlay. */
-export function LassoLayer({
-  lang,
-  isNative,
-  hasTopBar = false,
-  hasLiveKey,
-  onOpenWebFallbackDoc,
-}: LassoLayerProps) {
+export function LassoLayer({ lang, isNative, hasTopBar = false, hasLiveKey, onOpenWebFallbackDoc }: LassoLayerProps) {
   const [toast, setToast] = useState<FormaToastData | null>(null);
   const toastSeqRef = useRef(0);
   const [viewportW, setViewportW] = useState<number>(() => (typeof window === "undefined" ? 1280 : window.innerWidth || 1280));
@@ -83,26 +83,17 @@ export function LassoLayer({
     setToast({ id: toastSeqRef.current, message: clean, tone });
   }, []);
 
-  const session = useLassoSession({
-    lang,
-    isNative,
-    hasLiveKey,
-    onOpenWebFallbackDoc,
-    onToast: (msg) => showToast(msg, "warn"),
-  });
+  const session = useLassoSession({ lang, isNative, hasLiveKey, onOpenWebFallbackDoc, onToast: (msg) => showToast(msg, "warn") });
 
   const isStreaming = session.phase === "streaming";
   const hasStreamChunks = session.streamingCode.trim().length > 0;
-  const resultOpen = Boolean(session.activeEntry) || (isStreaming && hasStreamChunks);
-  const hasResultOpen = resultOpen || isStreaming;
-  const flightActive = session.armed
-    || session.phase === "drawing"
-    || session.phase === "absorbing"
-    || isStreaming
-    || resultOpen;
+  const resultOpen = Boolean(session.activeEntry) || isStreaming;
+  const awaitingCross = session.armed && session.crossMode && Boolean(session.activeEntry);
+  const flightActive = session.armed || session.phase === "drawing" || session.phase === "absorbing" || isStreaming || resultOpen;
   const flight = useLassoTraitFlight(flightActive);
 
-  const loopsVisible = session.regions.length > 0 && resultOpen && !session.loopsDetached;
+  const isAbsorbing = session.phase === "absorbing";
+  const loopsVisible = session.regions.length > 0 && (isAbsorbing || isStreaming || resultOpen || (session.armed && session.crossMode)) && !session.loopsDetached;
   const loopsPresent = usePanelPresence(loopsVisible, LOOP_EXIT_MS);
   const [shownRegions, setShownRegions] = useState<readonly LassoRegionCapture[]>(() => (loopsVisible ? session.regions : []));
   if (loopsVisible && session.regions !== shownRegions) setShownRegions(session.regions);
@@ -137,20 +128,20 @@ export function LassoLayer({
 
   useEffect(() => subscribeLassoEvents({
     onArm: (detail) => { void session.arm({ source: detail.source, cross: detail.cross }); },
-    onDisarm: () => { session.disarm(); flight.release(); },
-  }), [session.arm, session.disarm, flight]);
+    onDisarm: (detail) => { session.disarm(); if (detail.reason === "desktop-exit") session.dismissResult(); flight.release(); },
+  }), [session.arm, session.disarm, session.dismissResult, flight]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onKeyDown = (e: KeyboardEvent) => {
       const action = resolveLassoKeyAction(e, {
         armed: session.armed,
-        resultOpen: hasResultOpen,
-        streaming: isStreaming,
+        resultOpen,
+        streaming: isStreaming || isAbsorbing,
         canUndo: session.canUndo && !isStreaming,
       });
       if (!action) return;
-      if (action === "dismiss" && hasHigherEscapeOverlay()) return;
+      if ((action === "dismiss" || action === "disarm") && hasHigherEscapeOverlay()) return;
       e.preventDefault();
       e.stopPropagation();
       if (action === "arm") void session.arm({ source: "shortcut" });
@@ -160,8 +151,8 @@ export function LassoLayer({
     };
     const onBlur = () => { if (session.armed) { session.disarm(); flight.release(); } };
     const onHide = () => { session.disarm(); session.dismissResult(); flight.release(true); };
-    const onFallbackLocal = () => { if (hasResultOpen) session.runLocalFallback(); };
-    const onFallbackRetry = () => { if (resultOpen) void session.retryActive(); };
+    const onFallbackLocal = (ev: Event) => { if ((ev as CustomEvent<{ scope?: string }>).detail?.scope === "desktop" || !resultOpen) return; session.runLocalFallback(); };
+    const onFallbackRetry = (ev: Event) => { if ((ev as CustomEvent<{ scope?: string }>).detail?.scope === "desktop" || !resultOpen) return; void session.retryActive(); };
 
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("blur", onBlur);
@@ -175,7 +166,7 @@ export function LassoLayer({
       window.removeEventListener("forma:outil-local", onFallbackLocal);
       window.removeEventListener("forma:outil-retry", onFallbackRetry);
     };
-  }, [session.armed, session.canUndo, session.arm, session.disarm, session.dismissResult, session.handleUndo, session.runLocalFallback, session.retryActive, resultOpen, hasResultOpen, isStreaming, flight]);
+  }, [session.armed, session.canUndo, session.arm, session.disarm, session.dismissResult, session.handleUndo, session.runLocalFallback, session.retryActive, resultOpen, isStreaming, isAbsorbing, flight]);
 
   useEffect(() => {
     if (session.phase === "streaming") {
@@ -191,28 +182,30 @@ export function LassoLayer({
       } else {
         flight.setStreamingPhase("done");
       }
+    } else if (session.phase === "armed" && session.crossMode && session.regions.length === 1) {
+      flight.perchNearRect(session.regions[0]!.rect);
     } else if (session.phase === "error") {
       flight.setStreamingPhase("error");
     } else if (session.phase === "idle") {
       flight.setStreamingPhase("idle");
       flight.release();
     }
-  }, [session.phase, hasStreamChunks, session.regions, session.entries.length, isNative, flight]);
+  }, [session.phase, session.crossMode, hasStreamChunks, session.regions, session.entries.length, isNative, flight]);
 
   const handleStrokeStart = useCallback((pt: LassoPoint) => { flight.startFollow(pt); }, [flight]);
   const handleStrokeMove = useCallback((pt: LassoPoint) => { flight.updatePointer(pt); }, [flight]);
   const handleStrokeComplete = useCallback((points: readonly LassoPoint[]) => {
     const rect = computeLassoBounds(points);
-    if (rect) flight.playAbsorb(rect);
+    if (rect) {
+      if (session.crossMode && session.regions.length === 0 && !session.activeEntry) flight.perchNearRect(rect);
+      else flight.playAbsorb(rect);
+    }
     void session.handleStrokeComplete(points);
-  }, [flight, session.handleStrokeComplete]);
+  }, [flight, session.crossMode, session.regions.length, session.activeEntry, session.handleStrokeComplete]);
 
   const handleEmptyScribble = useCallback(() => {
     flight.playEmptyScribble();
-    showToast(
-      lang === "fr" ? "Entoure une zone plus large." : "Circle a larger region.",
-      "warn",
-    );
+    showToast(lang === "fr" ? "Entoure une zone plus large." : "Circle a larger region.", "warn");
   }, [flight, showToast, lang]);
 
   const handleToggleCross = useCallback(() => { session.setCrossMode(!session.crossMode); }, [session.setCrossMode, session.crossMode]);
@@ -222,13 +215,17 @@ export function LassoLayer({
   const handleRefine = useCallback((instruction: string) => { void session.handleRefine(instruction); }, [session.handleRefine]);
   const handleRetry = useCallback(() => { void session.retryActive(); }, [session.retryActive]);
 
-  const step: 1 | 2 = session.crossMode && Boolean(session.activeEntry) ? 2 : 1;
+  const step: 1 | 2 = session.crossMode && session.regions.length >= 1 ? 2 : 1;
+  const region1Label = step === 2 ? extractRegionChipLabel(session.regions[0]) : undefined;
+  const anchorRect = session.crossMode && session.regions.length === 1 ? session.regions[0]!.rect : null;
+  const loops = loopsVisible ? session.regions : shownRegions;
 
-  return (
+  const overlays = (
     <>
       <LassoCanvas2d
         armed={session.armed}
         crossMode={session.crossMode}
+        anchorRect={anchorRect}
         onStrokeStart={handleStrokeStart}
         onStrokeMove={handleStrokeMove}
         onStrokeComplete={handleStrokeComplete}
@@ -237,9 +234,11 @@ export function LassoLayer({
 
       {loopsPresent ? (
         <LassoAnchoredSvg
-          regions={loopsVisible ? session.regions : shownRegions}
+          regions={loops}
           viewportW={viewportW}
+          crossMode={session.crossMode || loops.length === 2}
           closing={!loopsVisible}
+          busy={isAbsorbing || isStreaming}
         />
       ) : null}
 
@@ -247,6 +246,7 @@ export function LassoLayer({
         armed={session.armed}
         crossMode={session.crossMode}
         step={step}
+        region1Label={region1Label}
         lang={lang}
         hasTopBar={hasTopBar}
         onToggleCross={handleToggleCross}
@@ -255,6 +255,7 @@ export function LassoLayer({
 
       <LassoResultSurface
         open={resultOpen}
+        awaitingCross={awaitingCross}
         entry={session.activeEntry}
         liveRegions={session.regions}
         streamingCode={session.streamingCode}
@@ -277,8 +278,9 @@ export function LassoLayer({
         onClose={handleDismiss}
         onToast={(msg) => showToast(msg, "ok")}
       />
-
       <FormaToast toast={toast} lang={lang} onDismiss={() => setToast(null)} />
     </>
   );
+
+  return !isNative && typeof document !== "undefined" && document.body ? createPortal(overlays, document.body) : overlays;
 }

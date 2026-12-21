@@ -2,6 +2,7 @@
  * Typed window CustomEvent bus and cross-platform shortcut matcher for "Tracé" (Ink Lasso).
  * Shortcut is strictly Cmd+Shift+L (macOS) / Ctrl+Shift+L (Windows/Linux) — NEVER Option+Space.
  */
+import { isApplePlatform } from "@/utils/platformShortcut";
 import type { LassoTriggerSource } from "./lassoTypes";
 
 export const LASSO_EVENT_ARM = "forma:lasso-arm";
@@ -34,13 +35,7 @@ export interface LassoEventHandlers {
 }
 
 const MAC_PLATFORM_RE = /mac|iphone|ipad|ipod/i;
-const NON_MAC_PLATFORM_RE = /win|linux|x11|cros/i;
-
-function detectPlatform(explicit?: string): string {
-  if (typeof explicit === "string") return explicit;
-  if (typeof navigator === "undefined") return "";
-  return navigator.platform || navigator.userAgent || "";
-}
+const NON_MAC_PLATFORM_RE = /win|linux|x11|cros|android/i;
 
 /**
  * Matches Cmd+Shift+L on macOS and Ctrl+Shift+L on Windows/Linux.
@@ -52,10 +47,13 @@ export function isLassoShortcut(e: KeyboardEvent, platform?: string): boolean {
   const isL = key === "l" || e.code === "KeyL";
   if (!isL) return false;
 
-  const plat = detectPlatform(platform);
-  if (MAC_PLATFORM_RE.test(plat)) return e.metaKey && !e.ctrlKey;
-  if (NON_MAC_PLATFORM_RE.test(plat)) return e.ctrlKey && !e.metaKey;
-  return e.metaKey !== e.ctrlKey;
+  if (typeof platform === "string") {
+    if (NON_MAC_PLATFORM_RE.test(platform)) return e.ctrlKey && !e.metaKey;
+    if (MAC_PLATFORM_RE.test(platform)) return e.metaKey && !e.ctrlKey;
+    return e.metaKey !== e.ctrlKey;
+  }
+  if (typeof navigator === "undefined") return e.metaKey !== e.ctrlKey;
+  return isApplePlatform() ? (e.metaKey && !e.ctrlKey) : (e.ctrlKey && !e.metaKey);
 }
 
 /** Returns true when keyboard focus currently sits inside an editable form field or contenteditable region. */

@@ -5,17 +5,18 @@ import { useFormaHost } from "@/openui/hostContext";
 import { z } from "zod";
 import "@/styles/outils-temps.css";
 import { OutilFrame } from "../cadre/OutilFrame";
-import { loadLastToolState, saveLastToolState, useSharedTimers, type SharedTimerItem } from "../cadre/outilBudgetStore";
+import { saveLastToolState, useSharedTimers } from "../cadre/outilBudgetStore";
 import { anim, clamp, EASE, emitOutilToast, flip, inkWrite, mmss, pop } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
 import {
-  TIMER_TICKS, formatTimerCopy, parseTimerPaste, parseToolJson,
+  TIMER_TICKS, formatTimerCopy, parseToolJson,
   timerRemainingSec, wedgePath, type TempsLang, type TimerEntry, type TimerPersistedState,
 } from "./tempsLogic";
 import { LiquidTime } from "./LiquidTime";
 import {
-  DIAL_KEY_DELTAS, buildInitialTimerState, computeAddedTimerList, computeDialDragMin,
-  mergeSharedTimersIntoModel, paintTimerDom, sweepTimerSignature,
+  DIAL_KEY_DELTAS, buildKitchenTimerInitial, computeAddedTimerList, computeDialDragMin,
+  formatTimerSeedKey, mergeSharedTimersIntoModel, paintTimerDom, parseTimerPaste,
+  resolveTimerSeconds, sweepTimerSignature,
 } from "./timerState";
 
 const schema = z.object({
@@ -23,6 +24,7 @@ const schema = z.object({
   minutes: z.number().default(11),
   state: reactive(z.string()),
   lang: z.enum(["fr", "en"]).optional(),
+  seconds: z.number().optional(),
 });
 
 const DIAL_LABEL_RADIUS = 54;
@@ -30,29 +32,10 @@ const ICON_PLAY = <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.
 const ICON_PAUSE = <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3" width="2.8" height="10" rx="1" /><rect x="9.2" y="3" width="2.8" height="10" rx="1" /></svg>;
 const ICON_AGAIN = <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12.5 8A4.5 4.5 0 1 1 8 3.5h2.2M8.6 1.6l1.9 1.9-1.9 1.9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
-function buildKitchenTimerInitial(
-  rawState: string | undefined,
-  title: string,
-  minutes: number,
-  lang: TempsLang,
-  shared: readonly SharedTimerItem[],
-  allowDefaultRestore: boolean,
-): TimerPersistedState {
-  const fromField = parseToolJson<TimerPersistedState>(rawState);
-  if (fromField && Array.isArray(fromField.timers) && fromField.timers.length > 0) return mergeSharedTimersIntoModel(fromField, shared) ?? fromField;
-  const cleanTitle = title.trim() || (lang === "fr" ? "Pâtes" : "Pasta");
-  const cleanMin = clamp(Math.round(Number.isFinite(minutes) ? minutes : 11), 1, 60);
-  if (allowDefaultRestore && (cleanTitle === "Minuteur" || cleanTitle === "Timer") && cleanMin === 10) {
-    const fromDisk = loadLastToolState<TimerPersistedState>("minuteur");
-    if (fromDisk && Array.isArray(fromDisk.timers) && fromDisk.timers.length > 0) return mergeSharedTimersIntoModel(fromDisk, shared) ?? fromDisk;
-  }
-  return buildInitialTimerState(rawState, title, minutes, lang, shared);
-}
-
 export const KitchenTimer = defineComponent({
   name: "KitchenTimer",
   description:
-    'Interactive multi-timer kitchen dial (up to 4 simultaneous timers, shared with RecipeCard). Pass title, minutes (1-60), $state bound to "", and lang ("fr" | "en").',
+    'Interactive multi-timer kitchen dial (up to 4 simultaneous timers, shared with RecipeCard). Pass title, minutes (fractional ok, e.g. 1.5 for 01:30), $state bound to "", lang ("fr" | "en"), and optional exact seconds.',
   props: schema,
   component: ({ props, bindSource }) => {
     const field = useStateField("state", props.state);
@@ -62,9 +45,9 @@ export const KitchenTimer = defineComponent({
     const lang: TempsLang = props.lang ?? host?.lang ?? "fr";
     const fr = lang === "fr";
     const [model, setModel] = useState<TimerPersistedState>(() =>
-      buildKitchenTimerInitial(typeof field.value === "string" ? field.value : undefined, props.title, props.minutes, lang, sharedTimers, true),
+      buildKitchenTimerInitial(typeof field.value === "string" ? field.value : undefined, props.title, props.minutes, lang, sharedTimers, true, props.seconds),
     );
-    const seedKey = `${props.title.trim() || (fr ? "Pâtes" : "Pasta")}|${clamp(Math.round(Number.isFinite(props.minutes) ? props.minutes : 11), 1, 60)}|${lang}`;
+    const seedKey = formatTimerSeedKey(props.title.trim() || (fr ? "Pâtes" : "Pasta"), resolveTimerSeconds(props.minutes, props.seconds), lang);
     const lastSeedRef = useRef(seedKey);
     const lastSavedRef = useRef("");
     const modelRef = useRef(model);
@@ -105,9 +88,9 @@ export const KitchenTimer = defineComponent({
       }
       if (seedKey !== lastSeedRef.current) {
         lastSeedRef.current = seedKey;
-        setModel(buildKitchenTimerInitial(undefined, props.title, props.minutes, lang, sharedTimers, false));
+        setModel(buildKitchenTimerInitial(undefined, props.title, props.minutes, lang, sharedTimers, false, props.seconds));
       }
-    }, [field.value, seedKey, props.title, props.minutes, lang, sharedTimers]);
+    }, [field.value, seedKey, props.title, props.minutes, props.seconds, lang, sharedTimers]);
 
     useEffect(() => {
       const merged = mergeSharedTimersIntoModel(modelRef.current, sharedTimers, true);
@@ -160,12 +143,13 @@ export const KitchenTimer = defineComponent({
       return () => cancelAnimationFrame(raf);
     }, [hasRunning, commit, paintDomNow, fr]);
 
-    const setActiveMinutes = useCallback((min: number) => {
-      const m = clamp(Math.round(min), 1, 60);
+    const setActiveSeconds = useCallback((sec: number) => {
+      const s = clamp(Math.round(sec), 1, 3600);
       const nowMs = Date.now();
       const cur = modelRef.current;
-      commit({ ...cur, timers: cur.timers.map((t) => (t.id === cur.activeId ? { ...t, done: false, left: m * 60, total: t.startedAt !== null ? t.total : m * 60, startedAt: t.startedAt !== null ? nowMs : null } : t)) });
+      commit({ ...cur, timers: cur.timers.map((t) => (t.id === cur.activeId ? { ...t, done: false, left: s, total: t.startedAt !== null ? t.total : s, startedAt: t.startedAt !== null ? nowMs : null } : t)) });
     }, [commit]);
+    const setActiveMinutes = useCallback((min: number) => setActiveSeconds(clamp(Math.round(min), 1, 60) * 60), [setActiveSeconds]);
 
     const cancelSweep = useCallback(() => { sweepCancelRef.current?.(); sweepCancelRef.current = null; sweepingRef.current = false; }, []);
     useEffect(() => cancelSweep, [cancelSweep]);
@@ -193,10 +177,10 @@ export const KitchenTimer = defineComponent({
       pop(knobRef.current, 0.9);
     }, [commit, startSweep]);
 
-    const addTimer = useCallback((label: string, min: number, run = true) => {
+    const addTimer = useCallback((label: string, min: number, run = true, seconds?: number) => {
       const getItems = () => Array.from(listRef.current?.querySelectorAll<HTMLElement>("li") ?? []);
       const cur = modelRef.current;
-      const { entry, timers } = computeAddedTimerList(cur, label, min, run, fr);
+      const { entry, timers } = computeAddedTimerList(cur, label, min, run, fr, seconds);
       flip(getItems, () => commit({ ...cur, timers, activeId: entry.id }));
       window.setTimeout(() => inkWrite(listRef.current?.querySelector<HTMLElement>(`[data-timer-id="${CSS.escape(entry.id)}"]`) ?? null), 16);
     }, [commit, fr]);
@@ -229,7 +213,8 @@ export const KitchenTimer = defineComponent({
         onPasteText={(txt) => {
           const parsed = parseTimerPaste(txt);
           if (!parsed) return;
-          if (parsed.label) addTimer(parsed.label, parsed.minutes, true);
+          if (parsed.label) addTimer(parsed.label, parsed.minutes, true, parsed.seconds);
+          else if (parsed.seconds !== undefined) setActiveSeconds(parsed.seconds);
           else setActiveMinutes(parsed.minutes);
         }}
         onSignature={onSignature}

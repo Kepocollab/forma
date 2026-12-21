@@ -2,6 +2,7 @@ import type { JSX } from "react";
 import { ArrowRight, Check, Globe, Lock, X } from "lucide-react";
 import type { DesktopFileNode } from "./desktopTypes";
 import { parseCsv, parseMarkdown, parsePdf, PngArtwork, urlPreviewParts } from "./ExplorerCardThumb";
+import { DailyNotesSheet } from "./DailyNotesSheet";
 import { isPrivateFileName } from "./explorerLink";
 
 export interface ExplorerPreviewPaneProps {
@@ -107,7 +108,8 @@ export function ExplorerPreviewPane({ node, lang, open = true, onClose, onOpenUr
               <Lock size={20} strokeWidth={1.7} aria-hidden="true" />
               <span>{fr ? "Aperçu masqué" : "Preview hidden"}</span>
             </div>
-          ) : ext === "html" ? <iframe className="wd-ex-pv-frame" title={node.name} sandbox="allow-scripts" srcDoc={node.content ?? ""} />
+          ) : node.id === "doc-daily-notes" ? <DailyNotesSheet lang={lang} />
+            : ext === "html" ? <iframe className="wd-ex-pv-frame" title={node.name} sandbox="allow-scripts" srcDoc={node.content ?? ""} />
             : ext === "png" ? <div className="wd-ex-pv-art"><PngArtwork node={node} /></div>
             : ext === "md" ? <MarkdownView node={node} fr={fr} />
             : ext === "csv" ? <CsvView node={node} fr={fr} />

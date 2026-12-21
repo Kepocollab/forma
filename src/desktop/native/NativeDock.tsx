@@ -42,10 +42,12 @@ export function NativeDock({
 }: NativeDockProps): JSX.Element {
   const fr = lang === "fr";
   const [phase, setPhase] = useState<DockPhase>("closed");
-  const [warm, setWarm] = useState(true);
+  const [warm, setWarm] = useState(false);
   const open = phase === "open";
   const closing = phase === "closing";
   const mounted = phase !== "closed";
+  const phaseRef = useRef<DockPhase>(phase);
+  phaseRef.current = phase;
   const rootRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<HTMLButtonElement>(null);
   const pointerInsideRef = useRef(false);
@@ -53,14 +55,18 @@ export function NativeDock({
 
   useEffect(() => () => window.clearTimeout(pointerTimerRef.current), []);
 
-  // Warm the popup's shadow/border layer once after the cover lifts so the very first open stays at 60 fps.
   useEffect(() => {
-    if (prewarm) return undefined;
-    const timer = window.setTimeout(() => setWarm(false), 380);
-    return () => window.clearTimeout(timer);
+    if (prewarm) setWarm(false);
+  }, [prewarm]);
+
+  // Warm the popup's shadow/border layer on handle hover or focus so idle frames stay quiet and first open stays smooth.
+  const warmHandle = useCallback(() => {
+    if (!prewarm && phaseRef.current === "closed") setWarm(true);
   }, [prewarm]);
 
   const openDock = useCallback(() => {
+    phaseRef.current = "open";
+    setWarm(false);
     setPhase("open");
     if (!rootRef.current?.contains(document.activeElement)) {
       handleRef.current?.focus({ preventScroll: true });
@@ -156,7 +162,7 @@ export function NativeDock({
       onPointerDownCapture={handleRootPointerDown}
       onBlur={handleRootBlur}
     >
-      {warm && <div className="ns-prewarm" aria-hidden="true" />}
+      {warm && !mounted && !prewarm && <div className="ns-prewarm" aria-hidden="true" />}
       {mounted && (
         <NativeDockPopover
           fr={fr} theme={theme} windows={windows} terminalOpen={terminalOpen} closing={closing}
@@ -176,6 +182,9 @@ export function NativeDock({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={mounted ? "ns-popover" : undefined}
+        onPointerEnter={warmHandle}
+        onPointerDown={warmHandle}
+        onFocus={warmHandle}
         onClick={toggle}
       >
         <FormaMark size={22} />

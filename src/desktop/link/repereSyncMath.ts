@@ -60,10 +60,9 @@ export function readVisibleTraitBox(zoom: number): Box | null {
   if (!slot) return null;
   const body = slot.querySelector<HTMLElement>(".trait-body");
   const target = body ?? slot;
-  const memeActive = Boolean(slot.closest('[data-meme-active="true"]'));
   if (typeof getComputedStyle === "function") {
     const tcs = getComputedStyle(target);
-    if (tcs.display === "none" || Number(tcs.opacity) <= 0.05 || (tcs.visibility === "hidden" && !memeActive)) return null;
+    if (tcs.display === "none" || Number(tcs.opacity) <= 0.05 || tcs.visibility === "hidden") return null;
     if (body) {
       const scs = getComputedStyle(slot);
       if (scs.visibility === "hidden" || scs.display === "none") return null;

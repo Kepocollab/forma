@@ -8,13 +8,14 @@ mod input_pacer;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager};
 
 use input_pacer::{PollPacer, WakeSignal, IDLE_MS};
 
 pub const MAX_REGIONS: usize = 256;
+const LASSO_ARMED_POLL_MS: u64 = 8; // 125 Hz cursor tracking only while Lasso is armed
 
 #[derive(Clone, Copy, Debug)]
 pub struct Viewport { pub x: f64, pub y: f64, pub w: f64, pub h: f64, pub scale: f64 }
@@ -175,15 +176,11 @@ pub fn start(app: AppHandle) {
     static STARTED: AtomicBool = AtomicBool::new(false);
     if STARTED.swap(true, Ordering::SeqCst) { return; }
     std::thread::spawn(move || {
-        let mut pacer = PollPacer::default();
-        let mut tracker = crate::real_track::RealTracker::default();
+        let (mut pacer, mut tracker, mut last_fit) = (PollPacer::default(), crate::real_track::RealTracker::default(), Instant::now());
         loop {
-            let dur = Duration::from_millis(tick(&app, &mut pacer, &mut tracker));
-            if let Some(state) = app.try_state::<crate::OverlayState>() {
-                state.hit.wake.wait_timeout(dur);
-            } else {
-                std::thread::sleep(dur);
-            }
+            let dur = Duration::from_millis(tick(&app, &mut pacer, &mut tracker, &mut last_fit));
+            if let Some(state) = app.try_state::<crate::OverlayState>() { state.hit.wake.wait_timeout(dur); }
+            else { std::thread::sleep(dur); }
         }
     });
 }
@@ -199,13 +196,19 @@ fn set_ignoring(app: &AppHandle, hit: &HitState, ignore: bool) {
     }
 }
 
-fn tick(app: &AppHandle, pacer: &mut PollPacer, tracker: &mut crate::real_track::RealTracker) -> u64 {
+fn poll_delay(armed: bool, base_delay: u64) -> u64 {
+    if armed { LASSO_ARMED_POLL_MS } else { base_delay }
+}
+
+fn tick(app: &AppHandle, pacer: &mut PollPacer, tracker: &mut crate::real_track::RealTracker, last_fit: &mut Instant) -> u64 {
     let Some(state) = app.try_state::<crate::OverlayState>() else { return IDLE_MS; };
     let hit = &state.hit;
-    if !state.visible.load(Ordering::Relaxed) || state.ret.busy() {
+    let visible = state.visible.load(Ordering::Relaxed);
+    if !visible || state.ret.busy() {
         hit.lasso_armed.store(false, Ordering::Relaxed);
-        state.linked_window_id.store(0, Ordering::Relaxed);
+        if !visible { state.linked_window_id.store(0, Ordering::Relaxed); }
         tracker.reset();
+        *last_fit = Instant::now();
         if pacer.on_hidden() {
             if let Ok(mut slot) = hit.cursor.lock() { *slot = None; }
             hit.over_hit.store(false, Ordering::Relaxed);
@@ -214,8 +217,8 @@ fn tick(app: &AppHandle, pacer: &mut PollPacer, tracker: &mut crate::real_track:
         return IDLE_MS;
     }
     let armed = hit.lasso_armed.load(Ordering::Relaxed);
-    let Some(v) = hit.viewport() else { set_ignoring(app, hit, !armed); return pacer.next_delay(armed, false); };
-    let Some((raw_x, raw_y)) = platform::cursor() else { set_ignoring(app, hit, !armed); return pacer.next_delay(armed, false); };
+    let Some(v) = hit.viewport() else { set_ignoring(app, hit, !armed); return poll_delay(armed, pacer.next_delay(armed, false)); };
+    let Some((raw_x, raw_y)) = platform::cursor() else { set_ignoring(app, hit, !armed); return poll_delay(armed, pacer.next_delay(armed, false)); };
     let (x, y) = if platform::CURSOR_IS_POINTS {
         (raw_x - v.x / v.scale, raw_y - v.y / v.scale)
     } else {
@@ -229,13 +232,16 @@ fn tick(app: &AppHandle, pacer: &mut PollPacer, tracker: &mut crate::real_track:
     let captured = pacer.update_drag(down, over || armed);
     set_ignoring(app, hit, !(armed || over || captured));
     let tracking_active = tracker.tick(app, &state, v, down, captured);
-    pacer.next_delay(armed || moved || over || captured || tracking_active, has_regions)
+    if !down && !armed && !captured && last_fit.elapsed() >= Duration::from_secs(1) {
+        *last_fit = Instant::now();
+        crate::windows::sync_work_area_if_changed(app);
+    }
+    poll_delay(armed, pacer.next_delay(armed || moved || over || captured || tracking_active, has_regions))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn stores_only_valid_regions_and_hit_tests_them() {
         let hit = HitState::default();
@@ -246,7 +252,6 @@ mod tests {
         assert_eq!(hit.hit_at_with_count(9.9, 20.0), (false, true));
         assert_eq!(hit.hit_at_with_count(60.0, 70.1), (false, true));
     }
-
     #[test]
     fn caps_region_count() {
         let hit = HitState::default();
@@ -254,7 +259,6 @@ mod tests {
         hit.set_regions(many);
         assert_eq!(hit.region_count(), MAX_REGIONS);
     }
-
     #[test]
     fn caches_valid_viewport_only() {
         let hit = HitState::default();
@@ -266,25 +270,23 @@ mod tests {
         let v = hit.viewport().expect("viewport cached");
         assert_eq!((v.x, v.y, v.w, v.h, v.scale), (10.0, 20.0, 1440.0, 900.0, 2.0));
     }
-
+    #[test]
+    fn uses_8ms_cadence_only_when_lasso_armed() {
+        assert_eq!((poll_delay(true, 16), poll_delay(true, IDLE_MS)), (8, 8));
+        assert_eq!((poll_delay(false, 16), poll_delay(false, IDLE_MS)), (16, IDLE_MS));
+    }
     #[test]
     fn pauses_restores_and_clears_stashed_regions() {
         let hit = HitState::default();
         hit.set_regions(vec![[10.0, 10.0, 90.0, 50.0]]);
-        hit.pause_regions();
-        assert_eq!(hit.region_count(), 0);
+        hit.pause_regions(); assert_eq!(hit.region_count(), 0);
         hit.pause_regions(); // idempotent while paused
         hit.restore_regions();
-        assert_eq!(hit.region_count(), 1);
-        assert_eq!(hit.hit_at_with_count(50.0, 30.0), (true, true));
-        hit.pause_regions();
-        hit.set_regions(vec![[200.0, 200.0, 260.0, 240.0]]);
+        assert_eq!((hit.region_count(), hit.hit_at_with_count(50.0, 30.0)), (1, (true, true)));
+        hit.pause_regions(); hit.set_regions(vec![[200.0, 200.0, 260.0, 240.0]]);
         hit.restore_regions(); // fresh regions win and stash is cleared
-        assert_eq!(hit.hit_at_with_count(50.0, 30.0), (false, true));
-        assert_eq!(hit.hit_at_with_count(220.0, 220.0), (true, true));
-        hit.pause_regions();
-        hit.clear_all_regions();
-        hit.restore_regions();
+        assert_eq!((hit.hit_at_with_count(50.0, 30.0), hit.hit_at_with_count(220.0, 220.0)), ((false, true), (true, true)));
+        hit.pause_regions(); hit.clear_all_regions(); hit.restore_regions();
         assert_eq!(hit.region_count(), 0);
         hit.set_regions(vec![[10.0, 10.0, 90.0, 50.0]]); hit.pause_regions(); hit.set_regions(vec![]);
         hit.restore_regions(); assert_eq!(hit.region_count(), 0); // explicit empty update clears stash

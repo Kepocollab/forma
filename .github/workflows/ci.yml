@@ -1,10 +1,10 @@
-name: Forma CI
+name: TRAIT CI
 
 on:
   push:
-    branches: [main, contest/burn-the-chat]
+    branches: [main]
   pull_request:
-    branches: [main, contest/burn-the-chat]
+    branches: [main]
 
 jobs:
   verify:

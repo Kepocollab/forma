@@ -1,4 +1,4 @@
-name: Forma Desktop
+name: TRAIT Desktop
 
 on:
   workflow_dispatch:
@@ -92,6 +92,6 @@ jobs:
             release/**/*.exe
           body: |
             ### First-launch notes (unsigned builds)
-            - **macOS (Gatekeeper):** Open the `.dmg`, drag **Forma** to Applications, then if macOS blocks the first launch open **System Settings → Privacy & Security → Open Anyway**.
+            - **macOS (Gatekeeper):** Open the `.dmg`, drag **TRAIT** to Applications, then if macOS blocks the first launch open **System Settings → Privacy & Security → Open Anyway**.
             - **Windows (SmartScreen):** Run the `.msi` or `.exe` installer; if SmartScreen prompts, choose **More info → Run anyway**.
           generate_release_notes: true

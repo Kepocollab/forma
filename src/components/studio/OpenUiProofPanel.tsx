@@ -110,7 +110,7 @@ export function OpenUiProofPanel({ lang = "en", compact = false, onInspect }: Op
 
       <pre
         data-testid="openui-proof-code"
-        className="forma-mono m-0 max-h-[144px] overflow-auto overscroll-contain rounded-[12px] border border-[var(--line)] bg-[var(--surface-alt)] px-2.5 py-2 text-[12px] leading-[1.45] text-[var(--fg)]"
+        className="forma-mono m-0 max-h-[144px] overflow-auto overscroll-contain rounded-[12px] bg-[var(--surface-alt)] px-2.5 py-2 text-[12px] leading-[1.45] text-[var(--fg)]"
       >
         <code>{proof.code}</code>
       </pre>

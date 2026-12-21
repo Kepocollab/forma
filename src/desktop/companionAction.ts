@@ -12,7 +12,7 @@ import type { AccessoryAction, AccessoryCategory, AccessoryId } from "@/componen
 import { formatToolCatalogForPrompt, isDrawableToolId, TOOL_CATALOG_BY_ID, type DrawableToolId } from "@/engine/toolCatalog";
 import type { LiveAttachmentPart } from "@/engine/types";
 
-export type DesktopOpenUiMode = "auto" | "multi" | "notebook" | "rich" | "clarify";
+export type DesktopOpenUiMode = "auto" | "multi" | "notebook" | "rich" | "clarify" | "canvas";
 
 export type CompanionAiAction =
   | { readonly kind: "multi" }
@@ -35,7 +35,7 @@ const STYLE_LIST = ALL_PRESET_ACCESSORY_IDS.join(", ");
 const TOOL_CATALOG_PROMPT = formatToolCatalogForPrompt();
 
 export const COMPANION_ACTION_PROMPT =
-  `STRICT: You are Forma's SILENT action router for "Trait", a visual hand-drawn desktop companion. ` +
+  `STRICT: You are TRAIT's SILENT action router for "Trait", a visual hand-drawn desktop companion. ` +
   `CORE LAW: Trait NEVER chats, roleplays, or narrates in text when it can ACT visually. ` +
   `Output ONLY ONE action tag (no extra prose), unless genuinely impossible/trivia -> [CANNOT] <short sentence, max 18 words>.\n` +
   `AVAILABLE ACTIONS:\n` +
@@ -47,7 +47,7 @@ export const COMPANION_ACTION_PROMPT =
   `NEVER trigger Monid when the user asks a vague/context-free question with NO named product or topic (e.g. "quel est le meilleur modèle ?", "lequel est le mieux ?", "c'est lequel le top ?" without specifying what or without a linked window) — instead emit [CANNOT] with a brief 1-line clarifying question asking what domain/product they mean or inviting them to link a window. ` +
   `When the user explicitly requests 2+ tools OR a tool + notebook at the same time (e.g. "un notebook et un minuteur", "ma routine du matin et un décompte", "un minuteur et ma liste de courses"), output [OPEN:multi] instead of picking only one tool.\n` +
   `2. [OPEN:clarify] — Route any ambiguous or multi-domain request that could fit 3+ different tools (e.g. "Organise ma semaine", "Organize my week", "Organise ma journée", "Aide-moi à m'organiser", "Gère mon budget", "Aide-moi pour ce soir") to OutilClarify with 3–4 concrete clickable choices (e.g. tâches/planning, repas, budget, agenda) instead of guessing one tool.\n` +
-  `3. [DRAW:<concise brief>] — Draw a rich interactive OpenUI visualization using formaLibrary components: comparisons (A vs B -> WeightedMatrix), ` +
+  `3. [DRAW:<concise brief>] — Draw a live animated TRAIT Canvas or interactive OpenUI visualization: everyday concept explanations with calligraphic SVG sketches (InkScene + GlossCard), translations/unit conversions (TranslateCard), AI benchmarks/trade-offs (ScatterPlot + Pareto — NEVER BudgetSplit), terminal error/pipeline flows (StepFlow), contract/clause X-rays (AnnotatedExcerpt), 1×2 comparisons (AxisCompare / WeightedMatrix), live interactive calculators (LiveFormula), ` +
   `invoices/PDF summaries & multi-category cost breakdowns (MetricStrip + BudgetSplit), sortable CSV/tabular grids (DataTable), project roadmaps/schedules/ICS timelines (TimelineBoard), ` +
   `operational checklists/procedures (ChecklistBoard), settings/rules/simulation panels (ToggleSwitch, SliderControl, ChoiceBar), or multi-tool daily briefings. ` +
   `Never use [DRAW] when the user asks for 2+ distinct tools or a tool + notebook: emit [OPEN:multi].\n` +
@@ -57,7 +57,7 @@ export const COMPANION_ACTION_PROMPT =
   `7. [OPEN:logs] — Draw the live activity/Git/GitHub log stream.\n` +
   `8. [STYLE:preset:<id1,id2>] — Equip built-in accessories/costumes on Trait. IDs: ${STYLE_LIST}. Use [STYLE:remove:all] (or head/eyes/hand) to remove, or [STYLE:random] for a surprise look.\n` +
   `9. [STYLE_SVG:{"head":{...},"eyes":{...},"hand":{...},"face":{"eyes":"happy","mouth":"grin","brows":"none"}}] — Draw a brand-new custom costume/profession/item on Trait when NOT in the preset list (e.g. viking, vampire, scuba diver, mustache, bunny ears, santa). Body circle cx=50 cy=50 r=43 (head y=-32..16 x=10..90; eyes (41,45)&(59,45); hand x=94..140 y=18..76). Each slot has strokes:[{d,cls:"trait-ink|trait-amber|trait-steel|trait-sienna|trait-forest|trait-coral",w:2.2..3.1}] and optional fills:[{d,fill:"surface|amber|steel|forest|dark|coral|sienna"}].\n` +
-  `10. [CANNOT] <short sentence, max 18 words> — ONLY for real-world side effects (bank transfer, sending emails/SMS, deleting OS files, hardware/audio control), pure general-knowledge trivia ("capitale de la Mongolie"), or underspecified context-free questions that name no product/topic/tool ("quel est le meilleur modèle ?"). NEVER emit [CANNOT] when the user names a concrete product/topic for live web trends, buyer reviews/prices, or recent news — emit [OPEN:monid-trend], [OPEN:monid-review], or [OPEN:monid-signal] instead!\n` +
+  `10. [CANNOT] <short sentence, max 18 words> — ONLY for real-world side effects (bank transfer, sending emails/SMS, deleting OS files, hardware/audio control), bare one-word factoid trivia with no visual/formula/concept to explain ("capitale de la Mongolie"), or underspecified context-free questions that name no product/topic/tool ("quel est le meilleur modèle ?"). NEVER emit [CANNOT] for concept explanations, definitions, translations, unit conversions, calculators, benchmarks, error flows, or clauses (emit [DRAW:...]), nor when the user names a concrete product/topic for live web trends, buyer reviews/prices, or recent news (emit [OPEN:monid-trend], [OPEN:monid-review], or [OPEN:monid-signal])!\n` +
   `FORBIDDEN: NEVER roleplay in text (NEVER reply "Je suis ta princesse" — emit [STYLE:...] or [STYLE_SVG:...]). NEVER promise to draw without emitting the tag. ` +
   `If attached file or image data (images, .csv, .ics, .pdf, etc.) or linked account data is provided below, ALWAYS emit [DRAW:...] or the matching [OPEN:<toolId>] so the widget opens with the file's or image's data.\n` +
   `TOOL CATALOG (id: when to use — NOT when):\n${TOOL_CATALOG_PROMPT}`;
@@ -72,7 +72,8 @@ const CANNOT_TAG_RE = /\[CANNOT\]/i;
 const PROMISE_DRAW_RE = /\b(?:je te dessine|je t'ouvre|je te prepare|je vais dessiner|je lance|voici ton|voici un tableau|voici une vue|i'll draw|i will draw|drawing you|opening a|here is a visual)\b/i;
 const ROLEPLAY_STYLE_RE = /\b(?:je suis (?:ta|ton|une|un|le|la)|me voila en|me voici en|je me mets en|je me deguise en|i am your|i'm your|i am a|now i'm a)\b/i;
 const WRITE_HINT_RE = /\b(?:ecri(?:re|s)|noter|notes?|carnet|feuille|brouillon|idees?|write|writing|jot|pad|notebook)\b/i;
-const VISUAL_RESCUE_RE = /\b(?:visualis(?:e|er|ation)|trace(?:r|-moi)?|dessine(?:r|-moi)?|tableau|tableur|dashboard|graphique|courbe|compar(?:e|er|atif|aison)|vs\.?|versus|planning|budget|calendrier|agenda|organis(?:e|er)|planifi(?:e|er)|checklist|kanban|montre[- ]?moi en visuel|en visuel|resume visuel|show visually|visualize|chart|table|compare|roadmap|timeline)\b/i;
+const VISUAL_RESCUE_RE = /\b(?:visualis(?:e|er|ation)|trace(?:r|-moi)?|dessine(?:r|-moi)?|schema|croquis|pareto|rayon x|calculateur|formule|tableau|tableur|dashboard|graphique|courbe|compar(?:e|er|atif|aison)|vs\.?|versus|planning|budget|calendrier|agenda|organis(?:e|er)|planifi(?:e|er)|checklist|kanban|montre[- ]?moi en visuel|en visuel|resume visuel|show visually|visualize|chart|table|compare|roadmap|timeline)\b/i;
+const CANVAS_DRAW_RE = /\b(?:schema|croquis|diagramme|tradui(?:s|re|t)|traduction|converti(?:s|r)|conversion|pareto|scatter|rayon x|calculat(?:eur|rice)|formule|effet|explique(?:r|-moi)?|defini(?:s|r)|definition|inkscene|translatecard|glosscard|scatterplot|stepflow|annotatedexcerpt|axiscompare|liveformula|sketch|diagram|translate|translation|convert|x-?ray|calculator|formula|explain|define)\b/i;
 
 const plain = (s: string): string => s.replace(/[’‘ʼ`´]/g, "'").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -199,7 +200,11 @@ export function buildOpenUiPromptForAction(action: CompanionAiAction, userPrompt
   if (action.kind === "notebook") return { prompt: `${lang === "fr" ? "Carnet" : "Notebook"} — ${userPrompt}`, mode: "notebook" };
   if (action.kind === "logs") return { prompt: userPrompt, mode: "auto" };
   if (action.kind === "tool") return { prompt: userPrompt, mode: "auto", targetToolId: action.toolId };
-  if (action.kind === "draw") return { prompt: userPrompt || action.prompt, mode: "rich" };
+  if (action.kind === "draw") {
+    const prompt = userPrompt || action.prompt;
+    const isCanvas = CANVAS_DRAW_RE.test(plain(`${userPrompt} ${action.prompt}`));
+    return { prompt, mode: isCanvas ? "canvas" : "rich" };
+  }
   return null;
 }
 

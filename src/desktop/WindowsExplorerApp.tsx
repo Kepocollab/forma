@@ -136,11 +136,15 @@ export function WindowsExplorerApp({ controller, lang, onOpenUrl }: { controller
   useEffect(() => { if (paneShown && selectedVisible?.kind !== "file") setPaneShown(false); }, [paneShown, selectedVisible, setPaneShown]);
   useEffect(() => {
     if (paneOpen) { setPaneMounted(true); return; }
+    if (isReducedMotion()) { setPaneMounted(false); return; }
     const timer = window.setTimeout(() => setPaneMounted(false), PANE_EXIT_MS);
     return () => window.clearTimeout(timer);
   }, [paneOpen]);
   useEffect(() => { if (!menuOpen) clearPopRoving(); }, [menuOpen, clearPopRoving]);
-  useEffect(() => () => { if (pendingDeleteRef.current) { window.clearTimeout(pendingDeleteRef.current.timer); pendingDeleteRef.current = null; } }, []);
+  useEffect(() => () => {
+    const pending = pendingDeleteRef.current;
+    if (pending) { window.clearTimeout(pending.timer); pendingDeleteRef.current = null; deleteByIdRef.current(pending.id); }
+  }, []);
   useEffect(() => { navRef.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: "nearest", inline: "center" }); }, [section]);
   useEffect(() => {
     if (!menuOpen) return;
@@ -156,6 +160,11 @@ export function WindowsExplorerApp({ controller, lang, onOpenUrl }: { controller
       const prevId = pendingDeleteRef.current.id;
       pendingDeleteRef.current = null;
       if (prevId !== id) deleteByIdRef.current(prevId);
+    }
+    if (isReducedMotion()) {
+      deleteByIdRef.current(id);
+      setDeletingId(null);
+      return;
     }
     setDeletingId(id);
     const timer = window.setTimeout(() => { pendingDeleteRef.current = null; deleteByIdRef.current(id); setDeletingId(null); }, 170);

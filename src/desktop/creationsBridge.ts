@@ -210,13 +210,16 @@ export interface SaveOverlayRichOptions {
   readonly code: string;
   readonly state: Readonly<Record<string, unknown>>;
   readonly savedIds: Map<string, string>;
+  readonly onHandled?: (handled: boolean) => void;
 }
 
-function announceSaved(res: { readonly item: SavedCreation; readonly updated: boolean }): void {
-  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(CREATION_SAVED_EVENT, { detail: res }));
+function announceSaved(res: { readonly item: SavedCreation; readonly updated: boolean }): boolean {
+  if (typeof window === "undefined") return false;
+  const ev = new CustomEvent(CREATION_SAVED_EVENT, { detail: res, cancelable: true });
+  return !window.dispatchEvent(ev);
 }
 
-export function saveOverlayToolCreation(opts: SaveOverlayToolOptions): SavedCreation {
+export function saveOverlayToolCreation(opts: SaveOverlayToolOptions): SavedCreation | null {
   const compName = componentNameForToolId(opts.toolId);
   const isolatedCode = compName ? extractSingleToolProgram(opts.code, compName) : opts.code;
   const toolStateSnapshot = loadLastToolState(opts.toolId) ?? undefined;
@@ -242,33 +245,27 @@ export function saveOverlayToolCreation(opts: SaveOverlayToolOptions): SavedCrea
     if (json) scopedState[sv] = json;
   }
   const kind = inferCreationKind(opts.toolId, isolatedCode);
-  const preview = buildCreationPreview({
-    kind, toolId: opts.toolId, title: opts.title, code: isolatedCode, state: scopedState, toolStateSnapshot, domEl: opts.el,
-  });
+  const preview = buildCreationPreview({ kind, toolId: opts.toolId, title: opts.title, code: isolatedCode, state: scopedState, toolStateSnapshot, domEl: opts.el });
   const key = `tool:${opts.toolId}`;
-  const res = saveCreation({
-    id: opts.savedIds.get(key), kind, toolId: opts.toolId, title: opts.title, ink: opts.ink,
-    code: isolatedCode, state: scopedState, toolStateSnapshot, preview,
-  });
+  const res = saveCreation({ id: opts.savedIds.get(key), kind, toolId: opts.toolId, title: opts.title, ink: opts.ink, code: isolatedCode, state: scopedState, toolStateSnapshot, preview });
+  if (res.refused) return null;
   opts.savedIds.set(key, res.item.id);
   animateFlyToCreationsFolder(opts.el, { title: opts.title, ink: opts.ink });
   announceSaved(res);
   return res.item;
 }
 
-export function saveOverlayRichCreation(opts: SaveOverlayRichOptions): SavedCreation {
+export function saveOverlayRichCreation(opts: SaveOverlayRichOptions): SavedCreation | null {
   const kind = inferCreationKind(undefined, opts.code);
   const nextState: Record<string, unknown> = {};
   for (const [key, raw] of Object.entries(opts.state)) nextState[key] = unwrapStateVal(raw);
   const preview = buildCreationPreview({ kind, title: opts.title, code: opts.code, state: nextState, domEl: opts.el });
   const key = `rich:${opts.title.slice(0, 32)}`;
-  const res = saveCreation({
-    id: opts.savedIds.get(key), kind, title: opts.title, ink: "prussian",
-    code: opts.code, state: nextState, preview,
-  });
+  const res = saveCreation({ id: opts.savedIds.get(key), kind, title: opts.title, ink: "prussian", code: opts.code, state: nextState, preview });
+  if (res.refused) return null;
   opts.savedIds.set(key, res.item.id);
   animateFlyToCreationsFolder(opts.el, { title: opts.title, ink: "prussian" });
-  announceSaved(res);
+  opts.onHandled?.(announceSaved(res));
   return res.item;
 }
 

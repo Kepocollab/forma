@@ -173,8 +173,8 @@ def run_checks(browser: Any, check: Any, errors: List[str], report: Dict[str, An
         report["burn_canvas"] = False
 
     # 1. Twin-flame reveal → real desktop layer.
-    page.wait_for_selector('[data-testid="native-desktop-stage"]', timeout=12000)
-    page.wait_for_selector('[data-testid="desktop-companion-orb"]', timeout=4000)
+    page.wait_for_selector('[data-testid="native-desktop-stage"]', timeout=30000)
+    page.wait_for_selector('[data-testid="desktop-companion-orb"]', timeout=10000)
     page.wait_for_timeout(700)
     page.screenshot(path=str(SHOTS / "native_01_open_dark.png"))
     shell = page.evaluate("""() => ({

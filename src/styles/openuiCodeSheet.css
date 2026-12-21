@@ -1,6 +1,6 @@
 /* Live OpenUI Lang 1.0 inspector sheet — Warm Vellum / Watchmaker Charcoal, zero neon/dots. */
 .oui-sheet {
-  position: fixed; right: 20px; bottom: max(66px, calc(16px + env(safe-area-inset-bottom))); z-index: 76;
+  position: fixed; right: 20px; bottom: max(66px, calc(16px + env(safe-area-inset-bottom))); z-index: 160;
   width: min(416px, calc(100vw - 40px)); max-height: min(320px, 46vh);
   display: flex; flex-direction: column; overflow: hidden; pointer-events: auto; isolation: isolate;
   border-radius: 16px; border: 1px solid var(--line-strong);
@@ -75,7 +75,7 @@ html[data-shell="native"] .oui-sheet[data-side="left"] { left: 20px; right: auto
 }
 
 .oui-tok-comp { color: var(--ink-steel); font-weight: 620; }
-.oui-tok-var { color: var(--ink-amber); font-weight: 600; }
+.oui-tok-var { color: var(--warning-text); font-weight: 600; }
 .oui-tok-str { color: var(--ink-teal); }
 .oui-tok-num { color: var(--fg); font-variant-numeric: tabular-nums; }
 
@@ -125,7 +125,7 @@ html[data-shell="native"] .oui-sheet[data-side="left"] { left: 20px; right: auto
 }
 
 @media (max-width: 639px) {
-  .oui-sheet { right: 12px; left: 12px; bottom: max(124px, calc(112px + env(safe-area-inset-bottom))); width: auto; max-height: 36dvh; }
+  .oui-sheet, html[data-shell="native"] .oui-sheet { right: 12px; left: 12px; top: max(12px, env(safe-area-inset-top)); bottom: auto; width: auto; max-height: 32dvh; transform-origin: 50% 0%; }
   .oui-sheet[data-side="left"], html[data-shell="native"] .oui-sheet[data-side="left"] { right: 12px; left: 12px; }
 }
 @media (max-width: 639px), (hover: none), (pointer: coarse) {

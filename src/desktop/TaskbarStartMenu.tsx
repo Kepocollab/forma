@@ -2,8 +2,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Moon, Power, Search, Sun } from "lucide-react";
 import { FormaMark } from "@/components/FormaMark";
+import { SavedFolderIcon } from "@/components/creations/SavedFolderIcon";
 import { usePanelPresence } from "@/components/studio/Popup";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { openCreationsFolder, useSavedCreations } from "@/storage/savedCreations";
 import type { DesktopAppId } from "./desktopTypes";
 import { ChromeLogoIcon, WinExplorerIcon, WinFolderIcon } from "./WinIcons";
 
@@ -18,15 +20,17 @@ export interface TaskbarStartMenuProps {
   closing: boolean;
   onClose: () => void;
   onPick: (id: DesktopAppId, from?: DOMRect | null) => void;
+  onOpenFolder?: (folderId: string, from?: DOMRect) => void;
   onToggleTheme: () => void;
   onExit: () => void;
   onSearchWeb: (query: string) => void;
 }
 
 export function TaskbarStartMenu({
-  lang, theme, closing, onClose, onPick, onToggleTheme, onExit, onSearchWeb,
+  lang, theme, closing, onClose, onPick, onOpenFolder, onToggleTheme, onExit, onSearchWeb,
 }: TaskbarStartMenuProps) {
   const fr = lang === "fr";
+  const creations = useSavedCreations();
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const roving = useRovingHighlight(".wd-start-tile");
@@ -47,7 +51,8 @@ export function TaskbarStartMenu({
   const items: Array<{ key: string; label: string; icon: ReactNode; run: (from?: DOMRect) => void }> = [
     { key: "chrome", label: "Google Chrome", icon: <ChromeLogoIcon size={30} />, run: (from) => onPick("chrome", from) },
     { key: "explorer", label: fr ? "Explorateur" : "File Explorer", icon: <WinExplorerIcon size={34} />, run: (from) => onPick("explorer", from) },
-    { key: "documents", label: "Documents", icon: <WinFolderIcon size={34} badge="doc" />, run: (from) => onPick("explorer", from) },
+    { key: "documents", label: "Documents", icon: <WinFolderIcon size={34} badge="doc" />, run: (from) => (onOpenFolder ? onOpenFolder("documents", from) : onPick("explorer", from)) },
+    { key: "creations", label: fr ? "Créations" : "Creations", icon: <SavedFolderIcon items={creations} size={34} compact />, run: (from) => openCreationsFolder(from) },
     {
       key: "theme",
       label: theme === "dark" ? (fr ? "Mode clair" : "Light mode") : fr ? "Mode sombre" : "Dark mode",

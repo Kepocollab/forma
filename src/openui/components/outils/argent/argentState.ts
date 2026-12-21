@@ -39,8 +39,8 @@ export function validateEnvelopesState(raw: unknown): EnvelopesState | null {
 
 export function validateBillState(raw: unknown, fallbackPeopleCount: number): BillSplitState | null {
   if (!raw || typeof raw !== "object") return null;
-  const obj = raw as { place?: unknown; people?: unknown; items?: unknown; tip?: unknown; payer?: unknown };
-  if (!Array.isArray(obj.items) || obj.items.length === 0) return null;
+  const obj = raw as { place?: unknown; people?: unknown; items?: unknown; tip?: unknown; payer?: unknown; paid?: unknown };
+  if (!Array.isArray(obj.items)) return null;
   const validPeople = Array.isArray(obj.people)
     ? obj.people
         .filter((p): p is string => typeof p === "string")
@@ -66,9 +66,16 @@ export function validateBillState(raw: unknown, fallbackPeopleCount: number): Bi
     ? Math.max(0, Math.min(effectiveCount - 1, Math.trunc(obj.payer)))
     : 0;
   const place = typeof obj.place === "string" && obj.place.trim().length > 0 ? obj.place.trim().slice(0, 48) : undefined;
+  const paid = Array.isArray(obj.paid)
+    ? Array.from({ length: effectiveCount }, (_, i) => {
+        const v = (obj.paid as unknown[])[i];
+        return typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : 0;
+      })
+    : undefined;
   return {
     ...(place !== undefined ? { place } : {}),
     ...(hasCustomPeople ? { people: validPeople } : {}),
+    ...(paid && paid.some((v) => v > 0) ? { paid } : {}),
     items,
     tip,
     payer,
@@ -78,7 +85,7 @@ export function validateBillState(raw: unknown, fallbackPeopleCount: number): Bi
 export function validateSubState(raw: unknown): SubDialState | null {
   if (!raw || typeof raw !== "object") return null;
   const obj = raw as { subs?: unknown };
-  if (!Array.isArray(obj.subs) || obj.subs.length === 0) return null;
+  if (!Array.isArray(obj.subs)) return null;
   const subs: SubEntry[] = [];
   for (const row of obj.subs) {
     if (!row || typeof row !== "object") return null;
@@ -91,14 +98,16 @@ export function validateSubState(raw: unknown): SubDialState | null {
   return { subs };
 }
 
-export function validateSavingsState(raw: unknown): SavingsState | null {
+export function validateSavingsState(raw: unknown, maxWeekly?: number): SavingsState | null {
   if (!raw || typeof raw !== "object") return null;
   const obj = raw as Partial<SavingsState>;
   if (typeof obj.goal !== "string" || typeof obj.saved !== "number" || typeof obj.weekly !== "number") return null;
+  if (!Number.isFinite(obj.saved) || !Number.isFinite(obj.weekly)) return null;
+  const cap = maxWeekly !== undefined ? Math.max(100, maxWeekly) : Math.max(100, Math.ceil(Math.max(5, obj.weekly) / 5) * 5);
   return {
     goal: obj.goal,
     saved: Math.max(0, obj.saved),
-    weekly: clamp(Math.round(obj.weekly / 5) * 5, 5, 100),
+    weekly: clamp(Math.round(obj.weekly / 5) * 5, 5, cap),
   };
 }
 

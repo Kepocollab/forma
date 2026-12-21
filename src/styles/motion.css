@@ -279,11 +279,12 @@
   .forma-send-spin svg, .forma-stop-breathe,
   .forma-ember, .forma-caret, .forma-img-reveal { animation: none; }
   .forma-shimmer::after { animation: none; opacity: 0; }
+  .tm-dout { display: none; }
   .forma-patch-pulse, .forma-patch-pulse-b { outline-color: transparent; }
   .forma-patch-pulse::after, .forma-patch-pulse-b::after { opacity: 0; }
   .forma-press, .forma-press:not(:disabled):active { transform: none; transition: none; }
   .forma-drawer-enter, .forma-focus-glow,
   .forma-arrive-top, .forma-arrive-stage, .forma-dock-shell, .forma-toast-anchor { transition: none; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  :active { transform: none !important; }
+  :is(.forma-press, .forma-chip, .forma-btn):active { transform: none !important; }
 }

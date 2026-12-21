@@ -12,7 +12,7 @@ export const REACH_BELOW = 34;
 /** Past the side edges, still on the surface: the body is round, the corners forgiving. */
 export const REACH_SIDE = 26;
 /** Once swelling, it holds a little longer: no flicker on the border. */
-export const HOLD = 26;
+export const HOLD = 18;
 /** A swell this high is visible: dropping still links even if the avatar just slipped out. */
 export const VISIBLE_SWELL = 2.5;
 
@@ -31,11 +31,11 @@ export function latchX(x: number, box: WinBox): number {
 }
 
 /**
- * The drag's latch: once the hint has shown, that window stays the target until release
- * (wherever the pointer slips); a blocked window — just pulled off — is never latched.
+ * Active drag target resolver: continuously follows whichever window is currently under the
+ * avatar (never permanently locking onto a window after the user drags past it), while still
+ * refusing to re-target a blocked window that was just pulled off in this drag.
  */
-export function latchWindow(latched: string | null, candidate: string | null, blocked: string | null): string | null {
-  if (latched && latched !== blocked) return latched;
+export function latchWindow(_latched: string | null, candidate: string | null, blocked: string | null): string | null {
   return candidate && candidate !== blocked ? candidate : null;
 }
 

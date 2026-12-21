@@ -3,8 +3,11 @@
  * Keeps `focus_overlay` IPC quiet unless the overlay is open, unfocused, idle (not dragging),
  * and the user clicked an editable or interactive surface (throttled >=150 ms).
  */
+import { readZoom } from "@/components/companion/trait/avatarZoom";
+import { computeTraitSafeMargins } from "@/components/companion/trait/traitBounds";
 import type { CoverRect } from "../fx/coverShot";
 import { nativeRevealPoint } from "../fx/burnDirector";
+import { LASSO_HIT_SELECTORS } from "./nativeHitSelectors";
 import { focusOverlay, type NativeLaunchPayload } from "./tauriBridge";
 
 export type OverlayPhase = "cover" | "revealing" | "open" | "returning";
@@ -18,7 +21,7 @@ const INTERACTIVE_TARGET_SELECTOR = [
   ".wd-desktop-chat-slot", ".wd-sp-surface", ".ns-handle", ".ns-pop", ".wd-win", ".ft-win",
   ".outil-frame", ".outil-vignette", ".nb-board-box", ".sf-modal-panel", ".fs-popup",
   ".outil-ctx-menu", ".outil-dp", ".ep-add-pop", ".wd-menu", ".forma-toast",
-  ".fc-attach-menu-list", ".fcb-surface",
+  ".fc-attach-menu-list", ".fcb-surface", ...LASSO_HIT_SELECTORS,
 ].join(", ");
 
 const BLOCKED_FOCUS_ANCESTOR = "[data-dragging-companion], [inert], [data-closing='true']";
@@ -70,7 +73,8 @@ export function createOverlayFocusController(
   requestForLaunch(): boolean;
 } {
   let lastFocusAt = -Infinity;
-  const tryFocus = (interactive: boolean): boolean => {
+  let focusSeq = 0;
+  const tryFocus = (interactive: boolean): Promise<boolean> | null => {
     const now = performance.now();
     const ok = shouldFocusOverlay({
       phase: phaseRef.current,
@@ -80,26 +84,39 @@ export function createOverlayFocusController(
       now,
       lastFocusAt,
     });
-    if (!ok) return false;
+    if (!ok) return null;
     lastFocusAt = now;
-    void invokeFocus();
-    return true;
+    const seq = (focusSeq += 1);
+    return Promise.resolve(invokeFocus()).then(() => seq === focusSeq, () => false);
   };
   return {
     requestForPointer: (target) => {
-      const ok = tryFocus(isInteractiveFocusTarget(target));
-      if (!ok) return false;
+      const pending = tryFocus(isInteractiveFocusTarget(target));
+      if (!pending) return false;
       const focusEl = resolveRefocusTarget(target);
-      if (focusEl && typeof window !== "undefined" && typeof window.setTimeout === "function") {
-        window.setTimeout(() => {
-          if (focusEl.isConnected && !focusEl.closest(BLOCKED_FOCUS_ANCESTOR)) {
-            focusEl.focus({ preventScroll: true });
+      if (focusEl) {
+        const initialActive = typeof document !== "undefined" ? document.activeElement : null;
+        const seqAtStart = focusSeq;
+        const applyFocus = (): void => {
+          if (seqAtStart !== focusSeq || !focusEl.isConnected || focusEl.closest(BLOCKED_FOCUS_ANCESTOR)) return;
+          const active = typeof document !== "undefined" ? document.activeElement : null;
+          const otherEditableFocused = Boolean(
+            active && active !== focusEl && active !== initialActive && active !== document.body
+            && active instanceof HTMLElement && active.matches(EDITABLE_FOCUS_SELECTOR),
+          );
+          if (!otherEditableFocused) focusEl.focus({ preventScroll: true });
+        };
+        void pending.then((latest) => {
+          if (!latest) return;
+          applyFocus();
+          if (typeof document !== "undefined" && document.activeElement !== focusEl && typeof window !== "undefined") {
+            window.setTimeout(applyFocus, 24);
           }
-        }, 40);
+        });
       }
       return true;
     },
-    requestForLaunch: () => tryFocus(true),
+    requestForLaunch: () => tryFocus(true) !== null,
   };
 }
 
@@ -115,9 +132,13 @@ export function resolveHandoffTrait(
   viewH: number,
 ): { x: number; y: number } | null {
   if (tx === undefined || ty === undefined) return null;
+  const baseRadius = viewW <= 639 ? 26 : 30;
+  const m = computeTraitSafeMargins(baseRadius * readZoom(), undefined, 0);
+  const fitX = viewW > m.left + m.right;
+  const fitY = viewH > m.top + m.bottom;
   return {
-    x: clampIn(Math.round(rect.x + tx), 48, Math.max(48, viewW - 48)),
-    y: clampIn(Math.round(rect.y + ty), 48, Math.max(48, viewH - 88)),
+    x: fitX ? clampIn(Math.round(rect.x + tx), m.left, viewW - m.right) : Math.round(viewW / 2),
+    y: fitY ? clampIn(Math.round(rect.y + ty), m.top, viewH - m.bottom) : Math.round(viewH / 2),
   };
 }
 

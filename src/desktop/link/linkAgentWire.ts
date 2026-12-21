@@ -114,6 +114,7 @@ export async function streamDirectByok(
   systemAddendum: string,
   onText: (text: string) => void,
   signal: AbortSignal,
+  history?: ReadonlyArray<{ readonly role: "user" | "assistant"; readonly content: string }>,
 ): Promise<string> {
   if (signal.aborted) throw abortErr();
   let innerError: unknown = null;
@@ -126,6 +127,7 @@ export async function streamDirectByok(
       config: byok,
       prompt,
       systemAddendum,
+      ...(history && history.length > 0 ? { history } : {}),
       rawText: true,
       signal: ac.signal,
       onCode: (partial) => {

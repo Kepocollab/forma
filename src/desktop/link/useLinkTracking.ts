@@ -28,6 +28,11 @@ export const traitBodyAt = (): Point | null => {
 export const linkedInfoOf = (w: LinkWindow, base: WinBox): LinkedWindowInfo => ({
   id: w.id, title: w.title, box: base, z: w.z, kind: w.kind, ...(w.app ? { app: w.app } : {}),
 });
+export const isRealTopFlushWindow = (w: LinkWindow | null, base: WinBox, vh: number): boolean => {
+  if (!w || w.kind !== "real") return false;
+  const r = w.rawRect ?? base;
+  return r.y <= 2 && r.h >= Math.max(120, vh * 0.75);
+};
 
 export interface LinkTrackingArgs {
   enabled: boolean;
@@ -95,11 +100,12 @@ export function useLinkTracking({
   }, [refs, skin, readLayer]);
 
   const perchNow = useCallback((hop: boolean, snapToViewport = false) => {
+    if (isTraitDragging()) return;
     const cur = skin.current, a = getActor();
     if (!cur || !a) return;
     const zoom = readZoom(), hasHost = cur.el !== null;
-    const explicitMax = cur.el ? cur.el.dataset.maximized === "true" : false;
     const vw = window.innerWidth, vh = window.innerHeight;
+    const explicitMax = cur.el ? cur.el.dataset.maximized === "true" : isRealTopFlushWindow(linkWindowById(cur.id), cur.base, vh);
     const baseSize = a.refreshSlotRect().width || 56;
     const span = computeVisiblePerchSpan(cur.base, vw, vh, zoom, hasHost, explicitMax, undefined, baseSize);
     if (span.usable) cur.s.syncVisibleX(span.minLocalX, span.maxLocalX);
@@ -175,10 +181,12 @@ export function useLinkTracking({
         Math.abs(lastMeta.w - cur.base.w) > 0.5 || Math.abs(lastMeta.h - cur.base.h) > 0.5
       ));
       let bGliding = false;
+      const draggingTrait = isTraitDragging();
       if (cur && phaseRef.current === "linked") {
         const baseSize = document.querySelector<HTMLElement>(SLOT)?.clientWidth || 56;
+        const explicitMax = cur.el ? cur.el.dataset.maximized === "true" : isRealTopFlushWindow(w, cur.base, window.innerHeight);
         const span = computeVisiblePerchSpan(
-          cur.base, window.innerWidth, window.innerHeight, readZoom(), cur.el !== null, cur.el?.dataset.maximized === "true", undefined, baseSize,
+          cur.base, window.innerWidth, window.innerHeight, readZoom(), cur.el !== null, explicitMax, undefined, baseSize,
         );
         if (!span.usable) {
           if (!offscreenTimer) {
@@ -192,17 +200,17 @@ export function useLinkTracking({
           clearOffscreenTimer();
           const curPerchX = cur.base.x + cur.s.perch().x;
           const perchMoved = Number.isFinite(lastPerchX) && Math.abs(curPerchX - lastPerchX) > 0.25;
-          bGliding = Math.abs(cur.s.B.v - cur.s.B.t) > 0.25 || Math.abs(cur.s.B.vel) > 2;
+          bGliding = !draggingTrait && (Math.abs(cur.s.B.v - cur.s.B.t) > 0.25 || Math.abs(cur.s.B.vel) > 2);
           if (lastMeta === null) lastMeta = { id: w.id, title: w.title, z: w.z, w: cur.base.w, h: cur.base.h };
           if (coreChanged) {
             clearInfoTimer();
             lastMeta = { id: w.id, title: w.title, z: w.z, w: cur.base.w, h: cur.base.h };
             lastInfoAt = performance.now();
-            perchNow(false, doSnap);
+            if (!draggingTrait) perchNow(false, doSnap);
             setInfo(infoOf(w, cur.base));
           } else if (dimsChanged || sizeMoved || doSnap) {
             lastMeta = { id: w.id, title: w.title, z: w.z, w: cur.base.w, h: cur.base.h };
-            perchNow(false, doSnap);
+            if (!draggingTrait) perchNow(false, doSnap);
             const now = performance.now();
             if (!morphing && now - lastInfoAt >= INFO_THROTTLE_MS && !infoTimer) {
               lastInfoAt = now;
@@ -211,12 +219,12 @@ export function useLinkTracking({
               scheduleInfo(INFO_THROTTLE_MS);
             }
           } else if (posMoved || wasOffscreen) {
-            perchNow(false, false);
+            if (!draggingTrait) perchNow(false, false);
             scheduleInfo(260);
           } else if (bGliding || perchMoved) {
-            perchNow(false, false);
+            if (!draggingTrait) perchNow(false, false);
           }
-          bGliding = Math.abs(cur.s.B.v - cur.s.B.t) > 0.25 || Math.abs(cur.s.B.vel) > 2;
+          bGliding = !draggingTrait && (Math.abs(cur.s.B.v - cur.s.B.t) > 0.25 || Math.abs(cur.s.B.vel) > 2);
           lastPerchX = cur.base.x + cur.s.perch().x;
         }
       }
@@ -228,7 +236,7 @@ export function useLinkTracking({
       if (phaseRef.current === "linked") perchNow(false, false);
       schedule();
     });
-    const onMove = (e: PointerEvent) => { if (e.buttons !== 0 && observedEl !== null) schedule(); };
+    const onMove = (e: PointerEvent) => { if (e.buttons !== 0 && observedEl !== null && !isTraitDragging()) schedule(); };
     const onResize = () => {
       layerOrigin.current = null; resized = true; schedule();
       if (settleTimer) window.clearTimeout(settleTimer);

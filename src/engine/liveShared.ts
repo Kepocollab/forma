@@ -256,21 +256,18 @@ function updateScanState(text: string, state: { paren: number; bracket: number; 
   }
 }
 
-/**
- * Extracts pure OpenUI Lang statements from a live model stream, stripping
- * Markdown code fences and any accidental prose before or after the program,
- * while joining multi-line statements cleanly onto single lines.
- */
+const OPEN_FENCE_RE = /^[ \t]*`{3,}[^\n]*(?:\n|$)/m, CLOSE_FENCE_RE = /^[ \t]*`{3,}[ \t]*$/m;
+const STATEMENT_LINE_M = /^[ \t]*(?:\$[A-Za-z_][\w]*|[A-Za-z_][\w]*)\s*=/m;
+
+/** Extracts pure OpenUI Lang statements, stripping line-start Markdown fences & stray prose. */
 export function extractOpenUiProgram(raw: string): string {
   const normalized = stripOpenUiEnvelope(raw);
-  const fenceStart = normalized.indexOf("```");
+  const openFence = OPEN_FENCE_RE.exec(normalized);
   let body = normalized;
-  if (fenceStart >= 0) {
-    const firstBreak = normalized.indexOf("\n", fenceStart + 3);
-    if (firstBreak < 0) return "";
-    const afterOpen = normalized.slice(firstBreak + 1);
-    const fenceEnd = afterOpen.indexOf("```");
-    body = fenceEnd >= 0 ? afterOpen.slice(0, fenceEnd) : afterOpen;
+  if (openFence) {
+    if (STATEMENT_LINE_M.test(normalized.slice(0, openFence.index))) body = normalized.slice(0, openFence.index);
+    else if (!openFence[0].endsWith("\n")) return "";
+    else { const after = normalized.slice(openFence.index + openFence[0].length), close = CLOSE_FENCE_RE.exec(after); body = close ? after.slice(0, close.index) : after; }
   }
   const lines = body.split("\n");
   const start = lines.findIndex((line) => STATEMENT_LINE.test(line));

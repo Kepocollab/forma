@@ -284,7 +284,7 @@ export function createDrawActor() {
       else { setFace("neutral", "flat", "none"); s.classList.add("f-stopped"); }
       cueTimer = window.setTimeout(() => { cueTimer = 0; s.classList.remove("f-done", "s-sweat", "f-stopped"); setFace("neutral", "smile", "none"); }, 900);
     },
-    hide(instant = false) { window.clearTimeout(cueTimer); cueTimer = 0; work = false; penSnap = false; wrap.classList.remove("is-snap-on"); wrap.classList.toggle("is-snap-hide", instant); wrap.classList.remove("is-on"); wrap.style.opacity = ""; stage()?.classList.remove("s-work", "s-think", "f-done", "s-sweat", "f-stopped"); [rootEl, faceEl, eyesEl, nibEl].forEach((n) => { if (n) n.style.transform = ""; }); setFace("neutral", "smile", "none"); },
+    hide(instant = false) { window.clearTimeout(cueTimer); cueTimer = 0; work = false; penSnap = false; x = tx = -200; y = ty = -200; wrap.classList.remove("is-snap-on"); wrap.classList.toggle("is-snap-hide", instant); wrap.classList.remove("is-on"); wrap.style.opacity = ""; wrap.style.transform = "translate3d(-236px,-236px,0)"; stage()?.classList.remove("s-work", "s-think", "f-done", "s-sweat", "f-stopped"); [rootEl, faceEl, eyesEl, nibEl].forEach((n) => { if (n) n.style.transform = ""; }); setFace("neutral", "smile", "none"); },
   };
 }
 

@@ -128,6 +128,12 @@ fn spawn_capture(app: AppHandle, seq: u64, pre_handed_off: bool) {
                 }).await;
             }
         }
+        if let Some(win) = overlay_window(&app) {
+            let app_fit = app.clone();
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                crate::windows::fit_to_work_area_sync(&app_fit, &win);
+            }).await;
+        }
         let mut cover = crate::snapshot::capture_main_cover(&app).await;
         let Some(state) = app.try_state::<OverlayState>() else { return; };
         if state.enter_seq.load(Ordering::SeqCst) != seq { return; }
@@ -235,14 +241,8 @@ pub fn diag(app: &AppHandle) -> Value {
     let visible = overlay.as_ref().and_then(|w| w.is_visible().ok()).unwrap_or(false);
     let app_visible = main.as_ref().and_then(|w| w.is_visible().ok()).unwrap_or(false);
     let cursor = state.hit.cursor.lock().ok().and_then(|slot| *slot);
-    let bounds = overlay.as_ref().and_then(|w| {
-        if let Some(v) = state.hit.viewport() {
-            return Some(json!({ "x": v.x.round() as i64, "y": v.y.round() as i64, "w": v.w.round() as i64, "h": v.h.round() as i64, "scale": v.scale }));
-        }
-        let pos = w.outer_position().ok()?;
-        let size = w.outer_size().ok()?;
-        let scale = w.scale_factor().ok()?;
-        Some(json!({ "x": pos.x, "y": pos.y, "w": size.width, "h": size.height, "scale": scale }))
+    let bounds = state.hit.viewport().map(|v| {
+        json!({ "x": v.x.round() as i64, "y": v.y.round() as i64, "w": v.w.round() as i64, "h": v.h.round() as i64, "scale": v.scale })
     });
     json!({
         "ok": true,

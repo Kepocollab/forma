@@ -130,7 +130,11 @@ async function loadProgram(toolId: MonidToolId, prompt: string, lang: "fr" | "en
   return signalCode(prompt, lang, signal, extraContext);
 }
 
-const unconfigured = (): MonidFetchResult => ({ ok: false, reason: "unconfigured", message: "Monid non activé" });
+const unconfigured = (lang: "fr" | "en"): MonidFetchResult => ({
+  ok: false,
+  reason: "unconfigured",
+  message: lang === "fr" ? "Monid non activé" : "Monid not enabled",
+});
 const quota = (lang: "fr" | "en"): MonidFetchResult => ({
   ok: false, reason: "quota", message: lang === "fr" ? "Quota Monid atteint" : "Monid daily limit reached",
 });
@@ -144,7 +148,7 @@ export async function fetchMonidToolProgram(
   if (signal?.aborted) return unavailable(lang);
   const status = await fetchMonidStatus(signal, true);
   if (!status.ok) return unavailable(lang);
-  if (!status.configured) return unconfigured();
+  if (!status.configured) return unconfigured(lang);
   const platform = toolId === "monid-trend" ? extractMonidPlatform(prompt) : "";
   const query = toolId === "monid-trend"
     ? (topicQuery(prompt, extraContext) ?? "__trending__")
@@ -172,7 +176,7 @@ export async function fetchMonidToolProgram(
       return { ok: false, reason: "auth", message: lang === "fr" ? "Clé API Monid refusée. Vérifie ou remplace ta clé." : "Monid API key rejected. Check or replace your key." };
     }
     if (error instanceof MonidClientError) {
-      if (error.code === "monid_unconfigured") return unconfigured();
+      if (error.code === "monid_unconfigured") return unconfigured(lang);
       if (error.code === "monid_daily_limit" || error.code === "monid_quota") return quota(lang);
     }
     return unavailable(lang);

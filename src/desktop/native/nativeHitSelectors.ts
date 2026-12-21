@@ -60,7 +60,7 @@ export const NATIVE_HIT_SELECTOR = [
   "[data-testid='desktop-companion-orb'] .trait-hit", ".av-size", ".wd-desktop-chat-slot",
   ".wd-sp-surface", ".rich-draw-card", ".outil-frame", ".outil-vignette", ".outil-status-card",
   ".outil-status-wrap", ".nb-board-box", ".nb-torn-sheet", ".outil-ctx-menu",
-  ".outil-action-bar", ".outil-dp", ".ep-add-pop", ".rp-card", ".rp-dock", ".rp-pin",
+  ".outil-action-bar", ".outil-dp", ".ep-add-pop", ".mn-pop", ".rp-card", ".rp-dock", ".rp-pin",
   ".forma-toast", ".sf-modal-backdrop", ".sf-modal-panel", ".fs-popup",
   ".fc-attach-menu-list", ".fcb-surface", ".wd-menu",
   ...LASSO_HIT_SELECTORS,
@@ -69,8 +69,8 @@ export const NATIVE_HIT_SELECTOR = [
 export const PRIORITY_SELECTOR = [
   ".ns-pop", "[data-native-hit]", "[data-testid='desktop-companion-orb'] .trait-hit",
   ".av-size", ".wd-desktop-chat-slot", ".wd-sp-surface", ".rp-dock", ".rp-card", ".rp-pin",
-  ".sf-modal-panel", ".forma-toast", ".fs-popup", ".fc-attach-menu-list",
-  ".outil-ctx-menu", ".outil-action-bar", ".outil-dp", ".ep-add-pop", ".wd-menu",
+  ".sf-modal-backdrop", ".sf-modal-panel", ".forma-toast", ".fs-popup", ".fc-attach-menu-list",
+  ".outil-ctx-menu", ".outil-action-bar", ".outil-dp", ".ep-add-pop", ".mn-pop", ".wd-menu",
   ...LASSO_HIT_SELECTORS,
 ].join(", ");
 
