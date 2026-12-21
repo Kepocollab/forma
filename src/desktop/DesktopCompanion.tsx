@@ -30,7 +30,7 @@ const LazyLiquidPromptMorph = lazy(() => loadLiquidPrompt().then((m) => ({
 })));
 
 export interface DesktopPromptLaunch { id: number; prompt: string; origin: { x: number; y: number } }
-type CompanionSourceSlot = HomeSourceProps & { onFiles?: (files: File[]) => void; sources?: readonly LocalSource[]; excerpts?: readonly SourceExcerpt[] };
+type CompanionSourceSlot = HomeSourceProps & { onFiles?: (files: File[]) => void; onClearSources?: () => void; sources?: readonly LocalSource[]; excerpts?: readonly SourceExcerpt[] };
 export interface DesktopCompanionProps {
   phase: DesktopPhase; lang: "fr" | "en"; initialPrompt?: DesktopPromptLaunch | null; onConsumePrompt?: () => void;
   onOpenChromeSearch: (query: string) => void; onOpenExplorer: () => void;
