@@ -71,7 +71,7 @@ export function LiquidPromptMorph({
       closeRef.current();
     };
     const onBlur = () => {
-      if (isStreaming || prompt.trim()) return;
+      if (isStreaming || prompt.trim() || document.documentElement.dataset.formaFilePicker === "1") return;
       if (document.querySelector('[data-testid="source-attach-menu"], [data-testid="native-paste-layer"]')) return;
       closeRef.current();
     };

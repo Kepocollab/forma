@@ -177,6 +177,13 @@ export function useNativeSources(lang: ContextLang): NativeSources {
   const onLeaveSource = useCallback(() => setPreviewAnchor(null), []);
   const closePreview = useCallback(() => setPreviewAnchor(null), []);
   const clearIssue = useCallback(() => setIssue(undefined), []);
+  const clearSources = useCallback(() => {
+    const urls = collectionsRef.current.sources.map((s) => s.objectUrl).filter((u): u is string => Boolean(u));
+    if (urls.length > 0) void loadSourcesModule().then((m) => { for (const u of urls) m.revokeTrackedObjectUrl(u); });
+    setIssue(undefined);
+    setCollections(EMPTY_COLLECTIONS);
+    setPreviewAnchor(null);
+  }, []);
 
   const composer = useMemo<Omit<SourceComposerBarProps, "isHome">>(() => ({
     sources: collections.sources,
@@ -205,13 +212,14 @@ export function useNativeSources(lang: ContextLang): NativeSources {
   const slot = useMemo<NativeSourceSlot>(() => ({
     issue,
     clearIssue,
+    onClearSources: clearSources,
     onWorkingCopy: NOOP,
     composer,
     onPasteImageBytes,
     onOfferPlainText: NOOP,
     onOpenMention: NOOP,
     onFiles: (files: File[]) => { void addFiles(files); },
-  }), [issue, clearIssue, composer, onPasteImageBytes, addFiles]);
+  }), [issue, clearIssue, clearSources, composer, onPasteImageBytes, addFiles]);
 
   const preview = useMemo<NativeSourcePreview | null>(() => {
     if (!previewAnchor) return null;

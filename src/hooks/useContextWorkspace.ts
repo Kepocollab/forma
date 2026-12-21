@@ -6,6 +6,7 @@ import {
   importLocalFile,
   type ImportedSourceResult,
 } from "@/context/sources";
+import { revokeTrackedObjectUrl } from "@/context/sources/mediaUtils";
 import type { ContextLang, LocalSource, SourceExcerpt } from "@/context/types";
 import { composerDrafts, type PasteOffer } from "@/engine/composerDrafts";
 
@@ -109,6 +110,17 @@ export function useContextWorkspace(notify: (message: string) => void) {
     setHoverState((prev) => (prev?.sourceId === id ? null : prev));
   }, []);
 
+  const clearDraftSources = useCallback(() => {
+    setSourceIssue("");
+    setDraftSources((prev) => {
+      for (const source of prev) revokeTrackedObjectUrl(source.objectUrl);
+      return [];
+    });
+    setDraftExcerpts([]);
+    setDrawerState(null);
+    setHoverState(null);
+  }, []);
+
   const convertPastedOffer = useCallback(() => {
     if (!pastedOffer || composerDrafts.offer(DRAFT_OWNER) !== pastedOffer) return false;
     onPasteTextAsSource(pastedOffer.text);
@@ -151,5 +163,6 @@ export function useContextWorkspace(notify: (message: string) => void) {
     onPasteImageBytes,
     onTrySampleBrief,
     removeDraftSource,
+    clearDraftSources,
   };
 }

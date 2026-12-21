@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppErrorBoundary } from "@/components/AppErrorBoundary";
 import { ContextOverlays, buildComposerProps } from "@/components/ContextOverlays";
 import { HomeCanvas, type HomeSourceProps } from "@/components/HomeCanvas";
 import { TopBar } from "@/components/TopBar";
@@ -227,12 +228,8 @@ export function App() {
 
   const sharedComposer = useMemo(() => buildComposerProps(ctx), [ctx]);
   const homeSources: HomeSourceProps = {
-    issue: ctx.sourceIssue,
-    clearIssue: ctx.clearIssue,
-    composer: sharedComposer,
-    onPasteImageBytes: ctx.onPasteImageBytes,
-    onOfferPlainText: ctx.setPastedOffer,
-    onOpenMention: () => ctx.setMentionOpen(true),
+    issue: ctx.sourceIssue, clearIssue: ctx.clearIssue, onClearSources: ctx.clearDraftSources, composer: sharedComposer,
+    onPasteImageBytes: ctx.onPasteImageBytes, onOfferPlainText: ctx.setPastedOffer, onOpenMention: () => ctx.setMentionOpen(true),
   };
   const liveModels = liveStatus.models.length ? liveStatus.models : DEFAULT_GATEWAY_MODELS;
   const effectiveOffline = mode === "instant" || (!liveStatus.available && !hasSessionLiveKey());
@@ -276,7 +273,7 @@ export function App() {
       <ContextOverlays ctx={ctx} />
 
       {desktopMounted ? (
-        <Suspense fallback={null}>
+        <AppErrorBoundary lang={ctx.lang} onReset={finishDesktopExit}><Suspense fallback={null}>
           <WindowsDesktopStage
             lang={ctx.lang} theme={theme} offline={effectiveOffline} onToggleTheme={toggleTheme}
             skipBurn={desktopSkipBurn} entryOrigin={desktopOrigin} initialPrompt={desktopPrompt}
@@ -284,7 +281,7 @@ export function App() {
             onClearInitialCreation={clearDesktopCreation} fallbackDocSeq={desktopFallbackDocSeq}
             sourceSlot={homeSources} onAvatarMountedChange={setDesktopAvatarMounted} onExit={finishDesktopExit}
           />
-        </Suspense>
+        </Suspense></AppErrorBoundary>
       ) : null}
 
       <LassoLayer lang={ctx.lang} isNative={false} hasTopBar={!desktopMode} hasLiveKey={mode === "live" && (liveStatus.available || hasSessionLiveKey())} onOpenWebFallbackDoc={openLassoFallbackDoc} />

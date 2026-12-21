@@ -129,9 +129,19 @@ export function SourceAttachButton({
   const buttonRef = useRef<HTMLButtonElement | null>(null);
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>): void {
+    delete document.documentElement.dataset.formaFilePicker;
     const files = event.target.files;
     if (files && files.length > 0) onAddFiles(files);
     event.target.value = "";
+  }
+
+  function triggerNativePicker(input: HTMLInputElement | null): void {
+    setOpen(false);
+    if (!input) return;
+    document.documentElement.dataset.formaFilePicker = "1";
+    const clear = () => { window.setTimeout(() => { delete document.documentElement.dataset.formaFilePicker; }, 250); };
+    window.addEventListener("focus", clear, { once: true });
+    input.click();
   }
 
   return (
@@ -175,8 +185,8 @@ export function SourceAttachButton({
           lang={lang}
           isHome={isHome}
           onArmLasso={() => { setOpen(false); armLasso("prompt-plus"); }}
-          onPickFile={() => { setOpen(false); fileRef.current?.click(); }}
-          onPickCalendar={() => { setOpen(false); icsRef.current?.click(); }}
+          onPickFile={() => triggerNativePicker(fileRef.current)}
+          onPickCalendar={() => triggerNativePicker(icsRef.current)}
           onTrySampleBrief={onTrySampleBrief ? () => { setOpen(false); onTrySampleBrief(); } : undefined}
         />
       </Popup>

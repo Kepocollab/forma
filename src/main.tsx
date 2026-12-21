@@ -8,10 +8,12 @@ import "./styles/studio.css";
 import "./styles/home.css";
 import "./styles/lasso.css";
 import { App } from "./App";
+import { AppErrorBoundary, installChunkPreloadRecovery } from "./components/AppErrorBoundary";
 import { handleGoogleRedirectPopup } from "./engine/googleBrowserAuth";
 import { installMainResumeHandshake } from "./desktop/native/mainHandshake";
 import { installNativeFetch, isNativeWebview } from "./utils/nativeFetch";
 
+installChunkPreloadRecovery();
 const popupHandled = handleGoogleRedirectPopup();
 const rootEl = document.getElementById("root");
 if (!popupHandled && rootEl) {
@@ -22,7 +24,9 @@ if (!popupHandled && rootEl) {
 
   createRoot(rootEl).render(
     <StrictMode>
-      <App />
+      <AppErrorBoundary>
+        <App />
+      </AppErrorBoundary>
     </StrictMode>,
   );
 } else if (!popupHandled && !rootEl) {

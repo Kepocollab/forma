@@ -26,6 +26,7 @@ export interface HomeSourceProps {
   issue?: string;
   onWorkingCopy?: (preserveDraft: boolean) => void;
   clearIssue?: () => void;
+  onClearSources?: () => void;
   composer: Omit<SourceComposerBarProps, "isHome">;
   onPasteImageBytes: (bytes: Uint8Array, mimeType?: string, title?: string) => void;
   onOfferPlainText: (offer: PasteOffer | null) => void;
@@ -102,7 +103,8 @@ export function HomeCanvas({
     const apply = (dark: boolean) => { setIsDark(dark); if (dark) setDarkMounted(true); else setLightMounted(true); };
     const syncTheme = () => apply(isDarkTheme());
     const onThemeSync = (e: Event) => {
-      const next = (e as CustomEvent<string>).detail;
+      const raw = (e as CustomEvent<string | { theme?: string }>).detail;
+      const next = typeof raw === "string" ? raw : raw?.theme;
       apply(next === "dark" || (next !== "light" && isDarkTheme()));
     };
     syncTheme();
@@ -154,6 +156,12 @@ export function HomeCanvas({
     if (desktopActive) { interactedRef.current = true; setMemeStage(false); setPromptOpen(true); setMood("listening"); return; }
     if (wasActive) { setPromptOpen(true); setMood("listening"); }
   }, [desktopActive]);
+
+  useEffect(() => {
+    if (desktopActive || intro || promptOpen) return;
+    const t = window.setTimeout(() => { setPromptOpen(true); setMood("listening"); }, 480);
+    return () => window.clearTimeout(t);
+  }, [desktopActive, intro, promptOpen]);
 
   // Attaching a source is the user's intent to build: open the liquid prompt and listen.
   useEffect(() => {
