@@ -30,12 +30,13 @@ src-tauri/gen/
 # Internal agent orchestration, QA archives & local scripts
 .agents/
 AGENTS.md
+DESIGN.md
 MEMORY.md
 CARNET_DE_GUERRE_BURN_THE_CHAT.md
 docs/AGENTS-REFERENCE.md
 docs/qa/
+docs/trace-et-link-resultats.html
+docs/trait-nouvelle-vision.html
 scripts/opencode-worker.sh
 scripts/btc-cycle-guard.sh
 scripts/prepare-public-branch.sh
-docs/trace-et-link-resultats.html
-docs/trait-nouvelle-vision.html
